@@ -30,6 +30,8 @@ using StateLandGovernance.WorkflowGovernance.Infrastructure.Persistence;
 using StateLandGovernance.WorkflowGovernance.Infrastructure.Integrations;
 using StateLandGovernance.WorkflowGovernance.Presentation;
 using StateLandGovernance.WorkflowGovernance.Presentation.Security;
+using StateLandGovernance.LeaseFileWorkspace.Infrastructure.DependencyInjection;
+using StateLandGovernance.LeaseFileWorkspace.Presentation.DependencyInjection;
 
 EnvFileLoader.LoadFromRepositoryRoot();
 

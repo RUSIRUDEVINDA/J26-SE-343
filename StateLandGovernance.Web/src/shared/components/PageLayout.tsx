@@ -15,6 +15,7 @@ export function PageLayout({
   navigationLabel,
   navigationBasePath,
   navigationCompactMobile,
+  appendResearchDemoNav = true,
   compactPresentation = false,
 }: {
   children: ReactNode;
@@ -26,6 +27,7 @@ export function PageLayout({
   navigationLabel?: string;
   navigationBasePath?: string;
   navigationCompactMobile?: boolean;
+  appendResearchDemoNav?: boolean;
   compactPresentation?: boolean;
 }) {
   return (

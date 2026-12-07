@@ -75,6 +75,16 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "StateLandGovernance.UnitTes
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "StateLandGovernance.UnitTests.WorkflowGovernance", "tests\UnitTests\WorkflowGovernance\StateLandGovernance.UnitTests.WorkflowGovernance.csproj", "{DD3CA25C-0224-4F3A-AC10-FD933B8DBC6E}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "LeaseFileWorkspace", "LeaseFileWorkspace", "{18606421-1E2C-4655-8E16-09BD7422A124}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "StateLandGovernance.LeaseFileWorkspace.Application", "src\Modules\LeaseFileWorkspace\Application\StateLandGovernance.LeaseFileWorkspace.Application.csproj", "{899EF97F-0F0E-4C8B-B5F2-5F405BA43055}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "StateLandGovernance.LeaseFileWorkspace.Infrastructure", "src\Modules\LeaseFileWorkspace\Infrastructure\StateLandGovernance.LeaseFileWorkspace.Infrastructure.csproj", "{D0E224C2-367A-4EFE-8961-4EDCAC873605}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "StateLandGovernance.LeaseFileWorkspace.Presentation", "src\Modules\LeaseFileWorkspace\Presentation\StateLandGovernance.LeaseFileWorkspace.Presentation.csproj", "{E1601B21-B816-468D-90EC-FF28590A9D55}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "StateLandGovernance.UnitTests.LeaseFileWorkspace", "tests\UnitTests\LeaseFileWorkspace\StateLandGovernance.UnitTests.LeaseFileWorkspace.csproj", "{1D58BAA2-10E7-4066-A8C5-A735B8578B79}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -192,6 +202,22 @@ Global
 		{DD3CA25C-0224-4F3A-AC10-FD933B8DBC6E}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{DD3CA25C-0224-4F3A-AC10-FD933B8DBC6E}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{DD3CA25C-0224-4F3A-AC10-FD933B8DBC6E}.Release|Any CPU.Build.0 = Release|Any CPU
+		{899EF97F-0F0E-4C8B-B5F2-5F405BA43055}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{899EF97F-0F0E-4C8B-B5F2-5F405BA43055}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{899EF97F-0F0E-4C8B-B5F2-5F405BA43055}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{899EF97F-0F0E-4C8B-B5F2-5F405BA43055}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D0E224C2-367A-4EFE-8961-4EDCAC873605}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D0E224C2-367A-4EFE-8961-4EDCAC873605}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D0E224C2-367A-4EFE-8961-4EDCAC873605}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D0E224C2-367A-4EFE-8961-4EDCAC873605}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E1601B21-B816-468D-90EC-FF28590A9D55}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E1601B21-B816-468D-90EC-FF28590A9D55}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E1601B21-B816-468D-90EC-FF28590A9D55}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E1601B21-B816-468D-90EC-FF28590A9D55}.Release|Any CPU.Build.0 = Release|Any CPU
+		{1D58BAA2-10E7-4066-A8C5-A735B8578B79}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{1D58BAA2-10E7-4066-A8C5-A735B8578B79}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{1D58BAA2-10E7-4066-A8C5-A735B8578B79}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{1D58BAA2-10E7-4066-A8C5-A735B8578B79}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{58F8E42C-33B2-47A4-8850-6CFFD4BBE13E} = {CC77EE37-1DC4-4A02-88B3-28C9F4E7657B}
@@ -228,5 +254,10 @@ Global
 		{C7C81BCF-6A0D-4A78-A056-16DD62A81C81} = {2584FB93-79DD-429A-BDF4-7CD1E5E89BA5}
 		{3C51CAFC-5090-4BE7-8B6B-23344057724B} = {2584FB93-79DD-429A-BDF4-7CD1E5E89BA5}
 		{DD3CA25C-0224-4F3A-AC10-FD933B8DBC6E} = {2584FB93-79DD-429A-BDF4-7CD1E5E89BA5}
+		{18606421-1E2C-4655-8E16-09BD7422A124} = {F6B6EA36-1CA9-4126-8B88-CD2243C9E65E}
+		{899EF97F-0F0E-4C8B-B5F2-5F405BA43055} = {18606421-1E2C-4655-8E16-09BD7422A124}
+		{D0E224C2-367A-4EFE-8961-4EDCAC873605} = {18606421-1E2C-4655-8E16-09BD7422A124}
+		{E1601B21-B816-468D-90EC-FF28590A9D55} = {18606421-1E2C-4655-8E16-09BD7422A124}
+		{1D58BAA2-10E7-4066-A8C5-A735B8578B79} = {2584FB93-79DD-429A-BDF4-7CD1E5E89BA5}
 	EndGlobalSection
 EndGlobal

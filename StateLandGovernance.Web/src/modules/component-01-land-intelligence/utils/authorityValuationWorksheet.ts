@@ -245,5 +245,19 @@ export function buildValuationWorksheetSections(
         },
       ],
     },
+    ...(residential
+      ? [
+          {
+            id: "observations",
+            title: "Site observations",
+            fields: [
+              {
+                label: "Residential improvements",
+                value: displayOptionalText(valuation.residentialImprovements),
+              },
+            ],
+          } satisfies WorksheetSection,
+        ]
+      : []),
   ];
 }

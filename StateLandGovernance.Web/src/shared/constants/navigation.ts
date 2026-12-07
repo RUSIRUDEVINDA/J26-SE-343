@@ -68,6 +68,51 @@ export const authorityLeaseInterestQueueNavItem: NavItem = {
   icon: "⚖",
 };
 
+/** Full Component 1 sidebar: applicant, officer, and authority routes (research demo). */
+export function landIntelligenceFullNavItems(): NavItem[] {
+  const extras = [
+    officerLeaseInterestQueueNavItem,
+    officerLeaseInterestValuationQueueNavItem,
+    officerLeaseInterestLookupNavItem,
+    authorityLeaseInterestQueueNavItem,
+  ];
+  const seen = new Set(component01NavItems.map((item) => item.href));
+  const merged: NavItem[] = [...component01NavItems];
+  for (const item of extras) {
+    if (!seen.has(item.href)) {
+      seen.add(item.href);
+      merged.push(item);
+    }
+  }
+  return merged;
+}
+
+export const LEASE_FILE_WORKSPACE_BASE = "/lease-file-workspace";
+
+export const leaseFileWorkspaceNavItems: NavItem[] = [
+  {
+    label: "File search",
+    href: `${LEASE_FILE_WORKSPACE_BASE}/file-search`,
+    icon: "⌕",
+    primary: true,
+  },
+  {
+    label: "Required documents",
+    href: `${LEASE_FILE_WORKSPACE_BASE}/required-documents`,
+    icon: "☰",
+  },
+  {
+    label: "Agency clearance",
+    href: `${LEASE_FILE_WORKSPACE_BASE}/agency-clearance`,
+    icon: "⚑",
+  },
+  {
+    label: "Procedure progress",
+    href: `${LEASE_FILE_WORKSPACE_BASE}/procedure-progress`,
+    icon: "◎",
+  },
+];
+
 export const WORKFLOW_GOVERNANCE_BASE = "/workflow-governance";
 
 export const workflowGovernanceNavItems: NavItem[] = [

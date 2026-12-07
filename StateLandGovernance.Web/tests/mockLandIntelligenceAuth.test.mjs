@@ -31,6 +31,10 @@ test("mockLandIntelligenceHome paths", () => {
     mockLandIntelligenceHome("officer"),
     "/land-intelligence/parcels",
   );
+  assert.equal(
+    mockLandIntelligenceHome("authority"),
+    "/land-intelligence/authority/lease-interest-queue",
+  );
 });
 
 test("customer path allow-list", () => {
@@ -59,6 +63,30 @@ test("customer path allow-list", () => {
   );
 });
 
+test("authority path allow-list", () => {
+  assert.equal(
+    isLandIntelligencePathAllowed(
+      "/land-intelligence/authority/lease-interest-queue",
+      "authority",
+    ),
+    true,
+  );
+  assert.equal(
+    isLandIntelligencePathAllowed(
+      "/land-intelligence/authority/lease-interest-queue",
+      "customer",
+    ),
+    false,
+  );
+  assert.equal(
+    isLandIntelligencePathAllowed(
+      "/land-intelligence/authority/lease-interest-queue",
+      "officer",
+    ),
+    false,
+  );
+});
+
 test("officer path allow-list", () => {
   assert.equal(
     isLandIntelligencePathAllowed("/land-intelligence/parcels", "officer"),
@@ -81,9 +109,10 @@ test("officer path allow-list", () => {
   );
 });
 
-test("role-based nav item counts", () => {
-  assert.equal(landIntelligenceNavItemsForRole("customer").length, 4);
-  assert.equal(landIntelligenceNavItemsForRole("officer").length, 3);
+test("sidebar nav stays the full research-demo list for every role", () => {
+  assert.equal(landIntelligenceNavItemsForRole("customer").length, 9);
+  assert.equal(landIntelligenceNavItemsForRole("officer").length, 9);
+  assert.equal(landIntelligenceNavItemsForRole("authority").length, 9);
 });
 
 test("readMockLandIntelligenceSession caches the snapshot object", () => {
