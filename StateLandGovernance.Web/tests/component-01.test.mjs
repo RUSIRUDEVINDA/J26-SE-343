@@ -52,6 +52,20 @@ const { isLeaseInterestDraftReadyForSubmit } = loadCommonJs(
   "../src/modules/component-01-land-intelligence/utils/leaseInterestReview.ts",
 );
 
+const {
+  expandApplicantTimelineForDisplay,
+  buildApplicantWorkflowContext,
+  buildApplicantProgressSteps,
+  leaseInterestApplicantStatusLabel,
+  sortApplicantStatusHistory,
+} = loadCommonJs(
+  "../src/modules/component-01-land-intelligence/utils/leaseInterestApplicantProgress.ts",
+);
+
+const { parcelConnectionDescription } = loadCommonJs(
+  "../src/modules/component-01-land-intelligence/utils/parcelRelationshipDisplay.ts",
+);
+
 const { proposalWithParcelArea } = loadCommonJs(
   "../src/modules/component-01-land-intelligence/utils/leaseInterestProposal.ts",
 );
@@ -194,7 +208,7 @@ function submitReadyDraft(overrides = {}) {
       requestedPurpose: 1,
       plannedActivitiesDescription: "Activities",
       requestedAreaHectares: 0.025,
-      desiredStartPeriod: "2027-Q2",
+      desiredStartPeriod: "2030-01-01",
       requestedDurationYears: 5,
       projectSummary: "Summary",
     },

@@ -68,6 +68,25 @@ export const authorityLeaseInterestQueueNavItem: NavItem = {
   icon: "⚖",
 };
 
+/** Full Component 1 sidebar: applicant, officer, and authority routes (research demo). */
+export function landIntelligenceFullNavItems(): NavItem[] {
+  const extras = [
+    officerLeaseInterestQueueNavItem,
+    officerLeaseInterestValuationQueueNavItem,
+    officerLeaseInterestLookupNavItem,
+    authorityLeaseInterestQueueNavItem,
+  ];
+  const seen = new Set(component01NavItems.map((item) => item.href));
+  const merged: NavItem[] = [...component01NavItems];
+  for (const item of extras) {
+    if (!seen.has(item.href)) {
+      seen.add(item.href);
+      merged.push(item);
+    }
+  }
+  return merged;
+}
+
 export const WORKFLOW_GOVERNANCE_BASE = "/workflow-governance";
 
 export const workflowGovernanceNavItems: NavItem[] = [

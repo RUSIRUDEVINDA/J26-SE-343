@@ -3,19 +3,24 @@
  * Not real authentication. API JWTs are still minted via the dev session endpoint.
  */
 import {
-  component01NavItems,
   LAND_INTELLIGENCE_BASE,
-  officerLeaseInterestLookupNavItem,
-  officerLeaseInterestQueueNavItem,
+  landIntelligenceFullNavItems,
   type NavItem,
 } from "@/shared/constants/navigation";
 import {
   clearAllLandIntelligenceTokens,
   ensureApplicantAccessToken,
+  ensureAuthorityAccessToken,
   ensureOfficerAccessToken,
 } from "./landIntelligenceSession";
 
-export type LandIntelligenceMockRole = "customer" | "officer";
+export type LandIntelligenceMockRole = "customer" | "officer" | "authority";
+
+const MOCK_ROLES: LandIntelligenceMockRole[] = [
+  "customer",
+  "officer",
+  "authority",
+];
 
 export type MockLandIntelligenceSession = {
   role: LandIntelligenceMockRole;
@@ -52,9 +57,22 @@ function normalizeEmail(email: string): string {
 export function mockLandIntelligenceHome(
   role: LandIntelligenceMockRole,
 ): string {
-  return role === "officer"
-    ? `${LAND_INTELLIGENCE_BASE}/parcels`
-    : LAND_INTELLIGENCE_BASE;
+  if (role === "officer") {
+    return `${LAND_INTELLIGENCE_BASE}/parcels`;
+  }
+  if (role === "authority") {
+    return `${LAND_INTELLIGENCE_BASE}/authority/lease-interest-queue`;
+  }
+  return LAND_INTELLIGENCE_BASE;
+}
+
+function normalizeLandPath(pathname: string): string {
+  return pathname.split("?")[0].replace(/\/$/, "") || "/";
+}
+
+function isAuthorityLandPath(pathname: string): boolean {
+  const base = LAND_INTELLIGENCE_BASE.replace(/\/$/, "");
+  return normalizeLandPath(pathname).startsWith(`${base}/authority`);
 }
 
 function parseStoredSession(
@@ -63,7 +81,8 @@ function parseStoredSession(
   try {
     const parsed = JSON.parse(raw) as Partial<MockLandIntelligenceSession>;
     if (
-      (parsed.role !== "customer" && parsed.role !== "officer") ||
+      !parsed.role ||
+      !MOCK_ROLES.includes(parsed.role) ||
       typeof parsed.email !== "string" ||
       !parsed.email.trim()
     ) {
@@ -113,6 +132,9 @@ function writeMockLandIntelligenceSession(
   session: MockLandIntelligenceSession,
 ): void {
   const raw = JSON.stringify(session);
+  if (sessionSnapshot.raw === raw) {
+    return;
+  }
   window.sessionStorage.setItem(SESSION_KEY, raw);
   sessionSnapshot = { raw, value: session };
   window.dispatchEvent(new Event(MOCK_AUTH_EVENT));
@@ -156,6 +178,88 @@ export function validateMockCredentials(
   };
 }
 
+function defaultSessionForRole(
+  role: LandIntelligenceMockRole,
+): MockLandIntelligenceSession {
+  const email =
+    role === "officer"
+      ? "officer@gmail.com"
+      : role === "authority"
+        ? "authority@gmail.com"
+        : "ravindu@gmail.com";
+  return {
+    role,
+    email,
+    signedInAt: new Date().toISOString(),
+  };
+}
+
+/** Officer-only routes, customer-only routes, or paths allowed for either role. */
+export function roleRequiredForPath(
+  pathname: string,
+): LandIntelligenceMockRole | "either" {
+  if (isAuthorityLandPath(pathname)) {
+    return "authority";
+  }
+  const customerOk = isLandIntelligencePathAllowed(pathname, "customer");
+  const officerOk = isLandIntelligencePathAllowed(pathname, "officer");
+  if (officerOk && !customerOk) {
+    return "officer";
+  }
+  if (customerOk && !officerOk) {
+    return "customer";
+  }
+  return "either";
+}
+
+/**
+ * Research-demo workspace: no separate sign-in screen. Pick demo role from the route
+ * and mint API tokens against the dev session endpoint.
+ */
+export function ensureMockLandIntelligenceSessionForPath(
+  pathname: string,
+): MockLandIntelligenceSession {
+  if (typeof window === "undefined") {
+    return defaultSessionForRole("customer");
+  }
+
+  const required = roleRequiredForPath(pathname);
+  let session = readMockLandIntelligenceSession();
+
+  if (required !== "either") {
+    if (!session || session.role !== required) {
+      clearAllLandIntelligenceTokens();
+      session = {
+        ...defaultSessionForRole(required),
+        signedInAt: session?.signedInAt ?? new Date().toISOString(),
+      };
+      writeMockLandIntelligenceSession(session);
+    }
+    return session;
+  }
+
+  if (!session) {
+    session = defaultSessionForRole("customer");
+    writeMockLandIntelligenceSession(session);
+    return session;
+  }
+
+  if (!isLandIntelligencePathAllowed(pathname, session.role)) {
+    const alternate: LandIntelligenceMockRole =
+      session.role === "customer" ? "officer" : "customer";
+    if (isLandIntelligencePathAllowed(pathname, alternate)) {
+      clearAllLandIntelligenceTokens();
+      session = {
+        ...defaultSessionForRole(alternate),
+        signedInAt: new Date().toISOString(),
+      };
+      writeMockLandIntelligenceSession(session);
+    }
+  }
+
+  return session;
+}
+
 export async function signInMockLandIntelligence(
   email: string,
   password: string,
@@ -171,7 +275,9 @@ export async function signInMockLandIntelligence(
   const token =
     session.role === "officer"
       ? await ensureOfficerAccessToken()
-      : await ensureApplicantAccessToken();
+      : session.role === "authority"
+        ? await ensureAuthorityAccessToken()
+        : await ensureApplicantAccessToken();
 
   if (!token) {
     clearMockLandIntelligenceSession();
@@ -186,31 +292,10 @@ export async function signInMockLandIntelligence(
   };
 }
 
-const CUSTOMER_SIDEBAR_LABELS = new Set([
-  "Dashboard",
-  "Find Suitable Land",
-  "My requests",
-  "Knowledge Graph",
-]);
-
 export function landIntelligenceNavItemsForRole(
-  role: LandIntelligenceMockRole,
+  _role: LandIntelligenceMockRole,
 ): NavItem[] {
-  if (role === "customer") {
-    return component01NavItems.filter((item) =>
-      CUSTOMER_SIDEBAR_LABELS.has(item.label),
-    );
-  }
-  const parcelIntel = component01NavItems.find(
-    (item) => item.label === "Parcel Intelligence",
-  );
-  const items: NavItem[] = [];
-  if (parcelIntel) {
-    items.push(parcelIntel);
-  }
-  items.push(officerLeaseInterestQueueNavItem);
-  items.push(officerLeaseInterestLookupNavItem);
-  return items;
+  return landIntelligenceFullNavItems();
 }
 
 const UUID_SEGMENT =
@@ -247,11 +332,15 @@ export function isLandIntelligencePathAllowed(
   pathname: string,
   role: LandIntelligenceMockRole,
 ): boolean {
-  const normalized = pathname.split("?")[0].replace(/\/$/, "") || "/";
+  const normalized = normalizeLandPath(pathname);
   const base = LAND_INTELLIGENCE_BASE.replace(/\/$/, "");
 
   if (!normalized.startsWith(base)) {
     return false;
+  }
+
+  if (role === "authority") {
+    return normalized.startsWith(`${base}/authority`);
   }
 
   if (role === "officer") {
@@ -316,5 +405,11 @@ export function isLandIntelligencePathAllowed(
 export function mockLandIntelligenceRoleLabel(
   role: LandIntelligenceMockRole,
 ): string {
-  return role === "officer" ? "Officer" : "Customer";
+  if (role === "officer") {
+    return "Officer";
+  }
+  if (role === "authority") {
+    return "Authority";
+  }
+  return "Customer";
 }
