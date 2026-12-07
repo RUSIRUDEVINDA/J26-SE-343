@@ -87,6 +87,32 @@ export function landIntelligenceFullNavItems(): NavItem[] {
   return merged;
 }
 
+export const LEASE_FILE_WORKSPACE_BASE = "/lease-file-workspace";
+
+export const leaseFileWorkspaceNavItems: NavItem[] = [
+  {
+    label: "File search",
+    href: `${LEASE_FILE_WORKSPACE_BASE}/file-search`,
+    icon: "⌕",
+    primary: true,
+  },
+  {
+    label: "Required documents",
+    href: `${LEASE_FILE_WORKSPACE_BASE}/required-documents`,
+    icon: "☰",
+  },
+  {
+    label: "Agency clearance",
+    href: `${LEASE_FILE_WORKSPACE_BASE}/agency-clearance`,
+    icon: "⚑",
+  },
+  {
+    label: "Procedure progress",
+    href: `${LEASE_FILE_WORKSPACE_BASE}/procedure-progress`,
+    icon: "◎",
+  },
+];
+
 export const WORKFLOW_GOVERNANCE_BASE = "/workflow-governance";
 
 export const workflowGovernanceNavItems: NavItem[] = [
