@@ -27,7 +27,9 @@ export default function HomePage() {
                     ? "Case intake, OCR fact extraction, human verification and workflow tracking."
                     : module.id === "component-04"
                       ? "Governance intelligence, conflict checks, and screening oversight."
-                      : "Open module dashboard and spatial recommendation tools."}
+                      : module.id === "lease-file-workspace"
+                        ? "DS long-term lease file workflow — search, official checklists, clearances, and procedure progress."
+                        : "Open module dashboard and spatial recommendation tools."}
               </p>
             </Link>
           ) : (
