@@ -154,6 +154,12 @@ export const moduleLandingLinks = [
     available: true,
   },
   {
+    id: "lease-file-workspace",
+    title: "Lease File Workspace",
+    href: `${LEASE_FILE_WORKSPACE_BASE}/file-search`,
+    available: true,
+  },
+  {
     id: "component-03",
     title: "Workflow Governance",
     href: "/component-03",
