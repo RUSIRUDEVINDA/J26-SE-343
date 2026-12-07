@@ -13,7 +13,7 @@ export default function HomePage() {
     >
       <PageHeading
         title="State Land Lease Information and Management System"
-        subtitle="Select a platform module. Explore Land Intelligence or the Financial Intelligence design preview."
+        subtitle="Select a platform module — Land Intelligence, Lease File Workspace, Financial Intelligence preview, and more."
       />
       <div className="landingGrid">
         {moduleLandingLinks.map((module) =>
