@@ -32,10 +32,10 @@ public sealed class StageDecisionDocumentOptionalityTests
     {
         var f = new ProjectWorkflowExecutionSliceTests.Fixture();
         await f.Start();
-        await StartStage(f, "CABINET");
+        await StartStage(f, "DS");
 
         var e = f.Executions.Value!;
-        var stage = f.Stage("CABINET");
+        var stage = f.Stage("DS");
 
         // Null Documents — simulates a caller that omits the field entirely.
         await f.Service.DecideAsync(
@@ -43,7 +43,7 @@ public sealed class StageDecisionDocumentOptionalityTests
             new StageDecisionRequest(e.Revision, "Approved", "Explicit human-entered reason", [], Documents: null),
             f.ActorFor(stage.Definition.InstitutionCode.Value), default);
 
-        var decision = f.Stage("CABINET").Decision;
+        var decision = f.Stage("DS").Decision;
         Assert.NotNull(decision);
         Assert.Equal("Approved", decision.Outcome.ToString());
         // Reason is preserved exactly as entered — no "Evidence:" suffix when no documents given.
@@ -58,17 +58,17 @@ public sealed class StageDecisionDocumentOptionalityTests
     {
         var f = new ProjectWorkflowExecutionSliceTests.Fixture();
         await f.Start();
-        await StartStage(f, "CABINET");
+        await StartStage(f, "DS");
 
         var e = f.Executions.Value!;
-        var stage = f.Stage("CABINET");
+        var stage = f.Stage("DS");
 
         await f.Service.DecideAsync(
             f.Case.Id.Value, stage.Definition.StageId.Value,
             new StageDecisionRequest(e.Revision, "Approved", "Officer review complete — no supporting file.", [], Documents: []),
             f.ActorFor(stage.Definition.InstitutionCode.Value), default);
 
-        var decision = f.Stage("CABINET").Decision;
+        var decision = f.Stage("DS").Decision;
         Assert.NotNull(decision);
         Assert.Equal("Approved", decision.Outcome.ToString());
         Assert.Equal("Officer review complete — no supporting file.", decision.Reason);
@@ -82,10 +82,10 @@ public sealed class StageDecisionDocumentOptionalityTests
     {
         var f = new ProjectWorkflowExecutionSliceTests.Fixture();
         await f.Start();
-        await StartStage(f, "CABINET");
+        await StartStage(f, "DS");
 
         var e = f.Executions.Value!;
-        var stage = f.Stage("CABINET");
+        var stage = f.Stage("DS");
         var doc = CreateStagedDocument(f, e.Id.Value, stage.Definition.StageId.Value);
         await f.Documents.AddAsync(doc);
 
@@ -94,7 +94,7 @@ public sealed class StageDecisionDocumentOptionalityTests
             new StageDecisionRequest(e.Revision, "Approved", "Reviewed with supporting file.", [], [new(doc.Id.Value, doc.ActiveVersionId.Value)]),
             f.ActorFor(stage.Definition.InstitutionCode.Value), default);
 
-        var decision = f.Stage("CABINET").Decision;
+        var decision = f.Stage("DS").Decision;
         Assert.NotNull(decision);
         Assert.Equal("Approved", decision.Outcome.ToString());
         // Evidence suffix IS appended when a document is bound.
@@ -110,17 +110,17 @@ public sealed class StageDecisionDocumentOptionalityTests
     {
         var f = new ProjectWorkflowExecutionSliceTests.Fixture();
         await f.Start();
-        await StartStage(f, "CABINET");
+        await StartStage(f, "DS");
 
         var e = f.Executions.Value!;
-        var stage = f.Stage("CABINET");
+        var stage = f.Stage("DS");
 
         await f.Service.DecideAsync(
             f.Case.Id.Value, stage.Definition.StageId.Value,
             new StageDecisionRequest(e.Revision, "ApprovedWithConditions", "Conditional clearance reason.", ["Condition A", "Condition B"], Documents: null),
             f.ActorFor(stage.Definition.InstitutionCode.Value), default);
 
-        var decision = f.Stage("CABINET").Decision;
+        var decision = f.Stage("DS").Decision;
         Assert.NotNull(decision);
         Assert.Equal("ApprovedWithConditions", decision.Outcome.ToString());
         Assert.Contains("Condition A", decision.Conditions);
@@ -135,17 +135,17 @@ public sealed class StageDecisionDocumentOptionalityTests
     {
         var f = new ProjectWorkflowExecutionSliceTests.Fixture();
         await f.Start();
-        await StartStage(f, "CABINET");
+        await StartStage(f, "DS");
 
         var e = f.Executions.Value!;
-        var stage = f.Stage("CABINET");
+        var stage = f.Stage("DS");
 
         await f.Service.DecideAsync(
             f.Case.Id.Value, stage.Definition.StageId.Value,
             new StageDecisionRequest(e.Revision, "Rejected", "Statutory conditions not met as reviewed.", [], Documents: null),
             f.ActorFor(stage.Definition.InstitutionCode.Value), default);
 
-        var decision = f.Stage("CABINET").Decision;
+        var decision = f.Stage("DS").Decision;
         Assert.NotNull(decision);
         Assert.Equal("Rejected", decision.Outcome.ToString());
         Assert.Equal("Statutory conditions not met as reviewed.", decision.Reason);
@@ -159,10 +159,10 @@ public sealed class StageDecisionDocumentOptionalityTests
     {
         var f = new ProjectWorkflowExecutionSliceTests.Fixture();
         await f.Start();
-        await StartStage(f, "CABINET");
+        await StartStage(f, "DS");
 
         var e = f.Executions.Value!;
-        var stage = f.Stage("CABINET");
+        var stage = f.Stage("DS");
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             f.Service.DecideAsync(
@@ -170,7 +170,7 @@ public sealed class StageDecisionDocumentOptionalityTests
                 new StageDecisionRequest(e.Revision, "Rejected", "   ", [], Documents: null),
                 f.ActorFor(stage.Definition.InstitutionCode.Value), default));
 
-        Assert.Null(f.Stage("CABINET").Decision);
+        Assert.Null(f.Stage("DS").Decision);
     }
 
     // -------------------------------------------------------------------------
@@ -181,10 +181,10 @@ public sealed class StageDecisionDocumentOptionalityTests
     {
         var f = new ProjectWorkflowExecutionSliceTests.Fixture();
         await f.Start();
-        await StartStage(f, "CABINET");
+        await StartStage(f, "DS");
 
         var e = f.Executions.Value!;
-        var stage = f.Stage("CABINET");
+        var stage = f.Stage("DS");
 
         // ActorFor("WRONG_ORG") has the same capabilities but a different institution scope.
         await Assert.ThrowsAnyAsync<Exception>(() =>
@@ -193,25 +193,25 @@ public sealed class StageDecisionDocumentOptionalityTests
                 new StageDecisionRequest(e.Revision, "Approved", "Attempting cross-institution decision.", [], Documents: null),
                 f.ActorFor("WRONG_ORG"), default));
 
-        Assert.Null(f.Stage("CABINET").Decision);
+        Assert.Null(f.Stage("DS").Decision);
     }
 
     // -------------------------------------------------------------------------
     // Case H — Stage whose prerequisites are incomplete cannot be decided
     // -------------------------------------------------------------------------
     [Fact]
-    public async Task DecideAsync_DsStage_BeforeCabinetApproved_Blocked()
+    public async Task DecideAsync_ExternalStage_BeforeDsApproved_Blocked()
     {
         var f = new ProjectWorkflowExecutionSliceTests.Fixture();
         await f.Start();
 
-        // DS depends on CABINET (and TEST_A). Attempting to start DS before CABINET is done.
-        var ds = f.Stage("DS");
+        // Every external review depends on DS. Starting one before the DS decision is blocked.
+        var external = f.Stage("EXTERNAL_TEST_A");
         await Assert.ThrowsAnyAsync<Exception>(() =>
-            f.Service.StageStartAsync(f.Case.Id.Value, ds.Definition.StageId.Value,
-                f.Executions.Value!.Revision, f.ActorFor(ds.Definition.InstitutionCode.Value), default));
+            f.Service.StageStartAsync(f.Case.Id.Value, external.Definition.StageId.Value,
+                f.Executions.Value!.Revision, f.ActorFor(external.Definition.InstitutionCode.Value), default));
 
-        Assert.Null(f.Stage("DS").Decision);
+        Assert.Null(f.Stage("EXTERNAL_TEST_A").Decision);
     }
 
     // -------------------------------------------------------------------------
@@ -222,9 +222,9 @@ public sealed class StageDecisionDocumentOptionalityTests
     {
         var f = new ProjectWorkflowExecutionSliceTests.Fixture();
         await f.Start();
-        await StartStage(f, "CABINET");
+        await StartStage(f, "DS");
 
-        var stage = f.Stage("CABINET");
+        var stage = f.Stage("DS");
 
         // First decision — succeeds.
         await f.Service.DecideAsync(
@@ -240,7 +240,7 @@ public sealed class StageDecisionDocumentOptionalityTests
                 f.ActorFor(stage.Definition.InstitutionCode.Value), default));
 
         // First decision is preserved.
-        Assert.Equal("Approved", f.Stage("CABINET").Decision!.Outcome.ToString());
+        Assert.Equal("Approved", f.Stage("DS").Decision!.Outcome.ToString());
     }
 
     // -------------------------------------------------------------------------
@@ -251,9 +251,9 @@ public sealed class StageDecisionDocumentOptionalityTests
     {
         var f = new ProjectWorkflowExecutionSliceTests.Fixture();
         await f.Start();
-        await StartStage(f, "CABINET");
+        await StartStage(f, "DS");
 
-        var stage = f.Stage("CABINET");
+        var stage = f.Stage("DS");
         var staleRevision = f.Executions.Value!.Revision - 1;
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
@@ -262,7 +262,7 @@ public sealed class StageDecisionDocumentOptionalityTests
                 new StageDecisionRequest(staleRevision, "Approved", "Explicit reason.", [], Documents: null),
                 f.ActorFor(stage.Definition.InstitutionCode.Value), default));
 
-        Assert.Null(f.Stage("CABINET").Decision);
+        Assert.Null(f.Stage("DS").Decision);
     }
 
     // -------------------------------------------------------------------------
@@ -273,10 +273,10 @@ public sealed class StageDecisionDocumentOptionalityTests
     {
         var f = new ProjectWorkflowExecutionSliceTests.Fixture();
         await f.Start();
-        await StartStage(f, "CABINET");
+        await StartStage(f, "DS");
 
         var e = f.Executions.Value!;
-        var stage = f.Stage("CABINET");
+        var stage = f.Stage("DS");
 
         // Create a document staged for a DIFFERENT stage (wrong logical category).
         var wrongStageId = Guid.NewGuid();
@@ -289,7 +289,7 @@ public sealed class StageDecisionDocumentOptionalityTests
                 new StageDecisionRequest(e.Revision, "Approved", "Attempting wrong-stage doc.", [], [new(doc.Id.Value, doc.ActiveVersionId.Value)]),
                 f.ActorFor(stage.Definition.InstitutionCode.Value), default));
 
-        Assert.Null(f.Stage("CABINET").Decision);
+        Assert.Null(f.Stage("DS").Decision);
     }
 
     // -------------------------------------------------------------------------
@@ -300,9 +300,9 @@ public sealed class StageDecisionDocumentOptionalityTests
     {
         var f = new ProjectWorkflowExecutionSliceTests.Fixture();
         await f.Start();
-        await StartStage(f, "CABINET");
+        await StartStage(f, "DS");
 
-        var stage = f.Stage("CABINET");
+        var stage = f.Stage("DS");
         const string enteredReason = "Reviewed proposal documents in the case workspace.";
 
         await f.Service.DecideAsync(
@@ -310,7 +310,7 @@ public sealed class StageDecisionDocumentOptionalityTests
             new StageDecisionRequest(f.Executions.Value!.Revision, "Approved", enteredReason, [], Documents: null),
             f.ActorFor(stage.Definition.InstitutionCode.Value), default);
 
-        var storedReason = f.Stage("CABINET").Decision!.Reason;
+        var storedReason = f.Stage("DS").Decision!.Reason;
         Assert.Equal(enteredReason, storedReason);
         Assert.DoesNotContain("Evidence:", storedReason);
         Assert.DoesNotContain("null", storedReason, StringComparison.OrdinalIgnoreCase);
