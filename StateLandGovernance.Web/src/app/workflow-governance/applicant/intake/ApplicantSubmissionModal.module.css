@@ -1,0 +1,124 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(25 18 18 / 48%);
+}
+
+.dialog {
+  width: min(100%, 560px);
+  padding: 2rem;
+  border: 1px solid #eee3e2;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 24px 70px rgb(30 20 20 / 22%);
+  color: var(--color-text);
+  font-family: var(--font-body, Inter, sans-serif);
+  outline: none;
+}
+
+.eyebrow {
+  margin: 0 0 .5rem;
+  color: var(--color-primary);
+  font-size: .75rem;
+  font-weight: 750;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
+
+.dialog h2 {
+  margin: 0;
+  font-size: 1.45rem;
+  line-height: 1.25;
+}
+
+.description {
+  margin: .65rem 0 0;
+  color: #4b5563;
+  font-size: .95rem;
+  line-height: 1.55;
+}
+
+.keepOpen {
+  margin: .75rem 0 0;
+  color: #6b7280;
+  font-size: .82rem;
+  line-height: 1.5;
+}
+
+.activeStage {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr);
+  align-items: start;
+  gap: .85rem;
+  margin-top: 1.35rem;
+  padding: 1rem;
+  border: 1px solid #f0dede;
+  border-radius: 12px;
+  background: #fcf5f5;
+}
+
+.activeStage strong { display: block; font-size: .95rem; }
+.activeStage p { margin: .3rem 0 0; color: #6b7280; font-size: .82rem; line-height: 1.45; }
+
+.spinner {
+  width: 1.65rem;
+  height: 1.65rem;
+  border: 3px solid #ead0d0;
+  border-top-color: var(--color-primary, #8f0c0c);
+  border-radius: 50%;
+  animation: submissionSpin .85s linear infinite;
+}
+
+@keyframes submissionSpin { to { transform: rotate(360deg); } }
+
+.resultIcon {
+  display: grid;
+  width: 2.6rem;
+  height: 2.6rem;
+  place-items: center;
+  margin-bottom: .9rem;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 1.35rem;
+  font-weight: 800;
+}
+
+.successIcon { background: #238246; }
+.warningIcon { background: #a45b08; }
+.errorIcon { background: var(--color-primary, #8f0c0c); }
+
+.reference {
+  display: grid;
+  gap: .2rem;
+  margin: 1.2rem 0 0;
+  padding: .8rem 1rem;
+  border: 1px solid #eee5e4;
+  border-radius: 10px;
+  background: #fbf9f9;
+}
+
+.reference span { color: #6b7280; font-size: .75rem; }
+.reference strong { font-size: .95rem; letter-spacing: .02em; }
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .65rem;
+  margin-top: 1.4rem;
+}
+
+.actions a { text-decoration: none; }
+
+@media (max-width: 520px) {
+  .dialog { padding: 1.35rem; }
+  .actions { flex-direction: column; }
+  .actions a, .actions button { width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation-duration: 2s; }
+}
