@@ -25,7 +25,9 @@ function findFileCandidate(candidateBase) {
 }
 
 export async function resolve(specifier, context, nextResolve) {
-  if (specifier.startsWith("@/")) {
+  if (specifier === "next/link") {
+    return nextResolve("next/link.js", context);
+  } else if (specifier.startsWith("@/")) {
     const subpath = specifier.slice(2);
     const candidateBase = path.join(srcDir, subpath);
     const resolved = findFileCandidate(candidateBase);
