@@ -47,8 +47,8 @@ public class GovernanceScreeningOrchestrationTests
         var result = await handler.HandleAsync(new(input));
         Assert.Equal(1, result.RegulatoryCheck.EvaluatedRulesCount);
         Assert.Equal(overlap ? "ConflictDetected" : "Clear", result.ConflictCheck.Status);
-        Assert.Equal(overlap ? "Blocked" : "Cleared", result.OverallStatus);
-        Assert.Equal("Clear", result.EarlyGovernanceCheck.Status);
+        Assert.Equal(overlap ? "Blocked" : "InsufficientInformation", result.OverallStatus);
+        Assert.Equal("InsufficientInformation", result.EarlyGovernanceCheck.Status);
         Assert.Equal(input.FullInputFingerprint, result.FullInputFingerprint);
         Assert.Single(await _consolidatedStore.GetHistoryByCaseIdAsync(input.CaseId));
     }
@@ -230,6 +230,10 @@ public class GovernanceScreeningOrchestrationTests
         Assert.NotNull(secondResult);
         Assert.Equal(firstResult.AssessmentId, secondResult.AssessmentId);
         Assert.Equal(firstResult.SnapshotSha256, secondResult.SnapshotSha256);
+        Assert.False(firstResult.WasReused);
+        Assert.True(secondResult.WasReused);
+        Assert.NotNull(firstResult.EarlyGovernanceCheck.Indicators);
+        Assert.Equal(7, firstResult.EarlyGovernanceCheck.Indicators!.Count);
 
         var history = await _consolidatedStore.GetHistoryByCaseIdAsync(fixture.CaseId, cancellationToken: CancellationToken.None);
         Assert.Single(history);
