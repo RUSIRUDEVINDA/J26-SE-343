@@ -13,4 +13,12 @@ public sealed class IntakeAssignmentDirectory(IConfiguration configuration) : II
     public IReadOnlyList<EligibleCaseReviewer> Reviewers => configuration.GetSection("WorkflowGovernance:IntakeReviewers")
         .GetChildren().Where(x => Guid.TryParse(x["ActorId"], out _) && !string.IsNullOrWhiteSpace(x["OfficeCode"]))
         .Select(x => new EligibleCaseReviewer(Guid.Parse(x["ActorId"]!), x["DisplayName"] ?? "Reviewer", x["OfficeCode"]!)).ToArray();
+    public EligibleCaseReviewer? DirectIntakeReviewer
+    {
+        get
+        {
+            if (!Guid.TryParse(configuration["WorkflowGovernance:DirectIntakeReviewerActorId"], out var actorId)) return null;
+            return Reviewers.SingleOrDefault(x => x.ActorId == actorId);
+        }
+    }
 }
