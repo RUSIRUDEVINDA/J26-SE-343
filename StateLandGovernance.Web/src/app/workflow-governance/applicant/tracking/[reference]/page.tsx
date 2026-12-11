@@ -2,7 +2,7 @@
 
 import { ProjectFulfillmentWorkspace } from "@/modules/workflow-governance/components/ProjectFulfillmentWorkspace";
 import { ApplicantWorkflowProgress } from "@/modules/workflow-governance/components/ApplicantWorkflowProgress";
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { PageLayout, PageHeading } from "@/shared/components/PageLayout";
@@ -11,7 +11,7 @@ import { Button } from "@/shared/components/Button";
 import { LoadingState } from "@/shared/components/LoadingState";
 import { ErrorMessage } from "@/shared/components/ErrorMessage";
 import {
-  workflowGovernanceNavItems,
+  applicantWorkflowNavItems,
   WORKFLOW_GOVERNANCE_BASE,
 } from "@/shared/constants/navigation";
 import {
@@ -23,6 +23,7 @@ import type {
   ApplicantCorrectionNoticeDto,
 } from "@/modules/workflow-governance/types/caseManagement";
 import styles from "./ApplicantTrackingPage.module.css";
+import { applicantCorrectionStatus, applicantFacingInstruction } from "@/modules/workflow-governance/services/correctionUx";
 
 export default function ApplicantTrackingPage() {
   const params = useParams();
@@ -34,14 +35,14 @@ export default function ApplicantTrackingPage() {
   const [error, setError] = useState<string | null>(null);
 
   // Correction fulfillment state
-  const [activeRespondingId, setActiveRespondingId] = useState<string | null>(null);
-  const [responseFile, setResponseFile] = useState<File | null>(null);
-  const [responseNotes, setResponseNotes] = useState<string>("");
-  const [isSubmittingResponse, setIsSubmittingResponse] = useState<boolean>(false);
+  const [responseFiles, setResponseFiles] = useState<Record<string, File | null>>({});
+  const [responseNotes, setResponseNotes] = useState<Record<string, string>>({});
+  const [submittingResponseId, setSubmittingResponseId] = useState<string | null>(null);
+  const [itemErrors, setItemErrors] = useState<Record<string, string>>({});
   const [submissionSuccessMessage, setSubmissionSuccessMessage] = useState<string | null>(null);
   const [submissionErrorMessage, setSubmissionErrorMessage] = useState<string | null>(null);
 
-  const fetchTrackingData = async () => {
+  const fetchTrackingData = useCallback(async () => {
     setIsLoading(true);
     setError(null);
     try {
@@ -53,22 +54,28 @@ export default function ApplicantTrackingPage() {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [applicationReference]);
 
   const handleRespondToNotice = async (notice: ApplicantCorrectionNoticeDto, e: React.FormEvent) => {
     e.preventDefault();
-    if (!tracking || !responseFile) return;
+    const responseFile = responseFiles[notice.requestId];
+    const responseText = responseNotes[notice.requestId] || "";
+    if (!tracking || (!responseFile && !responseText.trim())) {
+      setItemErrors((current) => ({ ...current, [notice.requestId]: "Please enter a response, attach a file, or both." }));
+      return;
+    }
 
-    setIsSubmittingResponse(true);
+    setSubmittingResponseId(notice.requestId);
+    setItemErrors((current) => ({ ...current, [notice.requestId]: "" }));
     setSubmissionSuccessMessage(null);
     setSubmissionErrorMessage(null);
 
     try {
       const formData = new FormData();
-      formData.append("file", responseFile);
+      if (responseFile) formData.append("file", responseFile);
       formData.append("expectedRevision", String(notice.revision));
-      if (responseNotes) {
-        formData.append("applicantResponseNotes", responseNotes);
+      if (responseText) {
+        formData.append("applicantResponseNotes", responseText);
       }
 
       await respondToCorrection(
@@ -79,29 +86,29 @@ export default function ApplicantTrackingPage() {
       );
 
       setSubmissionSuccessMessage(
-        `Successfully submitted supporting document for requirement "${notice.requiredClassificationCode || "Document"}". Your response has been linked to the case and queued for officer reassessment.`
+        `Your response for "${notice.friendlyItemName || notice.requiredSectionId || notice.requiredClassificationCode || "correction"}" was submitted for officer review.`
       );
-      setActiveRespondingId(null);
-      setResponseFile(null);
-      setResponseNotes("");
+      setResponseFiles((current) => ({ ...current, [notice.requestId]: null }));
+      setResponseNotes((current) => ({ ...current, [notice.requestId]: "" }));
       await fetchTrackingData();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to submit document response.";
       setSubmissionErrorMessage(msg);
     } finally {
-      setIsSubmittingResponse(false);
+      setSubmittingResponseId(null);
     }
   };
 
   useEffect(() => {
     if (applicationReference) {
-      fetchTrackingData();
+      const timer = window.setTimeout(() => { void fetchTrackingData(); }, 0);
+      return () => window.clearTimeout(timer);
     }
-  }, [applicationReference]);
+  }, [applicationReference, fetchTrackingData]);
 
   return (
     <PageLayout
-      navigationItems={workflowGovernanceNavItems}
+      navigationItems={applicantWorkflowNavItems}
       navigationBasePath={WORKFLOW_GOVERNANCE_BASE}
     >
       <div className={styles.backLink}>
@@ -118,6 +125,14 @@ export default function ApplicantTrackingPage() {
         }
       />
 
+      {tracking && tracking.correctionNotices.some((notice) => notice.status === "Pending" || notice.status === "ChangesRequested") && (
+        <a className={styles.actionBanner} href="#applicant-corrections">
+          <strong>Action required</strong>
+          <span>{tracking.correctionNotices.filter((notice) => notice.status === "Pending" || notice.status === "ChangesRequested").length} correction request(s) need your response.</span>
+          <span aria-hidden="true">Review now →</span>
+        </a>
+      )}
+
       {isLoading ? (
         <LoadingState message="Verifying application access and loading status..." />
       ) : error || !tracking ? (
@@ -130,8 +145,6 @@ export default function ApplicantTrackingPage() {
         />
       ) : (
         <div className={styles.trackingContainer}>
-          <ApplicantWorkflowProgress caseId={tracking.leaseCaseId} />
-          <ProjectFulfillmentWorkspace caseId={tracking.leaseCaseId} assignedOnly />
           {/* Top Status Overview */}
           <div className={styles.overviewCard}>
             <div className={styles.overviewRow}>
@@ -192,13 +205,12 @@ export default function ApplicantTrackingPage() {
 
           {/* Action Required: Correction Notices */}
           {tracking.correctionNotices && tracking.correctionNotices.length > 0 && (
-            <div className={styles.correctionSection}>
+            <div className={styles.correctionSection} id="applicant-corrections">
               <div className={styles.correctionHeader}>
                 <div>
-                  <h3>Action Required: Document & Revision Requests</h3>
-                  <p>
-                    Administrative officers have requested the following documentation or updates to advance your application.
-                  </p>
+                  <h3>Action required</h3>
+                  <p>The reviewing officer needs some additional information before your application can continue.</p>
+                  {tracking.correctionNotices.length > 1 && <p>Please respond to each request below.</p>}
                 </div>
                 <StatusBadge tone="warning">
                   {tracking.correctionNotices.filter((n) => n.status === "Pending").length} Pending Notice(s)
@@ -220,21 +232,22 @@ export default function ApplicantTrackingPage() {
               <div className={styles.noticesList}>
                 {tracking.correctionNotices.map((notice) => {
                   const isPending = (notice.status === "Pending" || notice.status === "ChangesRequested");
-                  const isResponding = activeRespondingId === notice.requestId;
+                  const isSubmitting = submittingResponseId === notice.requestId;
 
                   return (
                     <div key={notice.requestId} className={styles.noticeCard}>
                       <div className={styles.noticeTop}>
                         <span className={styles.noticeActionTag}>
-                          {notice.requiredAction}: {notice.requiredClassificationCode || notice.requiredSectionId || "Document"}
+                          {notice.friendlyItemName || notice.requiredSectionId || notice.requiredClassificationCode || "Correction required"}
                         </span>
                         <StatusBadge tone={notice.status === "AcceptedAwaitingReassessment" ? "neutral" : "warning"}>
-                          {notice.status}
+                          {applicantCorrectionStatus(notice.status)}
                         </StatusBadge>
                       </div>
 
                       <div className={styles.noticeInstructions}>
-                        {notice.instructions}
+                        <span>What we need</span>
+                        <p>{applicantFacingInstruction(notice.friendlyItemName || "proposal information", notice.instructions)}</p>
                       </div>
 
                       <div className={styles.noticeMeta}>
@@ -243,66 +256,24 @@ export default function ApplicantTrackingPage() {
                       </div>
 
                       {isPending && (
-                        <div>
-                          {!isResponding ? (
-                            <Button
-                              variant="primary"
-                              onClick={() => {
-                                setActiveRespondingId(notice.requestId);
-                                setResponseFile(null);
-                                setResponseNotes("");
-                              }}
-                            >
-                              Upload Requested Document
-                            </Button>
-                          ) : (
-                            <form
-                              onSubmit={(e) => handleRespondToNotice(notice, e)}
-                              className={styles.respondForm}
-                            >
-                              <div style={{ fontWeight: 600, fontSize: "0.85rem", color: "#374151" }}>
-                                Submit Response for {notice.requiredClassificationCode || "Document"}
-                              </div>
-                              <div className={styles.respondInputs}>
-                                <input
-                                  type="file"
-                                  required
-                                  accept=".pdf,.png,.jpg,.jpeg"
-                                  onChange={(e) => setResponseFile(e.target.files?.[0] || null)}
-                                  className={styles.fileInput}
-                                />
-                                <input
-                                  type="text"
-                                  value={responseNotes}
-                                  onChange={(e) => setResponseNotes(e.target.value)}
-                                  placeholder="Optional notes or reference numbers"
-                                  className={styles.notesInput}
-                                />
-                              </div>
-                              <div style={{ display: "flex", gap: "0.5rem", justifyContent: "flex-end", marginTop: "0.5rem" }}>
-                                <Button
-                                  variant="secondary"
-                                  type="button"
-                                  onClick={() => setActiveRespondingId(null)}
-                                >
-                                  Cancel
-                                </Button>
-                                <Button
-                                  variant="primary"
-                                  type="submit"
-                                  disabled={!responseFile || isSubmittingResponse}
-                                >
-                                  {isSubmittingResponse ? "Submitting..." : "Submit Document"}
-                                </Button>
-                              </div>
-                            </form>
-                          )}
-                        </div>
+                        <form onSubmit={(e) => handleRespondToNotice(notice, e)} className={styles.respondForm}>
+                          {notice.status === "ChangesRequested" && notice.reviewReason && <div className={styles.rejectionReason}><strong>More information required</strong><p>{notice.reviewReason}</p></div>}
+                          {notice.status === "ChangesRequested" && (notice.applicantResponse || notice.attachmentFileName) && <div className={styles.previousResponse}><strong>Previous response</strong>{notice.applicantResponse && <p>{notice.applicantResponse}</p>}{notice.attachmentFileName && <p>Attachment: {notice.attachmentFileName}</p>}</div>}
+                          <label>Your response<textarea value={responseNotes[notice.requestId] || ""} onChange={(e) => setResponseNotes((current) => ({ ...current, [notice.requestId]: e.target.value }))} placeholder="Enter your response" className={styles.notesInput}/></label>
+                          <label>Supporting file (optional)<input type="file" accept=".pdf,.png,.jpg,.jpeg" onChange={(e) => setResponseFiles((current) => ({ ...current, [notice.requestId]: e.target.files?.[0] || null }))} className={styles.fileInput}/></label>
+                          <p className={styles.responseHint}>You can provide a written response, a supporting file, or both.</p>
+                          {itemErrors[notice.requestId] && <p className={styles.itemError} role="alert">{itemErrors[notice.requestId]}</p>}
+                          <div className={styles.submitRow}><Button variant="primary" type="submit" disabled={isSubmitting}>{isSubmitting ? "Submitting..." : "Submit this response"}</Button></div>
+                        </form>
                       )}
 
                       {!isPending && (
                         <div style={{ fontSize: "0.85rem", color: "#059669", fontWeight: 600 }}>
-                          ✓ Response document submitted. Under officer review.
+                          {notice.applicantResponse && <p><strong>Your submitted response:</strong> {notice.applicantResponse}</p>}
+                          {notice.attachmentFileName && <p><strong>Attachment:</strong> {notice.attachmentFileName}</p>}
+                          {notice.submittedAt && <p>Submitted {new Date(notice.submittedAt).toLocaleString()}</p>}
+                          {notice.status === "ChangesRequested" && notice.reviewReason && <p><strong>Officer note:</strong> {notice.reviewReason}</p>}
+                          <p>{applicantCorrectionStatus(notice.status)}</p>
                         </div>
                       )}
                     </div>
@@ -311,6 +282,9 @@ export default function ApplicantTrackingPage() {
               </div>
             </div>
           )}
+
+          <ApplicantWorkflowProgress caseId={tracking.leaseCaseId} />
+          <ProjectFulfillmentWorkspace caseId={tracking.leaseCaseId} assignedOnly />
 
           {/* Milestone Stepper */}
           <div className={styles.timelineSection}>
