@@ -5,13 +5,17 @@ import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { getResearchDemoConfig } from "@/modules/component-01-land-intelligence/services/researchDemoApi";
 import {
+  applicantWorkflowNavItems,
   authorityLeaseInterestQueueNavItem,
   component01NavItems,
   LAND_INTELLIGENCE_BASE,
   officerLeaseInterestLookupNavItem,
   officerLeaseInterestQueueNavItem,
+  dsOfficerWorkflowNavItems,
+  WORKFLOW_GOVERNANCE_BASE,
   type NavItem,
 } from "@/shared/constants/navigation";
+import { readDevelopmentSession } from "@/lib/developmentSession";
 import styles from "./Sidebar.module.css";
 
 function isActive(pathname: string, href: string, basePath: string): boolean {
@@ -42,6 +46,7 @@ export function Sidebar({
   const pathname = usePathname();
   const [officerLookupEnabled, setOfficerLookupEnabled] = useState(false);
   const [authorityReviewEnabled, setAuthorityReviewEnabled] = useState(false);
+  const [workflowRole, setWorkflowRole] = useState<string | null>(null);
   const isLandIntelligenceNav = basePath === LAND_INTELLIGENCE_BASE;
 
   useEffect(() => {
@@ -69,7 +74,34 @@ export function Sidebar({
     };
   }, [isLandIntelligenceNav]);
 
+  useEffect(() => {
+    if (basePath !== WORKFLOW_GOVERNANCE_BASE) return;
+    const refresh = () => {
+      const user = readDevelopmentSession()?.user;
+      if (!user) {
+        setWorkflowRole(null);
+        return;
+      }
+      if (!user.institution) {
+        setWorkflowRole("Applicant");
+        return;
+      }
+      setWorkflowRole("DS Officer");
+    };
+    refresh();
+    const onSessionChanged = () => refresh();
+    window.addEventListener("development-session-changed", onSessionChanged);
+    return () => window.removeEventListener("development-session-changed", onSessionChanged);
+  }, [basePath]);
+
   const navItems = useMemo((): NavItem[] => {
+    if (basePath === WORKFLOW_GOVERNANCE_BASE) {
+      if (workflowRole === "Applicant" || (!workflowRole && pathname.includes("/applicant/"))) return applicantWorkflowNavItems;
+      if (workflowRole === "DS Officer") return dsOfficerWorkflowNavItems;
+      // Do not render the generic workflow links while a local session is being
+      // resolved. That was the one-second, wrong-navigation flash on sign-out.
+      return [];
+    }
     if (!isLandIntelligenceNav) {
       return items;
     }
@@ -86,13 +118,17 @@ export function Sidebar({
       extras.push(authorityLeaseInterestQueueNavItem);
     }
     return extras.length ? [...items, ...extras] : items;
-  }, [items, isLandIntelligenceNav, officerLookupEnabled, authorityReviewEnabled]);
+  }, [items, basePath, pathname, workflowRole, isLandIntelligenceNav, officerLookupEnabled, authorityReviewEnabled]);
 
   return (
     <aside
       className={`${styles.sidebar} ${compactMobile ? styles.compactMobile : ""}`}
       aria-label={label}
     >
+      {basePath === WORKFLOW_GOVERNANCE_BASE && <div className={styles.context}>
+        <span>{workflowRole === "Applicant" || (!workflowRole && pathname.includes("/applicant/")) ? "Applicant workspace" : "DS officer workspace"}</span>
+        <strong>{workflowRole === "Applicant" || (!workflowRole && pathname.includes("/applicant/")) ? "Your applications" : "Incoming proposals"}</strong>
+      </div>}
       <nav className={styles.nav}>
         {navItems.map((item) => {
           const active = isActive(pathname, item.href, basePath);

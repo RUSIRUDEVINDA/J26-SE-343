@@ -62,6 +62,35 @@ export const authorityLeaseInterestQueueNavItem: NavItem = {
   icon: "⚖",
 };
 
+export const WORKFLOW_GOVERNANCE_BASE = "/workflow-governance";
+
+export const applicantWorkflowNavItems: NavItem[] = [
+  { label: "My applications", href: `${WORKFLOW_GOVERNANCE_BASE}/applicant/cases`, icon: "01" },
+  { label: "Upload application", href: `${WORKFLOW_GOVERNANCE_BASE}/applicant/intake`, icon: "02", primary: true },
+];
+
+/** The ordinary DS review workspace.  Assignment is intentionally absent. */
+export const dsOfficerWorkflowNavItems: NavItem[] = [
+  {
+    label: "My case queue",
+    href: `${WORKFLOW_GOVERNANCE_BASE}/cases`,
+    icon: "01",
+    primary: true,
+  },
+];
+
+/** Senior DS staff see assignment visibility only, never the fact-review workspace. */
+export const seniorDsWorkflowNavItems: NavItem[] = [
+  { label: "Unassigned cases", href: `${WORKFLOW_GOVERNANCE_BASE}/assignments`, icon: "01", primary: true },
+  { label: "Assigned cases", href: `${WORKFLOW_GOVERNANCE_BASE}/assignments?view=assigned`, icon: "02" },
+];
+
+/** Compatibility export for existing callers. */
+export const officerWorkflowNavItems = dsOfficerWorkflowNavItems;
+
+/** Fallback before a local session is resolved. Sidebar selects the role-specific set. */
+export const workflowGovernanceNavItems: NavItem[] = [...applicantWorkflowNavItems, ...officerWorkflowNavItems];
+
 export const moduleLandingLinks = [
   {
     id: "component-01",
@@ -79,7 +108,7 @@ export const moduleLandingLinks = [
     id: "component-03",
     title: "Workflow Governance",
     href: "/component-03",
-    available: false,
+    available: true,
   },
   {
     id: "component-04",
