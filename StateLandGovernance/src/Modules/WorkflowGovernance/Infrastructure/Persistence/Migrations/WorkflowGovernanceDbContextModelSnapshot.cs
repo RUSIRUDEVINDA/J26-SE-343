@@ -414,6 +414,101 @@ namespace StateLandGovernance.WorkflowGovernance.Infrastructure.Persistence.Migr
                     b.ToTable("document_versions", "workflow_governance");
                 });
 
+            modelBuilder.Entity("StateLandGovernance.WorkflowGovernance.Infrastructure.Persistence.Entities.EvaluationRunEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AnalysisRunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("analysis_run_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<Guid>("DocumentAnalysisId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("document_analysis_id");
+
+                    b.Property<Guid>("DocumentVersionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("document_version_id");
+
+                    b.Property<int>("EvaluatedPages")
+                        .HasColumnType("integer")
+                        .HasColumnName("evaluated_pages");
+
+                    b.Property<string>("FieldsJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("fields_json");
+
+                    b.Property<Guid>("GovernedDocumentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("governed_document_id");
+
+                    b.Property<Guid>("LeaseCaseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("lease_case_id");
+
+                    b.Property<string>("MetricsJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("metrics_json");
+
+                    b.Property<string>("OcrEngine")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("ocr_engine");
+
+                    b.Property<string>("ReferenceDatasetId")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("reference_dataset_id");
+
+                    b.Property<string>("ReferenceDatasetVersion")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("reference_dataset_version");
+
+                    b.Property<string>("SemanticModel")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("semantic_model");
+
+                    b.Property<string>("SemanticProvider")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("semantic_provider");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AnalysisRunId")
+                        .HasDatabaseName("ix_evaluation_runs_analysis_run");
+
+                    b.HasIndex("LeaseCaseId")
+                        .HasDatabaseName("ix_evaluation_runs_case_created");
+
+                    b.ToTable("evaluation_runs", "workflow_governance");
+                });
+
             modelBuilder.Entity("StateLandGovernance.WorkflowGovernance.Infrastructure.Persistence.Entities.GovernedDocumentEntity", b =>
                 {
                     b.Property<Guid>("Id")
