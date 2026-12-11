@@ -31,6 +31,12 @@ class DocumentManifestEntry:
     file_path: str
     ground_truth_path: Optional[str] = None
     transcription_ground_truth_path: Optional[str] = None
+    analysis_output_path: Optional[str] = None
+    document_version_id: Optional[str] = None
+    analysis_id: Optional[str] = None
+    analysis_run_id: Optional[str] = None
+    semantic_provider: Optional[str] = None
+    semantic_model: Optional[str] = None
 
     def validate(self):
         if not self.document_id:
@@ -76,6 +82,12 @@ class DatasetManifest:
                 file_path=item["file_path"],
                 ground_truth_path=item.get("ground_truth_path"),
                 transcription_ground_truth_path=item.get("transcription_ground_truth_path"),
+                analysis_output_path=item.get("analysis_output_path"),
+                document_version_id=item.get("document_version_id"),
+                analysis_id=item.get("analysis_id"),
+                analysis_run_id=item.get("analysis_run_id"),
+                semantic_provider=item.get("semantic_provider"),
+                semantic_model=item.get("semantic_model"),
             )
             entry.validate()
             entries.append(entry)
