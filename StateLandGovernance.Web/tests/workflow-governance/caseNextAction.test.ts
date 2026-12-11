@@ -16,3 +16,11 @@ test("Persisted workflow and handoff states lead to their actual readiness scree
  assert.equal(caseNextAction({...c,status:"InWorkflow"},summary,true).view,"execution");
  assert.equal(caseNextAction({...c,status:"HandedOff"},summary,true).view,"fulfillment");
 });
+test("Complete standalone C3 readiness goes directly to workflow planning without mandatory C4 screening",()=>{
+ const ready={...summary,proposalContent:{outcome:"Complete",isConfirmed:true,missingMandatory:[],reviewRequiredMandatory:[]}} as unknown as CaseCompletenessSummaryResponse;
+ const next=caseNextAction(c,ready,true);
+ assert.equal(next.view,"planning");
+ assert.equal(next.stage,"Ready for Workflow");
+ assert.match(next.text,/Generate the C3 workflow plan/);
+ assert.doesNotMatch(`${next.stage} ${next.text}`,/C4|screening|Governance Intelligence/i);
+});
