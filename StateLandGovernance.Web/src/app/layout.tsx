@@ -1,5 +1,6 @@
 
 import type { Metadata } from "next";
+import "@fontsource-variable/inter/wght.css";
 import { SYSTEM_TITLE } from "@/shared/constants/navigation";
 import "./globals.css";
 

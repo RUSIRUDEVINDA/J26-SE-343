@@ -1,6 +1,6 @@
 :root {
-  --font-body: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-display: "Playfair Display", Georgia, "Times New Roman", Times, serif;
+  --font-body: "Inter Variable", Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Inter Variable", Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --color-page-bg: #fffdfc;
   --color-primary: #850906;
   --color-nav-inactive: #f5ebea;
@@ -15,6 +15,20 @@
   --shadow-soft: 0 4px 7px rgba(0, 0, 0, 0.05);
   --focus-ring: 0 0 0 2px #fff, 0 0 0 4px rgba(133, 9, 6, 0.35);
 }
+
+[data-workflow-governance="true"] :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
+  min-height: 40px;
+  padding: 9px 11px;
+  border: 1px solid var(--color-input-border);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--color-text);
+  font-family: var(--font-body);
+  font-size: 14px;
+}
+[data-workflow-governance="true"] textarea { min-height: 96px; resize: vertical; }
+[data-workflow-governance="true"] input[type="file"] { min-height: 40px; padding: 6px 8px; }
+[data-workflow-governance="true"] form label:not(:has(input[type="checkbox"])):not(:has(input[type="radio"])) { display: grid; gap: 5px; align-items: start; }
 
 *,
 *::before,
@@ -32,7 +46,7 @@ body {
   margin: 0;
   color: var(--color-text);
   background: var(--color-page-bg);
-  font-family: var(--font-body), Arial, Helvetica, sans-serif;
+  font-family: var(--font-body);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
