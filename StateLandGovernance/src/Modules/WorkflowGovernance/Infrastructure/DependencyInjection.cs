@@ -154,6 +154,7 @@ public static class DependencyInjection
         services.AddScoped<IWorkflowPlanningStore, PostgresWorkflowPlanningStore>();
         services.AddScoped<PostgresWorkflowPlanningStore>();
         services.AddScoped<IWorkflowExecutionStore, PostgresWorkflowExecutionStore>();
+        services.AddScoped<IEvaluationRunStore, PostgresEvaluationRunStore>();
 
         return services;
     }
@@ -187,6 +188,7 @@ public static class DependencyInjection
         services.TryAddSingleton<Storage.LocalFileAnalysisArtifactStore>();
         services.TryAddSingleton<Integrations.IAnalysisArtifactWriter>(sp => sp.GetRequiredService<Storage.LocalFileAnalysisArtifactStore>());
         services.TryAddSingleton<IAnalysisArtifactReader>(sp => sp.GetRequiredService<Storage.LocalFileAnalysisArtifactStore>());
+        services.AddScoped<IHumanEvidencePageReader, Integrations.HumanEvidencePageReader>();
 
         return services;
     }
