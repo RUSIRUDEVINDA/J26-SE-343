@@ -1,0 +1,103 @@
+{
+  "LocalDevelopmentSignIn": {
+    "Accounts": [
+      {
+        "Username": "applicant",
+        "DisplayName": "Development test applicant",
+        "DisplayRole": "Development applicant",
+        "ActorId": "1c9cceb5-c05f-4a6b-b9b0-8b88847288bb",
+        "TokenRole": "Applicant",
+        "Institution": null,
+        "CaseId": null,
+        "CaseReference": null,
+        "Home": "/workflow-governance/applicant/cases",
+        "PasswordSalt": "1dFAQpFwj3xmbOQD3OCLwg==",
+        "PasswordHash": "9+HsSLV/75e7V0kqL2ONZtI8BWSnMnau3ZxuB+Ekm2A="
+      },
+      {
+        "Username": "ds",
+        "DisplayName": "Development test ds",
+        "DisplayRole": "Development ds",
+        "ActorId": "22222222-2222-2222-2222-222222222222",
+        "TokenRole": "Officer",
+        "Institution": "DS",
+        "CaseId": null,
+        "CaseReference": null,
+        "Home": "/workflow-governance/cases",
+        "PasswordSalt": "P5wxtD0D9KtknNRm1z706Q==",
+        "PasswordHash": "vhNzh77yPU1KF8SDnYn+8qd7tAyUEYhSO/dedQOXpCM="
+      },
+      {
+        "Username": "external",
+        "DisplayName": "Development test external",
+        "DisplayRole": "Development external",
+        "ActorId": "22222222-2222-2222-2222-222222222222",
+        "TokenRole": "Officer",
+        "Institution": "DEVELOPMENT_EXTERNAL",
+        "CaseId": null,
+        "CaseReference": null,
+        "Home": "/workflow-governance/my-requests",
+        "PasswordSalt": "ftQLsFZqIjCPQSP0EyIkEA==",
+        "PasswordHash": "Hd9cdieOh23kHWMvtBglHePZmOsCS8aSpC40dimRjyM="
+      },
+      {
+        "Username": "provincial",
+        "DisplayName": "Development test provincial",
+        "DisplayRole": "Development provincial",
+        "ActorId": "22222222-2222-2222-2222-222222222222",
+        "TokenRole": "Officer",
+        "Institution": "PROVINCIAL_LC",
+        "CaseId": null,
+        "CaseReference": null,
+        "Home": "/workflow-governance/my-requests",
+        "PasswordSalt": "7Emu6RC9OZgcNY97tuL/5g==",
+        "PasswordHash": "IE3ieSqIyUaVTVi+lLV/KsN7g6dZN03PqIuDC/5hwLE="
+      },
+      {
+        "Username": "interprovincial",
+        "DisplayName": "Development test interprovincial",
+        "DisplayRole": "Development interprovincial",
+        "ActorId": "22222222-2222-2222-2222-222222222222",
+        "TokenRole": "Officer",
+        "Institution": "INTER_PROVINCIAL_LC",
+        "CaseId": null,
+        "CaseReference": null,
+        "Home": "/workflow-governance/my-requests",
+        "PasswordSalt": "8sgwMV0bJ5wK1t1fwhmxCQ==",
+        "PasswordHash": "pZvyhkp+heR5k+NpKOlU6T7qFAByjbBp/G9JsQn5u7s="
+      },
+      {
+        "Username": "commissioner",
+        "DisplayName": "Development test commissioner",
+        "DisplayRole": "Development commissioner",
+        "ActorId": "22222222-2222-2222-2222-222222222222",
+        "TokenRole": "Officer",
+        "Institution": "COMMISSIONER",
+        "CaseId": null,
+        "CaseReference": null,
+        "Home": "/workflow-governance/my-requests",
+        "PasswordSalt": "2BWIYuN2xwUaLgOHiGGVTQ==",
+        "PasswordHash": "8gEIiS99N8DQZaTh+TvtYbAJrMs+h9zsuo2CFoxGbXE="
+      },
+      {
+        "Username": "research",
+        "DisplayName": "Development test research",
+        "DisplayRole": "Development research",
+        "ActorId": "22222222-2222-2222-2222-222222222222",
+        "TokenRole": "Applicant",
+        "Institution": null,
+        "CaseId": "de4c0000-0000-4000-8000-000000000001",
+        "CaseReference": "DEVELOPMENT-C4-RESEARCH-001",
+        "Home": "/workflow-governance/cases/de4c0000-0000-4000-8000-000000000001?view=screening",
+        "PasswordSalt": "sC8EUaO5Jy5k3dwrnUJ+JQ==",
+        "PasswordHash": "eMO6080RQGL2KjxtoqjpvvNxw37NucZQPIkfPPXDKBo="
+      }
+    ],
+    "Enabled": true
+  },
+  "WorkflowGovernance": {
+    "AuthorityAssignments": [],
+    "IntakeCoordinators": [],
+    "IntakeReviewers": []
+  }
+}
