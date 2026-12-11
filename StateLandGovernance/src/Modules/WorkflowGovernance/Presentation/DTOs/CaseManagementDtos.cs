@@ -41,6 +41,7 @@ public sealed record CaseDetailResponse(
     IReadOnlyList<CaseDocumentSummaryDto> Documents,
     CaseVerifiedSnapshotSummaryDto? Snapshot,
     IReadOnlyList<CaseGovernedFieldRowDto> FieldInventory,
+    IReadOnlyList<CaseVerifiedSnapshotSummaryDto>? Snapshots = null,
     ProposalWorkspaceSelectionDto? ProposalSelection = null,
     bool CanVerifyFacts = false,
     bool CanPublishSnapshot = false
@@ -66,8 +67,16 @@ public sealed record CaseDocumentSummaryDto(
     string? LatestRunState,
     int LatestRunCandidatesCount,
     string? LatestRunFailureCode = null,
-    string? LatestRunFailureDescription = null
+    string? LatestRunFailureDescription = null,
+    IReadOnlyList<CaseDocumentVersionDto>? Versions = null,
+    IReadOnlyList<CaseAnalysisRunDto>? AnalysisRuns = null
 );
+
+public sealed record CaseDocumentVersionDto(Guid VersionId, int VersionNumber, string OriginalFileName,
+    DateTime SubmittedAt, string State, bool IsActive);
+public sealed record CaseAnalysisRunDto(Guid AnalysisRunId, int RunNumber, Guid DocumentVersionId, string State,
+    string ModelProvider, string ModelName, string ModelVersion, DateTime RequestedAt, DateTime? CompletedAt,
+    string? FailureCode, string? FailureDescription, int CandidateCount, bool IsCurrent);
 
 public sealed record CaseVerifiedSnapshotSummaryDto(
     Guid SnapshotId,
@@ -150,9 +159,20 @@ public sealed record CaseCorrectionRequestDto(
     string RequiredAction, // UploadSupportingDocument, ReviseProposal
     string? RequiredClassificationCode,
     string? RequiredSectionId,
+    string? FriendlyItemName,
+    string? Issue,
+    string? OriginalValue,
     string OfficerInstructions,
     Guid? RespondedDocumentId,
+    Guid? RespondedDocumentVersionId,
+    string? RespondedAttachmentFileName,
+    string? ApplicantResponse,
+    Guid? RespondedByActorId,
     DateTime? RespondedAtUtc,
+    Guid? ReviewedByActorId,
+    DateTime? ReviewedAtUtc,
+    string? ReviewDecision,
+    string? ReviewReason,
     int Revision = 0
 );
 
@@ -161,8 +181,17 @@ public sealed record CreateCorrectionApiRequest(
     string? RequiredClassificationCode,
     string? RequiredSectionId,
     string OfficerInstructions,
+    DateTime? DueDateUtc = null,
+    string? FriendlyItemName = null,
+    string? Issue = null
+);
+
+public sealed record CreateCorrectionBatchApiRequest(
+    IReadOnlyList<CreateCorrectionBatchItemApiRequest> Items,
     DateTime? DueDateUtc = null
 );
+public sealed record CreateCorrectionBatchItemApiRequest(string RequiredSectionId, string OfficerInstructions,
+    string? FriendlyItemName = null, string? Issue = null, string? OriginalValue = null);
 
 public sealed record RespondToCorrectionApiRequest(
     string? ApplicantResponseNotes
