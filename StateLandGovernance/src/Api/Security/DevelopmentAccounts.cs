@@ -16,14 +16,14 @@ public sealed class DevelopmentAccounts(IConfiguration configuration, IHostEnvir
     public IConfigurationSection? Account(string username) => configuration.GetSection("LocalDevelopmentSignIn:Accounts")
         .GetChildren().SingleOrDefault(a => string.Equals(a["Username"], username, StringComparison.OrdinalIgnoreCase));
     public object View(IConfigurationSection a) => new { username=a["Username"], displayName=a["DisplayName"],
-        role=a["DisplayRole"], institution=a["Institution"], actorId=a["ActorId"],
+        role=a["TokenRole"], displayRole=a["DisplayRole"], institution=a["Institution"], actorId=a["ActorId"],
         caseId=a["CaseId"], reference=a["CaseReference"], home=a["TokenRole"] == "Applicant" ? "/workflow-governance/applicant/cases" : a["Institution"] == "DS" ? "/workflow-governance/cases" : a["Home"], developmentOnly=true };
     public object? SignIn(string username, string password)
     {
         var a=Account(username); if(a is null || !Verify(password,a["PasswordSalt"],a["PasswordHash"])) return null;
         var actor=Guid.Parse(a["ActorId"]!); var role=a["TokenRole"]!;
         var source=new JwtSecurityTokenHandler().ReadJwtToken(tokens.CreateAccessToken(actor,new[]{role}));
-        var sid=Guid.NewGuid().ToString("N"); var expiry=DateTimeOffset.UtcNow.AddMinutes(30);
+        var sid=Guid.NewGuid().ToString("N"); var expiry=DateTimeOffset.UtcNow.AddHours(8);
         var claims=source.Claims.Where(c=>c.Type is not ("exp" or "nbf" or "iss" or "aud" or "jti")).ToList();
         claims.Add(new("development_account",a["Username"]!)); claims.Add(new("development_session",sid));
         var jwt=new JwtSecurityToken(source.Issuer,source.Audiences.Single(),claims,DateTime.UtcNow,
