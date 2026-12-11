@@ -10,10 +10,13 @@ public sealed class ProposalTemplateMappingService(HttpClient http, IAnalysisArt
     IAnalysisArtifactWriter writer) : IProposalTemplateMappingService
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    // Bump when deterministic grounding/mapping rules change so old machine
+    // suggestions do not survive a reassessment under the same template digest.
+    private const string MappingArtifactRevision = "template-map-v3";
     public async Task<IReadOnlyList<ProposalObservationDto>?> ReadCachedAsync(DocumentAnalysisDto analysis, ProposalTemplate template, CancellationToken ct)
     {
         if (analysis.ActiveRun?.State != "Completed") return null;
-        var key = $"analysis-artifacts/{analysis.DocumentVersionId:D}/{analysis.ActiveRun.Id:D}/template-{Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(template.DefinitionDigest))).ToLowerInvariant()}.json";
+        var key = $"analysis-artifacts/{analysis.DocumentVersionId:D}/{analysis.ActiveRun.Id:D}/{MappingArtifactRevision}-template-{Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(template.DefinitionDigest))).ToLowerInvariant()}.json";
         var bytes = await reader.ReadAsync(key, ct);
         if (!bytes.HasValue) return null;
         using var doc = JsonDocument.Parse(bytes.Value);
@@ -43,7 +46,7 @@ public sealed class ProposalTemplateMappingService(HttpClient http, IAnalysisArt
         if (pages.Count == 0) return Unavailable("No page artifacts exist for the exact current run.");
         var snapshot = template.CreateSnapshot();
         var digest = snapshot.DefinitionDigest;
-        var key = $"analysis-artifacts/{analysis.DocumentVersionId:D}/{run.Id:D}/template-{Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(digest))).ToLowerInvariant()}.json";
+        var key = $"analysis-artifacts/{analysis.DocumentVersionId:D}/{run.Id:D}/{MappingArtifactRevision}-template-{Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(digest))).ToLowerInvariant()}.json";
         var cached = await reader.ReadAsync(key, ct);
         JsonElement result;
         if (cached.HasValue) result = JsonSerializer.Deserialize<JsonElement>(cached.Value.Span, Json);
