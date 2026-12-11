@@ -81,6 +81,12 @@ def test_project_title_cover_page_acceptance():
     res = validate_project_title("Kiwula Kele Estates", "Project: Kiwula Kele Estates", page_number=1)
     assert res.is_valid is True
     assert res.status == "Accepted"
+
+
+def test_project_name_is_valid_project_title_evidence():
+    res = validate_project_title("Kiwula Kele Estates", "Project Name: Kiwula Kele Estates", page_number=1)
+    assert res.is_valid is True
+    assert res.status == "Accepted"
     assert res.normalized_value == "Kiwula Kele Estates"
 
 
@@ -257,6 +263,14 @@ def test_dsd_valid_acceptance():
     assert res.is_valid is True
     assert res.status == "Accepted"
     assert res.normalized_value == "Mahakumbukkadawala"
+
+
+def test_residential_dsd_is_retained_for_officer_confirmation_not_invented():
+    res = validate_divisional_secretariat_division(
+        "Mahakumbukkadawala", "Residential DS Division: Mahakumbukkadawala", page_number=1)
+    assert res.is_valid is True
+    assert res.status == "NeedsReview"
+    assert "officer must confirm" in res.reasons[0]
 
 
 def test_dsd_district_substitution_rejection():
