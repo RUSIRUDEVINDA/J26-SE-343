@@ -12,8 +12,9 @@ using StateLandGovernance.WorkflowGovernance.Domain.WorkflowPlanning;
 using StateLandGovernance.WorkflowGovernance.Domain.WorkflowPlanning.Routing;
 
 public sealed class WorkflowPlanningService(ILeaseCaseRepository cases, IDocumentAnalysisRepository analyses,
-    IDocumentCompletenessAssessmentRepository completeness, IWorkflowPlanningStore store,
-    ICaseScreeningReadiness screening, IWorkflowGovernanceUnitOfWork unitOfWork, TimeProvider clock)
+    IGovernedDocumentRepository documents,
+    IWorkflowPlanningStore store, IWorkflowGovernanceUnitOfWork unitOfWork, TimeProvider clock,
+    ICorrectionRepository? corrections = null)
 {
     public async Task<WorkflowPlanningState> GetAsync(Guid caseId, VerifiedAuthorityContext? authority, CancellationToken ct)
     {
@@ -31,35 +32,68 @@ public sealed class WorkflowPlanningService(ILeaseCaseRepository cases, IDocumen
         Guid caseId, VerifiedAuthorityContext? authority, CancellationToken ct)
     {
         var leaseCase = await cases.GetByIdAsync(new(caseId), ct) ?? throw new LeaseCaseNotFoundException(caseId);
-        var state = await screening.GetAsync(caseId, null, null, ct);
-        var missing = state.MissingInputs.ToList();
-        if (!state.IsCurrent || leaseCase.LatestScreening is null) missing.Add("A current C4 assessment recorded by C3 is required.");
-        else try { leaseCase.ProgressWorkflow(); } catch (Exception ex) when (ex.GetType().Namespace?.Contains("WorkflowGovernance.Domain.Exceptions") == true) { missing.Add(ex.Message); }
+        var missing = new List<string>();
+        var currentDocuments = (await documents.GetByLeaseCaseIdAsync(leaseCase.Id, ct))
+            .Where(d => CaseInputDocuments.IsIntakeInput(d.LogicalCategory)).ToList();
+        var proposalAssessment = leaseCase.GetLatestRecordedProposalContentAssessment();
+        var correctionRecords = corrections is null
+            ? []
+            : (await corrections.ListAsync(caseId, ct)).Where(record => record.Purpose == "Correction").ToList();
+        var acceptedCorrectionSections = AcceptedCorrectionResolution.SectionIds(correctionRecords);
+        if (proposalAssessment is null) missing.Add("A C3 proposal content assessment is required.");
+        else
+        {
+            var proposal = currentDocuments.SingleOrDefault(d => d.Id == proposalAssessment.SourceBinding.ProposalDocumentId);
+            var activeVersion = proposal?.Versions.SingleOrDefault(v => v.Id == proposal.ActiveVersionId);
+            var currentBinding = activeVersion is null ? null : new Domain.ProposalContent.ProposalSourceBinding(
+                leaseCase.Id, proposal!.Id, activeVersion.Id, activeVersion.Checksum,
+                proposalAssessment.SourceBinding.TemplateId, proposalAssessment.SourceBinding.TemplateVersion,
+                proposalAssessment.SourceBinding.AssessedAt, proposalAssessment.SourceBinding.ExtractionReference);
+            if (currentBinding is null || !leaseCase.IsAssessmentCurrent(proposalAssessment.Id, currentBinding,
+                    proposalAssessment.TemplateSnapshot.DefinitionDigest))
+                missing.Add("The C3 proposal content assessment is stale for the active proposal version.");
+            else if (!proposalAssessment.CanSatisfyCompletenessGate
+                && !(proposalAssessment.IsConfirmed
+                    && proposalAssessment.MissingMandatory.All(requirement => acceptedCorrectionSections.Contains(requirement.Id.Value))
+                    && proposalAssessment.ReviewRequiredMandatory.All(requirement => acceptedCorrectionSections.Contains(requirement.Id.Value))))
+                missing.Add("C3 proposal content completeness must be complete and confirmed.");
+        }
         var now = clock.GetUtcNow().UtcDateTime;
         if (authority is null) missing.Add("Verified case-scoped WorkflowPlanner authority is required; officer role alone is insufficient.");
         else authority.ToDomain().EnsureAuthorizes(authority.ActorId, "WorkflowPlanner",
             new(StateLandGovernance.WorkflowGovernance.Domain.Authority.AuthorityScopeKind.LeaseCase, caseId.ToString("D")), now);
         if (await store.HasExecutionAsync(caseId, ct)) missing.Add("Workflow execution is already activated; use its governed change process.");
+        if (correctionRecords.Any(r => r.Status != "AcceptedAwaitingReassessment"))
+            missing.Add("Workflow is not available while applicant corrections are outstanding.");
         var snapshot = leaseCase.CurrentVerifiedFactSnapshotId == Guid.Empty ? null
             : await analyses.GetSnapshotByIdAsync(new(leaseCase.CurrentVerifiedFactSnapshotId), ct);
         var facts = snapshot is null ? new Dictionary<string,string>() : FactVerificationMapper.ToDto(snapshot).Entries
             .Where(e => e.EffectiveValue is not null).ToDictionary(e => e.FactCode, e => e.EffectiveValue!.CanonicalValue);
-        var applicable = (await store.GetPoliciesAsync(ct)).Where(p => p.ApprovedByActorId != Guid.Empty
+        var matched = (await store.GetPoliciesAsync(ct)).Where(p => p.ApprovedByActorId != Guid.Empty
             && !string.IsNullOrWhiteSpace(p.SourceReference) && p.EffectiveFrom <= now && (!p.EffectiveUntil.HasValue || p.EffectiveUntil > now)
-            && p.ApplicableFacts.Count > 0 && p.ApplicableFacts.All(f => facts.TryGetValue(f.Key, out var value) && value == f.Value)).ToList();
+            && RoutingPolicyApplicability.Matches(p, facts)).ToList();
+        // A local/parcel-scoped rule must win over an overlapping broad district rule. Only compare
+        // effective dates after retaining the most fact-specific policy set.
+        var greatestSpecificity = matched.Count == 0 ? (int?)null : matched.Max(p => p.ApplicableFacts.Count);
+        var mostSpecific = greatestSpecificity is null ? [] : matched.Where(p => p.ApplicableFacts.Count == greatestSpecificity).ToList();
+        var newestEffectiveFrom = mostSpecific.Count == 0 ? (DateTime?)null : mostSpecific.Max(p => p.EffectiveFrom);
+        var newest = newestEffectiveFrom is null ? [] : mostSpecific.Where(p => p.EffectiveFrom == newestEffectiveFrom).ToList();
+        var applicable = newest.GroupBy(p => p.Identifier, StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.OrderByDescending(p => p.Version, StringComparer.OrdinalIgnoreCase).First()).ToList();
         RoutingPolicyDto? policy = applicable.Count == 1 ? applicable[0] : null;
         if (policy is null) missing.Add(applicable.Count > 1 ? "Applicable routing rules are ambiguous; an approved selection is required." : "Routing rules not configured for this verified snapshot.");
         if (policy?.ProjectRouting != null)
-        {
-            if (ProjectWorkflowGraph.SourceBindingError(policy.ProjectRouting, state.LatestAssessment, state.IsDevelopmentSpatialMock) is { } spatialError)
-                missing.Add(spatialError);
             try { ProjectWorkflowGraph.Build(policy, caseId.ToString("D") + ":" + leaseCase.CurrentVerifiedFactSnapshotId, facts); }
             catch (InvalidOperationException ex) { missing.Add(ex.Message); }
-        }
-        var inputBindings = policy is null || state.LatestAssessment is null ? null : JsonSerializer.Serialize(new {
-            snapshot = state.VerifiedFactSnapshotId, assessment = state.LatestAssessment.Assessment,
-            state.LatestAssessment.InputFingerprint, state.LatestAssessment.PolicyFingerprint,
-            state.LatestAssessment.InputJson, state.LatestAssessment.SourceBindingsJson, policy }, CaseScreeningService.JsonOptions);
+        var inputBindings = policy is null || proposalAssessment is null ? null : JsonSerializer.Serialize(new {
+            snapshotId = leaseCase.CurrentVerifiedFactSnapshotId,
+            proposalCompleteness = new { id = proposalAssessment.Id.Value, templateId = proposalAssessment.SourceBinding.TemplateId.Value,
+                proposalAssessment.SourceBinding.TemplateVersion, outcome = proposalAssessment.Outcome.ToString(), proposalAssessment.IsConfirmed,
+                sourceDocumentId = proposalAssessment.SourceBinding.ProposalDocumentId.Value,
+                sourceVersionId = proposalAssessment.SourceBinding.DocumentVersionId.Value,
+                templateDigest = proposalAssessment.TemplateSnapshot.DefinitionDigest },
+            acceptedCorrectionSections = acceptedCorrectionSections.Order(StringComparer.OrdinalIgnoreCase).ToList(),
+            policy }, CaseScreeningService.JsonOptions);
         var binding = inputBindings is null ? null : Fingerprint(inputBindings);
         return (leaseCase, policy, binding, inputBindings, missing);
     }
@@ -74,11 +108,12 @@ public sealed class WorkflowPlanningService(ILeaseCaseRepository cases, IDocumen
         if (leaseCase.CompletedWorkflow is not null) throw new InvalidOperationException("A completed workflow cannot be replaced through planning.");
         if (await store.HasExecutionAsync(caseId, ct)) throw new InvalidOperationException("An activated workflow requires its governed execution change process; planning cannot replace it.");
         // Execution/activation is a later slice. Never replace a plan that already has an execution record.
-        var assessment = (await completeness.GetByLeaseCaseIdAsync(leaseCase.Id, ct)).OrderByDescending(a => a.AssessedAt).First();
         var now = clock.GetUtcNow().UtcDateTime;
         var snapshot = await analyses.GetSnapshotByIdAsync(new(request.VerifiedFactSnapshotId), ct);
         var facts = FactVerificationMapper.ToDto(snapshot!).Entries.ToDictionary(e => e.FactCode, e => e.EffectiveValue.CanonicalValue);
-        var plan = BuildPlan(caseId, request.VerifiedFactSnapshotId, assessment.Id.Value, policy, binding, now, facts);
+        // The persisted plan schema retains this legacy non-null column. Guid.Empty explicitly means
+        // that this proposal-only route has no separate supporting-document assessment.
+        var plan = BuildPlan(caseId, request.VerifiedFactSnapshotId, Guid.Empty, policy, binding, now, facts);
         if (leaseCase.ActiveWorkflowPlan is null) leaseCase.SetInitialWorkflowPlan(plan);
         else leaseCase.ReviseWorkflowPlan(plan, authority.ToDomain(), request.RevisionReason ?? "");
         var old = (await store.GetPlansAsync(caseId, ct)).SingleOrDefault(p => p.Id == request.ExpectedPlanId);
