@@ -3,16 +3,18 @@
 import { apiGet } from "@/lib/apiClient";
 import React, { useState, useId, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import { PageLayout, PageHeading } from "@/shared/components/PageLayout";
 import { Button } from "@/shared/components/Button";
-import { ErrorMessage } from "@/shared/components/ErrorMessage";
 import {
   workflowGovernanceNavItems,
   WORKFLOW_GOVERNANCE_BASE,
 } from "@/shared/constants/navigation";
 import { registerCaseIntake } from "@/modules/workflow-governance/services/workflowGovernanceApi";
+import { workflowAuthRole, workflowDevelopmentHeaders } from "@/modules/workflow-governance/services/workflowDevelopmentHeaders";
+import { readDevelopmentSession } from "@/lib/developmentSession";
 import type { RegisterCaseIntakeResponse } from "@/modules/workflow-governance/types/caseManagement";
+import { beginSubmissionOnce, submissionStateForAnalysis, type SubmissionModalState } from "@/modules/workflow-governance/services/applicantSubmission";
+import { ApplicantSubmissionModal } from "./ApplicantSubmissionModal";
 import styles from "./ApplicantIntakePage.module.css";
 
 const ACCEPTED_EXTENSIONS = [".pdf", ".png", ".jpg", ".jpeg"];
@@ -30,14 +32,23 @@ export default function ApplicantIntakePage() {
   const [jurisdiction, setJurisdiction] = useState<string>("");
   const [languageMode, setLanguageMode] = useState<string>("sin+eng");
   const [jurisdictions,setJurisdictions]=useState<{jurisdictionCode:string;identifier:string;version:string}[]>([]);
-  useEffect(()=>{void apiGet<{jurisdictionCode:string;identifier:string;version:string}[]>("/api/workflow-governance/intake-assignments/jurisdictions").then(setJurisdictions).catch(()=>setJurisdictions([]));},[]);
+  useEffect(()=>{
+    const session = readDevelopmentSession();
+    if (session?.user.institution) {
+      router.replace(session.user.home || "/workflow-governance/cases");
+      return;
+    }
+    void apiGet<{jurisdictionCode:string;identifier:string;version:string}[]>("/api/workflow-governance/intake-assignments/jurisdictions", workflowDevelopmentHeaders("applicant"), workflowAuthRole("applicant")).then(setJurisdictions).catch(()=>setJurisdictions([]));
+  },[router]);
   const [file, setFile] = useState<File | null>(null);
 
   // Submission State
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [submissionError, setSubmissionError] = useState<string | null>(null);
   const [result, setResult] = useState<RegisterCaseIntakeResponse | null>(null);
+  const [submissionModalState, setSubmissionModalState] = useState<SubmissionModalState | null>(null);
   const [isDragging, setIsDragging] = useState<boolean>(false);
+  const submissionLock = useRef(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const fileInputId = useId();
@@ -66,15 +77,11 @@ export default function ApplicantIntakePage() {
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitApplication = async () => {
     if (!file) {
       setSubmissionError("Please attach your state land lease proposal document.");
       return;
     }
-
-    setIsSubmitting(true);
-    setSubmissionError(null);
 
     const formData = new FormData();
     formData.append("file", file);
@@ -85,15 +92,28 @@ export default function ApplicantIntakePage() {
     formData.append("jurisdictionCode", jurisdiction);
     formData.append("languageMode", languageMode);
 
+    if (!beginSubmissionOnce(submissionLock)) return;
+    setIsSubmitting(true);
+    setSubmissionError(null);
+    setResult(null);
+    setSubmissionModalState("processing");
+
     try {
       const response = await registerCaseIntake(formData, "applicant");
       setResult(response);
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Failed to submit case intake.";
-      setSubmissionError(msg);
+      setSubmissionModalState(submissionStateForAnalysis(response.analysisExecutionStatus));
+    } catch {
+      setSubmissionError("Your proposal could not be processed. Please try again. If it was already received, its reference will appear under My Applications.");
+      setSubmissionModalState("error");
     } finally {
       setIsSubmitting(false);
+      submissionLock.current = false;
     }
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    void submitApplication();
   };
 
   return (
@@ -103,59 +123,10 @@ export default function ApplicantIntakePage() {
     >
       <PageHeading
         title="State Land Lease Proposal Intake"
-        subtitle="Submit a formal lease application. Documents undergo automatic OCR text extraction and structured candidate extraction."
+        subtitle="Submit your proposal and the information needed to prepare your state land lease application."
       />
 
-      {result ? (
-        <div className={styles.successCard}>
-          <div className={styles.successIcon}>✓</div>
-          <h2>Application Successfully Registered</h2>
-          <p className={styles.successRef}>
-            Reference Number: <strong>{result.applicationReference}</strong>
-          </p>
-          <div className={styles.successDetailsGrid}>
-            <div>
-              <span className={styles.subLabel}>Case Aggregate ID</span>
-              <p className={styles.subVal}>{result.leaseCaseId}</p>
-            </div>
-            <div>
-              <span className={styles.subLabel}>Initial Status</span>
-              <p className={styles.subVal}>{result.status}</p>
-            </div>
-            <div>
-              <span className={styles.subLabel}>Extracted Facts</span>
-              <p className={styles.subVal}>{result.extractedCandidatesCount} facts parsed</p>
-            </div>
-            <div>
-              <span className={styles.subLabel}>Analysis State</span>
-              <p className={styles.subVal}>{result.analysisExecutionStatus}</p>
-            </div>
-          </div>
-
-          {result.analysisExecutionStatus === "Failed" && (
-            <div style={{ background: "#fffbeb", border: "1px solid #fde68a", color: "#92400e", padding: "0.85rem 1.25rem", borderRadius: "10px", margin: "1rem 0", fontSize: "0.875rem" }}>
-              <strong>Notice:</strong> Your application reference <strong>{result.applicationReference}</strong> and proposal document have been successfully submitted and preserved. Automatic text intelligence encountered a temporary issue and will be processed or retried by the administrative case officer.
-            </div>
-          )}
-
-          <div className={styles.successActions}>
-            <Link href={`/workflow-governance/applicant/tracking/${encodeURIComponent(result.applicationReference)}`}>
-              <Button variant="primary">Track Application Milestones →</Button>
-            </Link>
-            <Button
-              variant="secondary"
-              onClick={() => {
-                setResult(null);
-                setFile(null);
-                setAppRef(`SL-LMS-${new Date().getFullYear()}-${Math.floor(100000 + Math.random() * 900000)}`);
-              }}
-            >
-              Submit Another Application
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <div className={styles.formContainer}>
+      <div className={styles.formContainer}>
           {submissionError && (
             <div className={styles.errorNotice}>{submissionError}</div>
           )}
@@ -276,6 +247,7 @@ export default function ApplicantIntakePage() {
                 type="file"
                 accept=".pdf,.png,.jpg,.jpeg"
                 style={{ display: "none" }}
+                onClick={(e) => e.stopPropagation()}
                 onChange={(e) => handleFileChange(e.target.files?.[0] || null)}
               />
 
@@ -318,12 +290,23 @@ export default function ApplicantIntakePage() {
                 type="submit"
                 disabled={isSubmitting || !file}
               >
-                {isSubmitting ? "Processing Ingestion & Intake..." : "Submit Lease Application"}
+                {isSubmitting ? "Submitting..." : "Submit Application"}
               </Button>
             </div>
           </form>
         </div>
-      )}
+      {submissionModalState && <ApplicantSubmissionModal
+        state={submissionModalState}
+        result={result}
+        onTryAgain={() => {
+          setSubmissionError(null);
+          void submitApplication();
+        }}
+        onClose={() => {
+          setSubmissionModalState(null);
+          if (submissionError) setSubmissionError("Your application could not be confirmed. Check My Applications before submitting again.");
+        }}
+      />}
     </PageLayout>
   );
 }
