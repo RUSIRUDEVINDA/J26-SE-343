@@ -31,6 +31,15 @@ public sealed class CaseAssignmentLifecycleTests
         Assert.Null(state.Active); Assert.Single(state.History); Assert.NotNull(state.History[0].RevokedAt);
         await claims.TransformAsync(principal); Assert.False(principal.HasClaim("capability", "FactVerifier"));
     }
+    [Fact] public async Task DirectIntakeAssignmentGivesConfiguredDsReviewerImmediateCaseAccess()
+    {
+        var store = Store(); var service = new CaseAssignmentService(store, Directory());
+        var state = await service.AssignDirectAtIntakeAsync(caseId, docId, default);
+        Assert.Equal(reviewer, state.Active!.ActorId);
+        Assert.Equal("DS", state.OfficeCode);
+        Assert.Equal("DirectDsIntake", state.RoutingState);
+        Assert.Contains("FactVerifier", state.Active.Capabilities);
+    }
     [Fact] public async Task AnotherCaseCannotReceiveGrantAndExpiredAssignmentDoesNotAuthorize()
     {
         var store = Store(); store.State = store.State with { Active = new(Guid.NewGuid(), reviewer, "DS", docId, ["FactVerifier"], coordinator, "fixture", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddDays(-2), DateTimeOffset.UtcNow.AddDays(-1)) };
@@ -89,7 +98,10 @@ public sealed class CaseAssignmentLifecycleTests
     private FakeStore Store() => new(new(caseId,0,null,null,null,null,"UnassignedJurisdiction",null,[]),docId);
     private FakeDirectory Directory() => new(new(coordinator,"DS",true,DateTimeOffset.UtcNow.AddMonths(1),"explicit test office"),[new(reviewer,"Test reviewer","DS")]);
     private sealed record FakeDirectory(IntakeCoordinatorScope Scope, IReadOnlyList<EligibleCaseReviewer> Reviewers) : IIntakeAssignmentDirectory
-    { public IntakeCoordinatorScope? Coordinator(Guid actor) => actor == Scope.ActorId ? Scope : null; }
+    {
+        public IntakeCoordinatorScope? Coordinator(Guid actor) => actor == Scope.ActorId ? Scope : null;
+        public EligibleCaseReviewer? DirectIntakeReviewer => Reviewers.SingleOrDefault();
+    }
     private sealed class FakeStore(CaseAssignmentState state, Guid document) : ICaseAssignmentStore
     {
         public CaseAssignmentState State = state;
