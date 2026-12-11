@@ -12,8 +12,6 @@ public sealed partial class CasesController
         var c = await _leaseCaseRepository.GetByIdAsync(new(caseId), ct);
         var result = c?.ProposalContentAssessmentHistory.SingleOrDefault(a => a.Id.Value == assessmentId);
         if (result == null) return NotFound();
-        var analysis = await _getAnalysisHandler.HandleAsync(new Application.Queries.GetDocumentAnalysisByVersionIdQuery(result.SourceBinding.DocumentVersionId.Value), ct);
-        if (analysis.ActiveRun?.Id.ToString("D") != result.SourceBinding.ExtractionReference) return Conflict(new { error = "Assessment analysis run is stale." });
         var template = await _proposalTemplateProvider.GetTemplateAsync(result.SourceBinding.TemplateId, result.SourceBinding.TemplateVersion, ct);
         var dto = Application.Mappings.ProposalContentMapper.ToDto(result);
         // Confirmed results point to the exact result they reviewed; never borrow from another run/template.
@@ -30,10 +28,29 @@ public sealed partial class CasesController
         var reviewed = saved?.Purpose == "ProposalReviewObservations" && saved.PayloadJson != null
             ? System.Text.Json.JsonSerializer.Deserialize<IReadOnlyList<ProposalObservationDto>>(saved.PayloadJson,
                 new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)) : null;
+
+        DocumentAnalysisDto? analysis = null;
+        if (reviewed == null)
+        {
+            try
+            {
+                analysis = await _getAnalysisHandler.HandleAsync(
+                    new Application.Queries.GetDocumentAnalysisByVersionIdQuery(result.SourceBinding.DocumentVersionId.Value), ct);
+            }
+            catch (Application.Exceptions.DocumentAnalysisNotFoundException) when (result.SourceBinding.ExtractionReference == null)
+            {
+                // Assessments created while analysis was unavailable legitimately have
+                // no extraction binding. The client will materialize safe Uncertain rows.
+            }
+
+            if (analysis?.ActiveRun?.Id.ToString("D") != result.SourceBinding.ExtractionReference)
+                return Conflict(new { error = "Assessment analysis run is stale." });
+        }
+
         return Ok(new { assessmentId, dto.SourceBinding, template = dto.TemplateSnapshot, observationSource = reviewed != null ? "SavedOfficerReview" : "MachineSuggestions",
             savedReviewActorId = reviewed != null ? saved!.RequestedBy : (Guid?)null,
             savedReviewAtUtc = reviewed != null ? saved!.CreatedAtUtc : (DateTime?)null,
-            observations = reviewed ?? (_templateMapping == null || template == null ? null : await _templateMapping.ReadCachedAsync(analysis, template, ct)) });
+            observations = reviewed ?? (_templateMapping == null || template == null || analysis == null ? null : await _templateMapping.ReadCachedAsync(analysis, template, ct)) });
     }
     public sealed record ConfirmProposalRequest(int ExpectedCaseRevision, string Notes);
     public sealed record CorrectProposalRequest(int ExpectedCaseRevision, string Reason, string EvidenceReference,
