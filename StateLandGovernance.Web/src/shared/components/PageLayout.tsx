@@ -1,4 +1,3 @@
-import { DevelopmentSessionBar } from "./DevelopmentSessionBar";
 import type { ReactNode } from "react";
 import { AppHeader } from "./AppHeader";
 import { Sidebar } from "./Sidebar";
@@ -21,9 +20,8 @@ export function PageLayout({
   navigationCompactMobile?: boolean;
 }) {
   return (
-    <div className={styles.shell}>
+    <div className={styles.shell} data-workflow-governance={navigationBasePath === "/workflow-governance" ? "true" : undefined}>
       <AppHeader />
-      <DevelopmentSessionBar />
       <div className={showSidebar ? styles.bodyWithSidebar : styles.body}>
         {showSidebar ? (
           <Sidebar
