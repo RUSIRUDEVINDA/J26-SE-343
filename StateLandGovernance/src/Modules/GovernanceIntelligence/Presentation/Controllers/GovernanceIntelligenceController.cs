@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using StateLandGovernance.GovernanceIntelligence.Application.Commands;
@@ -10,6 +12,7 @@ using StateLandGovernance.GovernanceIntelligence.Application.ComplaintClassifica
 using StateLandGovernance.GovernanceIntelligence.Application.DTOs;
 using StateLandGovernance.GovernanceIntelligence.Application.Interfaces;
 using StateLandGovernance.GovernanceIntelligence.Application.Queries;
+using StateLandGovernance.GovernanceIntelligence.Application.Projections;
 using StateLandGovernance.GovernanceIntelligence.Application.Screening.Commands;
 using StateLandGovernance.GovernanceIntelligence.Application.Screening.Contracts;
 using StateLandGovernance.GovernanceIntelligence.Application.Screening.Fixtures;
@@ -23,6 +26,7 @@ namespace StateLandGovernance.GovernanceIntelligence.Presentation.Controllers;
 /// API Controller boundary for the GovernanceIntelligence module.
 /// </summary>
 [ApiController]
+[Authorize(Policy = "GovernanceCaseReviewer")]
 [Route("api/governance-intelligence")]
 [ApiExplorerSettings(GroupName = "governance-intelligence")]
 public class GovernanceIntelligenceController : ControllerBase
@@ -67,6 +71,7 @@ public class GovernanceIntelligenceController : ControllerBase
         {
             return BadRequest("Invalid command details provided.");
         }
+        if (!string.IsNullOrWhiteSpace(command.CaseId) && !CanAccessConsolidatedCase(command.CaseId)) return Forbid();
 
         try
         {
@@ -221,6 +226,7 @@ public class GovernanceIntelligenceController : ControllerBase
         [FromServices] ClassifyComplaintCommandHandler? complaintHandler,
         CancellationToken cancellationToken)
     {
+        if (command is null || !CanAccessConsolidatedCase(command.CaseId)) return Forbid();
         if (complaintHandler is null)
         {
             return StatusCode(StatusCodes.Status503ServiceUnavailable, "Complaint classifier handler is not configured.");
@@ -229,7 +235,7 @@ public class GovernanceIntelligenceController : ControllerBase
         var result = await complaintHandler.HandleAsync(command, cancellationToken);
         if (!result.IsSuccess)
         {
-            return BadRequest(result.Error?.Message ?? "Complaint classification failed.");
+            return MapComplaintError(result.Error);
         }
 
         return Ok(result.Assessment);
@@ -247,6 +253,7 @@ public class GovernanceIntelligenceController : ControllerBase
         [FromServices] IWorkflowAnomalyClient? anomalyClient,
         CancellationToken cancellationToken)
     {
+        if (request is null || !CanAccessConsolidatedCase(request.CaseId)) return Forbid();
         if (anomalyClient is null)
         {
             return StatusCode(StatusCodes.Status503ServiceUnavailable, "Workflow anomaly client is not configured.");
@@ -260,7 +267,7 @@ public class GovernanceIntelligenceController : ControllerBase
         var result = await anomalyClient.PredictAnomalyAsync(request.CaseId, request.Events, cancellationToken);
         if (!result.IsSuccess)
         {
-            return BadRequest(result.Error?.Message ?? "Workflow anomaly evaluation failed.");
+            return MapWorkflowError(result.Error);
         }
 
         return Ok(result.Prediction);
@@ -278,6 +285,7 @@ public class GovernanceIntelligenceController : ControllerBase
         [FromServices] ScreenEarlyGovernanceCommandHandler? screeningHandler,
         CancellationToken cancellationToken)
     {
+        if (command is null || !CanAccessConsolidatedCase(command.CaseId)) return Forbid();
         if (screeningHandler is null)
         {
             return StatusCode(StatusCodes.Status503ServiceUnavailable, "Early screening handler is not configured.");
@@ -303,8 +311,10 @@ public class GovernanceIntelligenceController : ControllerBase
     public async Task<IActionResult> GetAuditReceipt(
         Guid auditRecordId,
         [FromServices] GetAuditReceiptQueryHandler? receiptQueryHandler,
+        [FromServices] IGovernanceAuditCaseHistoryReader auditCaseReader,
         CancellationToken cancellationToken)
     {
+        if (!await CanAccessAuditRecordAsync(auditRecordId, auditCaseReader, cancellationToken)) return Forbid();
         if (receiptQueryHandler is null)
         {
             return NotFound("Receipt query handler is not configured.");
@@ -325,6 +335,7 @@ public class GovernanceIntelligenceController : ControllerBase
         [FromServices] GetAuditHistoryByCaseQueryHandler handler,
         CancellationToken cancellationToken)
     {
+        if (!CanAccessConsolidatedCase(caseId)) return Forbid();
         try
         {
             return Ok(await handler.HandleAsync(
@@ -343,8 +354,12 @@ public class GovernanceIntelligenceController : ControllerBase
     public async Task<IActionResult> AnchorAuditRecord(
         Guid auditRecordId,
         [FromServices] AnchorAuditRecordCommandHandler handler,
-        CancellationToken cancellationToken) =>
-        Ok(await handler.HandleAsync(new AnchorAuditRecordCommand(auditRecordId), cancellationToken));
+        [FromServices] IGovernanceAuditCaseHistoryReader auditCaseReader,
+        CancellationToken cancellationToken)
+    {
+        if (!await CanAccessAuditRecordAsync(auditRecordId, auditCaseReader, cancellationToken)) return Forbid();
+        return Ok(await handler.HandleAsync(new AnchorAuditRecordCommand(auditRecordId), cancellationToken));
+    }
 
     /// <summary>
     /// Verifies the on-chain ledger integrity for an off-chain audit record against the blockchain service.
@@ -355,8 +370,10 @@ public class GovernanceIntelligenceController : ControllerBase
     public async Task<IActionResult> VerifyAuditIntegrity(
         Guid auditRecordId,
         [FromServices] VerifyAuditIntegrityQueryHandler? verifyIntegrityHandler,
+        [FromServices] IGovernanceAuditCaseHistoryReader auditCaseReader,
         CancellationToken cancellationToken)
     {
+        if (!await CanAccessAuditRecordAsync(auditRecordId, auditCaseReader, cancellationToken)) return Forbid();
         if (verifyIntegrityHandler is null)
         {
             return NotFound("Verify integrity handler is not configured.");
@@ -381,6 +398,7 @@ public class GovernanceIntelligenceController : ControllerBase
         [FromServices] GetGovernanceDashboardQueryHandler? dashboardHandler,
         CancellationToken cancellationToken)
     {
+        if (!CanAccessCurrentCase()) return Forbid();
         if (dashboardHandler is null)
         {
             return StatusCode(StatusCodes.Status503ServiceUnavailable, "Dashboard handler is not configured.");
@@ -396,10 +414,11 @@ public class GovernanceIntelligenceController : ControllerBase
         [FromServices] AssessWorkflowAnomalyCommandHandler handler,
         CancellationToken cancellationToken)
     {
+        if (request is null || !CanAccessConsolidatedCase(request.CaseId)) return Forbid();
         var result = await handler.HandleAsync(
             AssessWorkflowAnomalyCommand.FromProjection(request.WorkflowProjectionId, request.CaseId, request.WorkflowRunId),
             cancellationToken);
-        return result.IsSuccess ? Ok(result.Assessment) : BadRequest(result.Error);
+        return result.IsSuccess ? Ok(result.Assessment) : MapWorkflowError(result.Error);
     }
 
     [HttpGet("workflow-anomalies/{assessmentId:guid}")]
@@ -409,6 +428,7 @@ public class GovernanceIntelligenceController : ControllerBase
         CancellationToken cancellationToken)
     {
         var result = await handler.HandleAsync(new GetWorkflowAnomalyAssessmentQuery(assessmentId), cancellationToken);
+        if (result is not null && !CanAccessConsolidatedCase(result.CaseId)) return Forbid();
         return result is null ? NotFound() : Ok(result);
     }
 
@@ -416,15 +436,23 @@ public class GovernanceIntelligenceController : ControllerBase
     public async Task<IActionResult> GetWorkflowAnomalyHistoryByCase(
         string caseId, [FromQuery] int limit,
         [FromServices] GetWorkflowAnomalyHistoryByCaseQueryHandler handler,
-        CancellationToken cancellationToken) =>
-        Ok(await handler.HandleAsync(new GetWorkflowAnomalyHistoryByCaseQuery(caseId, NormalizeLimit(limit)), cancellationToken));
+        CancellationToken cancellationToken)
+    {
+        if (!CanAccessConsolidatedCase(caseId)) return Forbid();
+        return Ok(await handler.HandleAsync(new GetWorkflowAnomalyHistoryByCaseQuery(caseId, NormalizeLimit(limit)), cancellationToken));
+    }
 
     [HttpGet("workflow-anomalies/history/workflow-runs/{workflowRunId:guid}")]
     public async Task<IActionResult> GetWorkflowAnomalyHistoryByWorkflowRun(
         Guid workflowRunId, [FromQuery] int limit,
         [FromServices] GetWorkflowAnomalyHistoryByWorkflowRunQueryHandler handler,
-        CancellationToken cancellationToken) =>
-        Ok(await handler.HandleAsync(new GetWorkflowAnomalyHistoryByWorkflowRunQuery(workflowRunId, NormalizeLimit(limit)), cancellationToken));
+        CancellationToken cancellationToken)
+    {
+        if (!CanAccessCurrentCase()) return Forbid();
+        var history = await handler.HandleAsync(new GetWorkflowAnomalyHistoryByWorkflowRunQuery(workflowRunId, NormalizeLimit(limit)), cancellationToken);
+        if (history.Any(item => !CanAccessConsolidatedCase(item.CaseId))) return Forbid();
+        return Ok(history);
+    }
 
     [HttpGet("workflow-projections/cases/{caseId}")]
     [ProducesResponseType(typeof(WorkflowProjectionJourneyDto), StatusCodes.Status200OK)]
@@ -434,6 +462,7 @@ public class GovernanceIntelligenceController : ControllerBase
         [FromServices] GetWorkflowProjectionJourneyByCaseQueryHandler handler,
         CancellationToken cancellationToken)
     {
+        if (!CanAccessConsolidatedCase(caseId)) return Forbid();
         var result = await handler.HandleAsync(
             new GetWorkflowProjectionJourneyByCaseQuery(caseId),
             cancellationToken);
@@ -444,8 +473,14 @@ public class GovernanceIntelligenceController : ControllerBase
     public async Task<IActionResult> AssessLeaseTiming(
         [FromBody] CalculateLeaseApprovalTimingRequestDto request,
         [FromServices] CalculateLeaseApprovalTimingCommandHandler handler,
-        CancellationToken cancellationToken) =>
-        Ok(await handler.HandleAsync(new CalculateLeaseApprovalTimingCommand(request.WorkflowProjectionId, request.AssessmentAtUtc), cancellationToken));
+        [FromServices] IComponent3WorkflowGovernanceProjectionStore projectionStore,
+        CancellationToken cancellationToken)
+    {
+        var projection = await projectionStore.GetByIdAsync(request.WorkflowProjectionId, cancellationToken);
+        if (projection is null) return NotFound();
+        if (!CanAccessConsolidatedCase(projection.CaseId)) return Forbid();
+        return Ok(await handler.HandleAsync(new CalculateLeaseApprovalTimingCommand(request.WorkflowProjectionId, request.AssessmentAtUtc), cancellationToken));
+    }
 
     [HttpGet("lease-timing/{assessmentId:guid}")]
     public async Task<IActionResult> GetLeaseTimingAssessment(
@@ -454,6 +489,7 @@ public class GovernanceIntelligenceController : ControllerBase
         CancellationToken cancellationToken)
     {
         var result = await handler.HandleAsync(new GetLeaseApprovalTimingAssessmentQuery(assessmentId), cancellationToken);
+        if (result is not null && !CanAccessConsolidatedCase(result.CaseId)) return Forbid();
         return result is null ? NotFound() : Ok(result);
     }
 
@@ -461,15 +497,23 @@ public class GovernanceIntelligenceController : ControllerBase
     public async Task<IActionResult> GetLeaseTimingHistoryByCase(
         string caseId, [FromQuery] int limit,
         [FromServices] GetLeaseApprovalTimingHistoryByCaseQueryHandler handler,
-        CancellationToken cancellationToken) =>
-        Ok(await handler.HandleAsync(new GetLeaseApprovalTimingHistoryByCaseQuery(caseId, NormalizeLimit(limit)), cancellationToken));
+        CancellationToken cancellationToken)
+    {
+        if (!CanAccessConsolidatedCase(caseId)) return Forbid();
+        return Ok(await handler.HandleAsync(new GetLeaseApprovalTimingHistoryByCaseQuery(caseId, NormalizeLimit(limit)), cancellationToken));
+    }
 
     [HttpGet("lease-timing/history/workflow-runs/{workflowRunId:guid}")]
     public async Task<IActionResult> GetLeaseTimingHistoryByWorkflowRun(
         Guid workflowRunId, [FromQuery] int limit,
         [FromServices] GetLeaseApprovalTimingHistoryByWorkflowRunQueryHandler handler,
-        CancellationToken cancellationToken) =>
-        Ok(await handler.HandleAsync(new GetLeaseApprovalTimingHistoryByWorkflowRunQuery(workflowRunId, NormalizeLimit(limit)), cancellationToken));
+        CancellationToken cancellationToken)
+    {
+        if (!CanAccessCurrentCase()) return Forbid();
+        var history = await handler.HandleAsync(new GetLeaseApprovalTimingHistoryByWorkflowRunQuery(workflowRunId, NormalizeLimit(limit)), cancellationToken);
+        if (history.Any(item => !CanAccessConsolidatedCase(item.CaseId))) return Forbid();
+        return Ok(history);
+    }
 
     [HttpGet("screening/{assessmentId:guid}")]
     public async Task<IActionResult> GetScreeningAssessment(
@@ -497,15 +541,24 @@ public class GovernanceIntelligenceController : ControllerBase
     public async Task<IActionResult> GetReferralHistory(
         string caseId, [FromQuery] int limit,
         [FromServices] GetEarlyGovernanceReferralHistoryQueryHandler handler,
-        CancellationToken cancellationToken) =>
-        Ok(await handler.HandleAsync(new GetEarlyGovernanceReferralHistoryQuery(caseId, NormalizeLimit(limit)), cancellationToken));
+        CancellationToken cancellationToken)
+    {
+        if (!CanAccessConsolidatedCase(caseId)) return Forbid();
+        return Ok(await handler.HandleAsync(new GetEarlyGovernanceReferralHistoryQuery(caseId, NormalizeLimit(limit)), cancellationToken));
+    }
 
     [HttpPost("referrals/{referralId:guid}/deliver")]
     public async Task<IActionResult> DeliverReferral(
         Guid referralId,
         [FromServices] DeliverEarlyGovernanceReferralCommandHandler handler,
-        CancellationToken cancellationToken) =>
-        Ok(await handler.HandleAsync(new DeliverEarlyGovernanceReferralCommand(referralId), cancellationToken));
+        [FromServices] IEarlyGovernanceScreeningStore screeningStore,
+        CancellationToken cancellationToken)
+    {
+        var referral = await screeningStore.GetReferralByIdAsync(referralId, cancellationToken);
+        if (referral is null) return NotFound();
+        if (!CanAccessConsolidatedCase(referral.CaseId)) return Forbid();
+        return Ok(await handler.HandleAsync(new DeliverEarlyGovernanceReferralCommand(referralId), cancellationToken));
+    }
 
     [HttpGet("complaints/{assessmentId:guid}")]
     public async Task<IActionResult> GetComplaintAssessment(
@@ -514,6 +567,7 @@ public class GovernanceIntelligenceController : ControllerBase
         CancellationToken cancellationToken)
     {
         var result = await handler.HandleAsync(new GetComplaintClassificationAssessmentQuery(assessmentId), cancellationToken);
+        if (result is not null && !CanAccessConsolidatedCase(result.CaseId)) return Forbid();
         return result is null ? NotFound() : Ok(result);
     }
 
@@ -521,8 +575,11 @@ public class GovernanceIntelligenceController : ControllerBase
     public async Task<IActionResult> GetComplaintHistory(
         string caseId, [FromQuery] int limit,
         [FromServices] GetComplaintClassificationHistoryQueryHandler handler,
-        CancellationToken cancellationToken) =>
-        Ok(await handler.HandleAsync(new GetComplaintClassificationHistoryQuery(caseId, NormalizeLimit(limit)), cancellationToken));
+        CancellationToken cancellationToken)
+    {
+        if (!CanAccessConsolidatedCase(caseId)) return Forbid();
+        return Ok(await handler.HandleAsync(new GetComplaintClassificationHistoryQuery(caseId, NormalizeLimit(limit)), cancellationToken));
+    }
 
     [HttpPost("pp1/seeds")]
     public async Task<IActionResult> ApplyPp1Seed(
@@ -530,6 +587,7 @@ public class GovernanceIntelligenceController : ControllerBase
         [FromServices] ApplyPp1SeedScenarioCommandHandler? handler,
         CancellationToken cancellationToken)
     {
+        if (!CanAccessCurrentCase()) return Forbid();
         if (handler is null)
             return StatusCode(StatusCodes.Status503ServiceUnavailable, "PP1 synthetic integration is not enabled.");
         return Ok(await handler.HandleAsync(command, cancellationToken));
@@ -611,6 +669,34 @@ public class GovernanceIntelligenceController : ControllerBase
             User.HasClaim("capability", "CaseWorkspaceReviewer");
     }
 
+    private bool CanAccessCurrentCase() =>
+        User is not null && CanAccessConsolidatedCase(User.FindFirstValue("authority_case_id") ?? "");
+
+    private async Task<bool> CanAccessAuditRecordAsync(
+        Guid auditRecordId,
+        IGovernanceAuditCaseHistoryReader auditCaseReader,
+        CancellationToken cancellationToken)
+    {
+        var caseId = await auditCaseReader.GetCaseIdByAuditRecordIdAsync(auditRecordId, cancellationToken);
+        return caseId is not null && CanAccessConsolidatedCase(caseId);
+    }
+
+    private IActionResult MapComplaintError(ComplaintClassificationError? error) => error?.Code switch
+    {
+        ComplaintClassificationErrorCode.InvalidInput or ComplaintClassificationErrorCode.UpstreamValidationRejected => BadRequest(error.Message),
+        ComplaintClassificationErrorCode.Timeout => StatusCode(StatusCodes.Status504GatewayTimeout, error.Message),
+        ComplaintClassificationErrorCode.ServiceUnavailable => StatusCode(StatusCodes.Status503ServiceUnavailable, error.Message),
+        _ => StatusCode(StatusCodes.Status502BadGateway, error?.Message ?? "Complaint classification failed.")
+    };
+
+    private IActionResult MapWorkflowError(WorkflowAnomalyError? error) => error?.Code switch
+    {
+        WorkflowAnomalyErrorCode.InvalidInput or WorkflowAnomalyErrorCode.UpstreamValidationRejected => BadRequest(error.Message),
+        WorkflowAnomalyErrorCode.Timeout => StatusCode(StatusCodes.Status504GatewayTimeout, error.Message),
+        WorkflowAnomalyErrorCode.ServiceUnavailable => StatusCode(StatusCodes.Status503ServiceUnavailable, error.Message),
+        _ => StatusCode(StatusCodes.Status502BadGateway, error?.Message ?? "Workflow anomaly evaluation failed.")
+    };
+
     /// <summary>
     /// Retrieves all available development case fixtures for testing Component 4 in isolation.
     /// Explicitly marked with synthetic provenance.
@@ -619,6 +705,7 @@ public class GovernanceIntelligenceController : ControllerBase
     [ProducesResponseType(typeof(IReadOnlyList<GovernanceScreeningCaseInputDto>), StatusCodes.Status200OK)]
     public IActionResult GetDevelopmentFixtures()
     {
+        if (!CanAccessCurrentCase()) return Forbid();
         return Ok(C4DevelopmentCaseFixtureProvider.GetAllFixtures());
     }
 
@@ -630,6 +717,7 @@ public class GovernanceIntelligenceController : ControllerBase
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public IActionResult GetDevelopmentFixtureById(string caseId)
     {
+        if (!CanAccessConsolidatedCase(caseId)) return Forbid();
         var fixture = C4DevelopmentCaseFixtureProvider.TryGetByCaseId(caseId);
         return fixture is null ? NotFound($"Fixture for case '{caseId}' not found.") : Ok(fixture);
     }
