@@ -10,6 +10,9 @@ public sealed class CorrectionRecord
     public string RequiredAction { get; set; } = "UploadSupportingDocument";
     public string ClassificationCode { get; set; } = string.Empty;
     public string? SectionId { get; set; }
+    public string? FriendlyItemName { get; set; }
+    public string? Issue { get; set; }
+    public string? OriginalValue { get; set; }
     public string Instructions { get; set; } = string.Empty;
     public string Status { get; set; } = "Pending";
     public int Revision { get; set; }
@@ -29,7 +32,7 @@ public sealed class CorrectionRecord
 }
 
 public sealed record CorrectionSubmission(Guid DocumentId, Guid VersionId, Guid SubmittedBy,
-    DateTime SubmittedAtUtc, string? Notes, Guid? ReviewedBy = null,
+    DateTime SubmittedAtUtc, string? Notes, string? AttachmentFileName = null, Guid? ReviewedBy = null,
     DateTime? ReviewedAtUtc = null, string? Decision = null, string? ReviewReason = null);
 public sealed record FulfillmentForwardReceipt(string Institution, Guid DocumentId, Guid VersionId, Guid ActorId, DateTime At, string Reason);
 public sealed record GovernedFollowUpReview(Guid ActorId, string Institution, DateTime AtUtc, string Reason, string EvidenceReference);

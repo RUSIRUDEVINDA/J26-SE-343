@@ -7,7 +7,7 @@ using StateLandGovernance.WorkflowGovernance.Application.Interfaces;
 /// <summary>Begins after file storage; no OCR or external calls occur inside this transaction.</summary>
 public sealed class PostgresCorrectionSubmissionTransaction(WorkflowGovernanceDbContext db) : ICorrectionSubmissionTransaction
 {
-    public async Task<CorrectionRecord> ExecuteAsync(Func<Task<CorrectionRecord>> action, CancellationToken cancellationToken)
+    public async Task<T> ExecuteAsync<T>(Func<Task<T>> action, CancellationToken cancellationToken)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var result = await action();
@@ -19,5 +19,5 @@ public sealed class PostgresCorrectionSubmissionTransaction(WorkflowGovernanceDb
 /// <summary>Development/Testing only; offers no durable transactional guarantee.</summary>
 public sealed class InMemoryCorrectionSubmissionTransaction : ICorrectionSubmissionTransaction
 {
-    public Task<CorrectionRecord> ExecuteAsync(Func<Task<CorrectionRecord>> action, CancellationToken cancellationToken) => action();
+    public Task<T> ExecuteAsync<T>(Func<Task<T>> action, CancellationToken cancellationToken) => action();
 }
