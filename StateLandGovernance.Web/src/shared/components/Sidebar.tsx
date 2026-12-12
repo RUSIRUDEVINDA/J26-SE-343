@@ -7,7 +7,6 @@ import {
   readDevelopmentSession,
   type DevelopmentUser,
 } from "@/lib/developmentSession";
-import { getResearchDemoConfig } from "@/modules/component-01-land-intelligence/services/researchDemoApi";
 import { canShowGovernanceNavigation } from "@/modules/component-04/services/postLogin";
 import {
   authorityLeaseInterestQueueNavItem,
@@ -45,17 +44,17 @@ export function Sidebar({
   label = "Land Intelligence navigation",
   basePath = LAND_INTELLIGENCE_BASE,
   compactMobile = false,
+  appendResearchDemoNav = true,
 }: {
   items?: NavItem[];
   label?: string;
   basePath?: string;
   compactMobile?: boolean;
+  appendResearchDemoNav?: boolean;
 }) {
   const pathname = usePathname();
 
   const [user, setUser] = useState<DevelopmentUser | null>(null);
-  const [officerLookupEnabled, setOfficerLookupEnabled] = useState(false);
-  const [authorityReviewEnabled, setAuthorityReviewEnabled] = useState(false);
 
   const isLandIntelligenceNav = basePath === LAND_INTELLIGENCE_BASE;
 
@@ -72,52 +71,17 @@ export function Sidebar({
     };
   }, []);
 
-  useEffect(() => {
-    if (!isLandIntelligenceNav) {
-      return;
-    }
-
-    let cancelled = false;
-
-    void getResearchDemoConfig()
-      .then((config) => {
-        if (!cancelled) {
-          setOfficerLookupEnabled(config.officerLeaseInterestNicLookupEnabled);
-          setAuthorityReviewEnabled(
-            Boolean(config.authorityLeaseInterestReviewEnabled),
-          );
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setOfficerLookupEnabled(false);
-          setAuthorityReviewEnabled(false);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [isLandIntelligenceNav]);
-
   const navItems = useMemo((): NavItem[] => {
-    if (!isLandIntelligenceNav) {
+    if (!isLandIntelligenceNav || !appendResearchDemoNav) {
       return items;
     }
 
-    const extras: NavItem[] = [];
-
-    if (officerLookupEnabled) {
-      extras.push(
-        officerLeaseInterestQueueNavItem,
-        officerLeaseInterestValuationQueueNavItem,
-        officerLeaseInterestLookupNavItem,
-      );
-    }
-
-    if (authorityReviewEnabled) {
-      extras.push(authorityLeaseInterestQueueNavItem);
-    }
+    const extras: NavItem[] = [
+      officerLeaseInterestQueueNavItem,
+      officerLeaseInterestValuationQueueNavItem,
+      officerLeaseInterestLookupNavItem,
+      authorityLeaseInterestQueueNavItem,
+    ];
 
     const additionalItems = extras.filter(
       (extra, index) =>
@@ -126,12 +90,7 @@ export function Sidebar({
     );
 
     return additionalItems.length ? [...items, ...additionalItems] : items;
-  }, [
-    items,
-    isLandIntelligenceNav,
-    officerLookupEnabled,
-    authorityReviewEnabled,
-  ]);
+  }, [items, isLandIntelligenceNav, appendResearchDemoNav]);
 
   const visibleItems = useMemo(() => {
     return navItems.filter((item) => {

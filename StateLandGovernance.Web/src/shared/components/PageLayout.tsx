@@ -8,18 +8,26 @@ import type { NavItem } from "@/shared/constants/navigation";
 export function PageLayout({
   children,
   showSidebar = true,
+  showDevelopmentSessionBar = true,
+  headerActions,
+  sessionBar,
   navigationItems,
   navigationLabel,
   navigationBasePath,
   navigationCompactMobile,
+  appendResearchDemoNav = true,
   compactPresentation = false,
 }: {
   children: ReactNode;
   showSidebar?: boolean;
+  showDevelopmentSessionBar?: boolean;
+  headerActions?: ReactNode;
+  sessionBar?: ReactNode;
   navigationItems?: NavItem[];
   navigationLabel?: string;
   navigationBasePath?: string;
   navigationCompactMobile?: boolean;
+  appendResearchDemoNav?: boolean;
   compactPresentation?: boolean;
 }) {
   return (
@@ -32,6 +40,7 @@ export function PageLayout({
             label={navigationLabel}
             basePath={navigationBasePath}
             compactMobile={navigationCompactMobile}
+            appendResearchDemoNav={appendResearchDemoNav}
           />
         ) : null}
         <main className={styles.main}>{children}</main>

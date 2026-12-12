@@ -45,13 +45,13 @@ export const component01NavItems: NavItem[] = [
 
 /** Shown only when the API research-demo officer NIC lookup gate is active. */
 export const officerLeaseInterestLookupNavItem: NavItem = {
-  label: "Officer applicant lookup",
+  label: "Applicants lookup",
   href: `${LAND_INTELLIGENCE_BASE}/officer/lease-interest-lookup`,
   icon: "⚑",
 };
 
 export const officerLeaseInterestQueueNavItem: NavItem = {
-  label: "Officer verification queue",
+  label: "Verification queue",
   href: `${LAND_INTELLIGENCE_BASE}/officer/lease-interest-queue`,
   icon: "⚑",
 };
@@ -67,6 +67,51 @@ export const authorityLeaseInterestQueueNavItem: NavItem = {
   href: `${LAND_INTELLIGENCE_BASE}/authority/lease-interest-queue`,
   icon: "⚖",
 };
+
+/** Full Component 1 sidebar: applicant, officer, and authority routes (research demo). */
+export function landIntelligenceFullNavItems(): NavItem[] {
+  const extras = [
+    officerLeaseInterestQueueNavItem,
+    officerLeaseInterestValuationQueueNavItem,
+    officerLeaseInterestLookupNavItem,
+    authorityLeaseInterestQueueNavItem,
+  ];
+  const seen = new Set(component01NavItems.map((item) => item.href));
+  const merged: NavItem[] = [...component01NavItems];
+  for (const item of extras) {
+    if (!seen.has(item.href)) {
+      seen.add(item.href);
+      merged.push(item);
+    }
+  }
+  return merged;
+}
+
+export const LEASE_FILE_WORKSPACE_BASE = "/lease-file-workspace";
+
+export const leaseFileWorkspaceNavItems: NavItem[] = [
+  {
+    label: "File search",
+    href: `${LEASE_FILE_WORKSPACE_BASE}/file-search`,
+    icon: "⌕",
+    primary: true,
+  },
+  {
+    label: "Required documents",
+    href: `${LEASE_FILE_WORKSPACE_BASE}/required-documents`,
+    icon: "☰",
+  },
+  {
+    label: "Agency clearance",
+    href: `${LEASE_FILE_WORKSPACE_BASE}/agency-clearance`,
+    icon: "⚑",
+  },
+  {
+    label: "Procedure progress",
+    href: `${LEASE_FILE_WORKSPACE_BASE}/procedure-progress`,
+    icon: "◎",
+  },
+];
 
 export const WORKFLOW_GOVERNANCE_BASE = "/workflow-governance";
 
@@ -106,6 +151,12 @@ export const moduleLandingLinks = [
     id: "component-02",
     title: "Financial Intelligence & Proposal Support",
     href: "/component-02",
+    available: true,
+  },
+  {
+    id: "lease-file-workspace",
+    title: "Lease File Workspace",
+    href: `${LEASE_FILE_WORKSPACE_BASE}/file-search`,
     available: true,
   },
   {

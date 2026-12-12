@@ -1,14 +1,19 @@
 import Link from "next/link";
+import { HeaderSignInAction } from "@/shared/components/HeaderSignInAction";
 import { PageLayout, PageHeading } from "@/shared/components/PageLayout";
 import { moduleLandingLinks } from "@/shared/constants/navigation";
 import {GovernanceModuleLink} from "@/modules/component-04/components/GovernanceModuleLink";
 
 export default function HomePage() {
   return (
-    <PageLayout showSidebar={false}>
+    <PageLayout
+      showSidebar={false}
+      showDevelopmentSessionBar={false}
+      headerActions={<HeaderSignInAction />}
+    >
       <PageHeading
         title="State Land Lease Information and Management System"
-        subtitle="Select a platform module. Explore Land Intelligence or the Financial Intelligence design preview."
+        subtitle="Select a platform module — Land Intelligence, Lease File Workspace, Financial Intelligence preview, and more."
       />
       <div className="landingGrid">
         {moduleLandingLinks.map((module) =>
@@ -22,7 +27,9 @@ export default function HomePage() {
                     ? "Case intake, OCR fact extraction, human verification and workflow tracking."
                     : module.id === "component-04"
                       ? "Governance intelligence, conflict checks, and screening oversight."
-                      : "Open module dashboard and spatial recommendation tools."}
+                      : module.id === "lease-file-workspace"
+                        ? "DS long-term lease file workflow — search, official checklists, clearances, and procedure progress."
+                        : "Open module dashboard and spatial recommendation tools."}
               </p>
             </Link>
           ) : (

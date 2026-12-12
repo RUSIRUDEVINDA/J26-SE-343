@@ -35,6 +35,7 @@ public sealed class DevelopmentAccounts(IConfiguration configuration, IHostEnvir
         var actor = Guid.Parse(a["ActorId"]!); var role = a["TokenRole"]!;
         var source = new JwtSecurityTokenHandler().ReadJwtToken(tokens.CreateAccessToken(actor, new[] { role }));
         var expiry = DateTimeOffset.UtcNow.AddHours(8);
+        var sid = Guid.NewGuid().ToString("N");
         var claims = source.Claims.Where(c => c.Type is not ("exp" or "nbf" or "iss" or "aud" or "jti")).ToList();
         claims.Add(new("development_account", a["Username"]!)); claims.Add(new("development_session", sid));
         var jwt = new JwtSecurityToken(source.Issuer, source.Audiences.Single(), claims, DateTime.UtcNow,
