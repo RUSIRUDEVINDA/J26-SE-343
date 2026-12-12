@@ -139,7 +139,10 @@ public sealed class WorkflowExecutionService(ILeaseCaseRepository cases, IWorkfl
         Authorize(actor, e, ds.Definition, Now);
         actor.Authority.ToDomain().EnsureAuthorizes(actor.Authority.ActorId, "WorkflowPlanSuperseder",
             new(AuthorityScopeKind.LeaseCase, caseId.ToString("D")), Now);
-        if (ds.StartedAt.HasValue || ds.Decision != null) throw new InvalidOperationException("DS work already started; explicit resolution is required before department addition.");
+        if (ds.Decision == null) throw new InvalidOperationException("DS must record its decision before adding an external department.");
+        if (e.Stages.Any(s => s.Definition.StageCode.Value is "SURVEY" or "PROVINCIAL_LC" or "INTER_PROVINCIAL_LC"
+                && (s.StartedAt.HasValue || s.Decision != null)))
+            throw new InvalidOperationException("External departments cannot be added after the post-external mandatory sequence has started.");
         if (string.IsNullOrWhiteSpace(request.Reason)) throw new InvalidOperationException("Department addition requires a reason.");
         var c = (await cases.GetByIdAsync(new(caseId), ct))!;
         if (c.Revision != request.ExpectedCaseRevision) throw new InvalidOperationException("Case revision is stale.");
@@ -152,8 +155,8 @@ public sealed class WorkflowExecutionService(ILeaseCaseRepository cases, IWorkfl
         if (e.Stages.Any(s => s.Definition.InstitutionCode.Value == institution)) throw new InvalidOperationException("Department already participates.");
         var added = new WorkflowStage(new(Guid.NewGuid()), new("EXTERNAL_" + institution), new(institution), WorkflowStageType.Review,
             policy.StandardCapability, new("DS_GOVERNED_ADDITION"), request.Reason, null, false,
-            e.Stages.Where(s => s.Definition.StageCode.Value == "CABINET").Select(s => s.Definition.StageId));
-        var stages = c.ActiveWorkflowPlan!.Stages.Select(s => s.StageCode.Value == "DS"
+            new[] { ds.Definition.StageId });
+        var stages = c.ActiveWorkflowPlan!.Stages.Select(s => s.StageCode.Value == "SURVEY"
             ? new WorkflowStage(s.Id, s.StageCode, s.InstitutionCode, s.StageType, s.RequiredOfficerCapability,
                 s.RoutingReasonCode, s.ReasonDescription, s.TargetDurationDays, s.IsFinalDecision, s.Prerequisites.Append(added.Id)) : s).Append(added).ToList();
         var replacement = new WorkflowPlan(new(Guid.NewGuid()), c.Id, WorkflowPlanSource.RuleBased,

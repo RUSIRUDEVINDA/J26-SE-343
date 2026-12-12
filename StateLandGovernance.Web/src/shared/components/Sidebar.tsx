@@ -9,12 +9,15 @@ import {
 } from "@/lib/developmentSession";
 import { canShowGovernanceNavigation } from "@/modules/component-04/services/postLogin";
 import {
+  applicantWorkflowNavItems,
   authorityLeaseInterestQueueNavItem,
   component01NavItems,
+  dsOfficerWorkflowNavItems,
   LAND_INTELLIGENCE_BASE,
   officerLeaseInterestLookupNavItem,
   officerLeaseInterestQueueNavItem,
   officerLeaseInterestValuationQueueNavItem,
+  WORKFLOW_GOVERNANCE_BASE,
   type NavItem,
 } from "@/shared/constants/navigation";
 import styles from "./Sidebar.module.css";
@@ -53,9 +56,7 @@ export function Sidebar({
   appendResearchDemoNav?: boolean;
 }) {
   const pathname = usePathname();
-
   const [user, setUser] = useState<DevelopmentUser | null>(null);
-
   const isLandIntelligenceNav = basePath === LAND_INTELLIGENCE_BASE;
 
   useEffect(() => {
@@ -71,7 +72,20 @@ export function Sidebar({
     };
   }, []);
 
+  const isWorkflowApplicant =
+    (user && !user.institution) || (!user && pathname.includes("/applicant/"));
+
   const navItems = useMemo((): NavItem[] => {
+    if (basePath === WORKFLOW_GOVERNANCE_BASE) {
+      if (isWorkflowApplicant) {
+        return applicantWorkflowNavItems;
+      }
+      if (user?.institution) {
+        return dsOfficerWorkflowNavItems;
+      }
+      return [];
+    }
+
     if (!isLandIntelligenceNav || !appendResearchDemoNav) {
       return items;
     }
@@ -90,7 +104,14 @@ export function Sidebar({
     );
 
     return additionalItems.length ? [...items, ...additionalItems] : items;
-  }, [items, isLandIntelligenceNav, appendResearchDemoNav]);
+  }, [
+    items,
+    basePath,
+    isWorkflowApplicant,
+    user,
+    isLandIntelligenceNav,
+    appendResearchDemoNav,
+  ]);
 
   const visibleItems = useMemo(() => {
     return navItems.filter((item) => {
@@ -116,8 +137,7 @@ export function Sidebar({
         return (
           item.href.endsWith("/cases") ||
           item.href.endsWith("/ocr-demo") ||
-          (user.institution === "DS" &&
-            item.href.endsWith("/assignments"))
+          (user.institution === "DS" && item.href.endsWith("/assignments"))
         );
       }
 
@@ -135,6 +155,18 @@ export function Sidebar({
       }`}
       aria-label={label}
     >
+      {basePath === WORKFLOW_GOVERNANCE_BASE && (
+        <div className={styles.context}>
+          <span>
+            {isWorkflowApplicant
+              ? "Applicant workspace"
+              : "DS officer workspace"}
+          </span>
+          <strong>
+            {isWorkflowApplicant ? "Your applications" : "Incoming proposals"}
+          </strong>
+        </div>
+      )}
       <nav className={styles.nav}>
         {visibleItems.map((item) => {
           const active =

@@ -83,6 +83,17 @@ public sealed class AssessProposalContentCommandHandler : ICommandHandler<Assess
             actionTime,
             command.ExtractionReference);
 
+        // A proposal check is repeatable for the same governed source, but it must never
+        // replace an authorized officer review with fresh machine suggestions. Human
+        // findings remain current until the document version or template definition changes.
+        var currentAssessment = leaseCase.GetCurrentProposalContentAssessment(
+            sourceBinding,
+            template.CreateSnapshot());
+        if (currentAssessment?.IsConfirmed == true)
+        {
+            return ProposalContentMapper.ToDto(currentAssessment);
+        }
+
         var observations = command.Observations.Select(obs =>
         {
             var reqId = new ProposalRequirementId(obs.RequirementId);

@@ -98,6 +98,18 @@ class HealthResponse(BaseModel):
         default_factory=list,
         description="List of detected Tesseract language models (e.g. ['eng', 'sin', 'osd']).",
     )
+    text_extraction_available: bool = Field(
+        default=True,
+        description="True when native text-layer PDF extraction is available independently of Tesseract.",
+    )
+    scanned_ocr_english_available: bool = Field(
+        default=False,
+        description="True when Tesseract is callable and the English language model is installed.",
+    )
+    scanned_ocr_sinhala_available: bool = Field(
+        default=False,
+        description="True when Tesseract is callable and the Sinhala language model is installed.",
+    )
 
 
 class ErrorResponse(BaseModel):

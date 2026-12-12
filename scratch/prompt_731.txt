@@ -1,0 +1,1556 @@
+<USER_REQUEST>
+COMPONENT-3-CORE-FULL-IMPLEMENTATION
+
+We are completing the CORE of Component 3 / WorkflowGovernance as a standalone research component.
+
+This implementation must fully complete, integrate, test, and refine the following Component 3 functions:
+
+1. Applicant proposal intake
+2. Document storage/versioning
+3. OCR execution
+4. Gemini semantic extraction
+5. Canonical 17-field extraction inventory
+6. Source/page evidence viewing
+7. Officer Verify / Correct / Reject
+8. Human-entered facts/evidence
+9. Verification audit history
+10. Verified snapshot creation
+11. Link active snapshot to case
+12. Document completeness
+13. Proposal/content completeness
+14. Correction requests
+15. Institutional routing rules
+16. DAG workflow generation
+17. Workflow plan persistence
+18. OCR / semantic extraction research evaluation metrics
+19. Interactive, organized, presentation-ready Component 3 frontend
+
+STOP AFTER WORKFLOW PLAN PERSISTENCE / APPROVAL.
+
+OUT OF SCOPE:
+
+- Component 1
+- Component 2
+- Component 4
+- C4 screening
+- post-workflow anomaly analysis
+- complaint classifier
+- blockchain
+- institutional workflow execution beyond plan generation
+- Commissioner execution
+- conditions/fulfillment
+- handoff
+- post-workflow governance
+
+Component 3 must operate independently.
+
+==================================================
+CORE TARGET FLOW
+==================================================
+
+The final normal user journey must be:
+
+Applicant
+→ Submit Proposal
+→ Case Created
+→ Proposal Stored + Versioned
+→ OCR Analysis
+→ Gemini Semantic Extraction
+→ 17 Candidate Facts
+→ Source Evidence
+→ Officer Verify / Correct / Reject
+→ Human Evidence where required
+→ Verified Snapshot
+→ Link Active Snapshot
+→ Document Completeness
+→ Content Completeness
+→ Correction Request if incomplete
+→ Ready for Workflow
+→ Institutional Routing
+→ Generate DAG Workflow
+→ Preview Workflow
+→ Persist Workflow Plan
+→ Approve Workflow Plan
+
+This must feel like ONE coherent system, not separate developer/demo tools.
+
+==================================================
+STAGE 0 — SAFETY AND CURRENT STATE
+==================================================
+
+Before editing:
+
+Run:
+
+git branch --show-current
+git log -1 --oneline
+git status --short
+git diff --check
+
+Record:
+
+- branch
+- HEAD
+- existing dirty files
+- previously committed C3 work
+- unrelated C1/C2/C4/shared changes
+
+Do not revert or format unrelated files.
+
+Inspect AGENTS.md and repository-specific instructions.
+
+Confirm current runtime persistence for WorkflowGovernance.
+
+Normal C3 application runtime must use PostgreSQL persistence.
+
+In-memory stores may remain for isolated tests only.
+
+If normal runtime is still using an accidental in-memory fallback, treat that as P0 and correct only the minimum C3 configuration before continuing.
+
+==================================================
+STAGE 1 — APPLICANT PROPOSAL INTAKE
+==================================================
+
+Fully complete the applicant proposal intake path.
+
+Frontend must provide a clean applicant-facing submission experience.
+
+Required:
+
+- Proposal file selection
+- Supported file validation
+- Applicant/case details already required by the current contract
+- Submission progress state
+- Clear upload status
+- Error state
+- Successful reference/case creation state
+
+Backend must:
+
+- create LeaseCase
+- create GovernedDocument
+- identify proposal logical category
+- create first DocumentVersion
+- store original file bytes
+- calculate/preserve checksum if existing architecture supports it
+- preserve original filename/content metadata
+- preserve submission timestamp
+- create immutable version history
+
+Do not overwrite previous proposal versions.
+
+Applicant must receive the existing case/reference identifier.
+
+OCR failure must NOT prevent case creation if current architecture intentionally treats analysis as asynchronous/non-blocking.
+
+Frontend should clearly distinguish:
+
+Proposal uploaded
+from
+Proposal analyzed
+
+==================================================
+STAGE 2 — DOCUMENT STORAGE AND VERSIONING
+==================================================
+
+Complete document management.
+
+Every governed document must have:
+
+- document ID
+- case ID
+- logical category
+- version ID
+- version number where supported
+- original filename
+- upload timestamp
+- actor
+- checksum/hash if already supported
+- current/active version indicator
+
+Uploading a replacement must create another version.
+
+Never silently replace historical bytes.
+
+Frontend document workspace should show:
+
+Document name
+Category
+Current version
+Version count
+Upload date
+Analysis status
+
+Provide an expandable version-history section.
+
+Allow the user/officer to select a historical version and inspect its analysis history.
+
+==================================================
+STAGE 3 — OCR EXECUTION
+==================================================
+
+Inspect the existing OCR path first.
+
+Reuse the current architecture.
+
+Do NOT implement a second competing OCR pipeline.
+
+Determine the real runtime engine:
+
+- Tesseract .NET
+- FastAPI document-intelligence service
+- or existing configured hybrid
+
+Use the real configured implementation.
+
+Required OCR behavior:
+
+- PDF/image bytes come from the selected document version.
+- Each analysis request creates a distinct analysis execution/run.
+- OCR result is persisted.
+- Page boundaries/page references are preserved.
+- OCR exceptions produce truthful Failed status.
+- Timeout/provider failures are not reported as successful.
+- Re-analysis creates a new run.
+- Old runs remain accessible.
+
+Persist and expose:
+
+analysis ID
+run ID
+run number
+document ID
+version ID
+provider/engine
+started timestamp
+completed timestamp
+execution status
+error summary where safe
+model/provider version if available
+
+Do not expose secrets.
+
+==================================================
+STAGE 4 — GEMINI SEMANTIC EXTRACTION
+==================================================
+
+Use the current Gemini/provider abstraction.
+
+The semantic extraction must operate on OCR/document evidence and return candidate facts for the canonical 17-field schema.
+
+Do NOT change the canonical schema merely for convenience.
+
+Preserve the current 17 fields exactly.
+
+For each candidate field preserve where available:
+
+- field key
+- candidate value
+- confidence
+- source page
+- source excerpt/evidence
+- grounding/reference information
+- candidate status
+- model/provider metadata
+
+Important:
+
+Gemini output is a CANDIDATE.
+
+It is NOT a verified government fact.
+
+Provider failure must result in:
+
+Failed / ProviderUnavailable / equivalent truthful state
+
+Never:
+
+- fabricate empty predictions
+- treat 503 as successful extraction
+- convert confidence into accuracy
+- automatically verify extracted values
+
+==================================================
+STAGE 5 — 17-FIELD INVENTORY FRONTEND
+==================================================
+
+Build/refine a strong interactive officer review interface.
+
+Recommended layout:
+
+LEFT / MAIN PANEL:
+17-field inventory
+
+RIGHT / EVIDENCE PANEL:
+proposal page/source evidence for currently selected field
+
+For every field display:
+
+Field name
+Extracted value
+Candidate status
+Confidence
+Source page
+Verification status
+
+Use visual status chips such as:
+
+Candidate
+Needs Review
+Verified
+Corrected
+Rejected
+Missing
+
+Do not rely on color alone.
+
+Allow filtering:
+
+All
+Needs Review
+Verified
+Corrected
+Rejected
+Missing
+
+Allow search by field name.
+
+Show a clear progress summary:
+
+Verified: X / 17
+Needs Review: X
+Missing: X
+Rejected: X
+
+Do not make the user open 17 separate pages.
+
+==================================================
+STAGE 6 — SOURCE/PAGE EVIDENCE VIEWER
+==================================================
+
+Make source inspection usable.
+
+When the officer selects a field:
+
+Show:
+
+- selected field
+- extracted candidate
+- source page number
+- source excerpt
+- document/version/run identifiers where useful
+
+Provide page navigation.
+
+If an existing PDF viewer exists, reuse it.
+
+If not, use the existing evidence rendering approach rather than introducing a large dependency.
+
+Clearly distinguish:
+
+AI-selected source evidence
+
+from
+
+Human-added evidence
+
+Do not invent page numbers when unavailable.
+
+==================================================
+STAGE 7 — VERIFY / CORRECT / REJECT
+==================================================
+
+Each candidate field must support explicit human review.
+
+Actions:
+
+VERIFY
+Officer confirms the candidate.
+
+CORRECT
+Officer enters the correct value.
+
+REJECT
+Officer rejects the candidate as unsupported/incorrect.
+
+Do not silently modify original AI output.
+
+Persist separate human verification records.
+
+For every verification record preserve:
+
+- case
+- field
+- analysis/run
+- candidate value
+- human outcome
+- corrected value if applicable
+- actor
+- timestamp
+- reason/note where required
+- source/evidence reference
+
+Frontend should use a drawer/modal or inline review panel.
+
+Example:
+
+Field: Land Extent
+
+AI Candidate:
+17 acres
+
+Source:
+Page 3
+
+Officer Action:
+[ Verify ]
+[ Correct ]
+[ Reject ]
+
+When Correct is selected:
+
+Corrected value
+Reason
+Evidence/source reference
+
+==================================================
+STAGE 8 — HUMAN-ENTERED FACTS / EVIDENCE
+==================================================
+
+Allow the officer to add a required fact when AI produced no usable candidate.
+
+Examples:
+
+AI candidate missing
+→ officer checks proposal manually
+→ officer enters source-backed value
+
+Human-added facts must not masquerade as model output.
+
+Persist provenance:
+
+Human entered
+Actor
+Timestamp
+Document
+Version
+Page/evidence
+Reason/note
+
+Reuse HumanEvidenceWorkspace if already present.
+
+Refine rather than rebuild.
+
+==================================================
+STAGE 9 — VERIFICATION AUDIT HISTORY
+==================================================
+
+Make verification history visible.
+
+For a field, officer should be able to inspect:
+
+Initial AI candidate
+→ verification
+→ correction/rejection
+→ later human revision if supported
+
+History is append-only.
+
+Do not destroy old review records.
+
+Frontend should include:
+
+"History"
+
+showing:
+
+timestamp
+actor
+action
+old/candidate value
+new/corrected value
+reason
+source
+
+==================================================
+STAGE 10 — VERIFIED SNAPSHOT
+==================================================
+
+Fully complete snapshot creation.
+
+Snapshot represents the verified facts used for later governance workflow generation.
+
+Required:
+
+- unique snapshot ID
+- case ID
+- source document/version binding
+- analysis/run provenance where applicable
+- exact verified facts
+- creation actor
+- creation timestamp
+- immutable historical record
+
+Publishing a later snapshot must not overwrite the earlier snapshot.
+
+Frontend:
+
+show Snapshot Readiness.
+
+Example:
+
+17 required fields
+14 verified
+2 corrected
+1 missing
+
+[ Publish Verified Snapshot ]
+
+Disable publication only according to real backend/domain rules.
+
+Show exact blocking reasons.
+
+After publishing show:
+
+Snapshot ID
+Created
+Fact count
+Source proposal/version
+
+==================================================
+STAGE 11 — LINK ACTIVE SNAPSHOT
+==================================================
+
+Support linking the chosen verified snapshot to the case.
+
+Display:
+
+Current Active Snapshot
+
+Snapshot ID
+Revision/date
+Fact count
+Proposal version
+
+Allow selection of historical snapshot if existing rules permit.
+
+Changing active snapshot must not delete prior linkage/history.
+
+Current workflow readiness must use the linked/current snapshot.
+
+==================================================
+STAGE 12 — DOCUMENT COMPLETENESS
+==================================================
+
+Fully implement/refine document completeness.
+
+This answers:
+
+"Are all required supporting documents present?"
+
+Do NOT mix it with semantic proposal-content completeness.
+
+Display:
+
+Required document
+Present / Missing
+Current version
+Status
+Blocking / Non-blocking
+
+Summary:
+
+Document completeness:
+Complete / Incomplete
+
+Show missing documents clearly.
+
+==================================================
+STAGE 13 — PROPOSAL / CONTENT COMPLETENESS
+==================================================
+
+Separate content completeness from supporting-document completeness.
+
+This answers:
+
+"Does the proposal contain the required information?"
+
+Use current C3 completeness definitions.
+
+Display required items and statuses:
+
+Satisfied
+Missing
+Needs confirmation
+Officer confirmed
+Not applicable where supported
+
+Summary:
+
+Proposal content completeness:
+Complete / Incomplete
+
+Do not use C4.
+
+==================================================
+STAGE 14 — CORRECTION REQUESTS
+==================================================
+
+When a required document or required proposal fact is missing, allow the officer to create a correction request.
+
+Required:
+
+- case ID
+- missing item
+- category
+- message/reason
+- requester
+- created timestamp
+- status
+- applicant response where existing architecture supports it
+
+Frontend:
+
+Officer:
+
+[ Request Correction ]
+
+Applicant tracking:
+
+Correction Required
+
+Reason:
+...
+
+Requested:
+...
+
+Applicant response:
+...
+
+History must remain available.
+
+Do not overwrite earlier correction requests.
+
+==================================================
+STAGE 15 — WORKFLOW READINESS
+==================================================
+
+Create a clear C3-owned readiness summary.
+
+Standalone Component 3 readiness must use:
+
+Active verified snapshot
++
+Document completeness
++
+Proposal/content completeness
++
+Available routing configuration
+
+It must NOT require:
+
+- C1
+- C2
+- C4
+- blockchain
+- external project-component results
+
+Frontend show:
+
+Workflow Readiness
+
+Verified Snapshot       ✓
+Documents Complete      ✓
+Proposal Content        ✓
+Routing Policy          ✓
+
+READY TO GENERATE WORKFLOW
+
+or exact blockers.
+
+==================================================
+STAGE 16 — INSTITUTIONAL ROUTING RULES
+==================================================
+
+Fully verify and refine the existing:
+
+InstitutionalRoutingEngine
+ProjectWorkflowGraph
+institutional_routing_configs
+
+Routing must be deterministic and versioned.
+
+Each selected stage should have an explanation.
+
+For every generated institutional stage expose:
+
+Institution
+Institution code
+Reason selected
+Required / Conditional
+Routing rule/policy version
+Prerequisites
+
+Do NOT hardcode one demo workflow.
+
+Generated institutions must come from routing rules/configuration and verified proposal facts.
+
+Conditional institutions should only appear when conditions are satisfied.
+
+==================================================
+STAGE 17 — DAG WORKFLOW GENERATION
+==================================================
+
+Use the existing DAG architecture.
+
+Do NOT replace it with a simple ordered list.
+
+Generated workflow must have:
+
+NODES:
+institutional stages
+
+EDGES:
+prerequisite relationships
+
+Support:
+
+Parallel branches
+Sequential dependencies
+Mandatory bottlenecks
+Conditional stages
+
+Validate that the graph is acyclic.
+
+Prevent:
+
+self dependency
+duplicate stage IDs
+unknown prerequisite
+cycles
+
+Example only:
+
+             [CEA]
+               │
+               │
+[Agriculture] ─┼────► [DS Concurrence]
+               │
+             [UDA]
+                       │
+                       ▼
+                [Commissioner]
+
+Do NOT hardcode this example.
+
+==================================================
+STAGE 18 — WORKFLOW PLAN PERSISTENCE
+==================================================
+
+Persist generated workflow plans.
+
+Required:
+
+- plan ID
+- case ID
+- revision
+- status
+- current verified snapshot binding
+- completeness binding where architecture supports it
+- routing policy version
+- fingerprint/hash
+- generated timestamp
+- actor
+- nodes
+- dependencies
+- selection/routing reasons
+
+Regeneration must:
+
+create a new revision/supersession record
+
+NOT:
+
+silently overwrite old plan
+
+Preserve historical plans.
+
+Frontend must allow:
+
+Generate Workflow
+
+Regenerate Workflow
+
+View Plan History
+
+Approve Workflow Plan
+
+STOP functional scope after plan persistence/approval.
+
+Do not proceed into full institutional execution.
+
+==================================================
+STAGE 19 — INTERACTIVE WORKFLOW FRONTEND
+==================================================
+
+Make WorkflowPlanWorkspace presentation-ready.
+
+Header:
+
+Workflow Plan
+Case reference
+Proposal
+Active snapshot
+Routing policy
+Plan revision
+Status
+
+Readiness card.
+
+Then DAG visualization.
+
+Prefer existing frontend libraries/components.
+
+Do not add a massive graph dependency unless one already exists.
+
+A responsive SVG/CSS DAG is acceptable.
+
+Each node should show:
+
+Institution
+Required / Conditional
+Reason
+Prerequisite count
+
+Interaction:
+
+Click node
+→ open details side panel
+
+Side panel:
+
+Institution
+Why selected
+Routing rule
+Prerequisites
+Snapshot/version source
+
+Visually distinguish:
+
+Parallel
+Sequential
+Conditional
+Final stage
+
+Add:
+
+Plan History
+Current revision
+Superseded revisions
+
+==================================================
+STAGE 20 — OCR / EXTRACTION RESEARCH EVALUATION
+==================================================
+
+Add a C3-only research evaluation module.
+
+VERY IMPORTANT:
+
+MODEL CONFIDENCE IS NOT ACCURACY.
+
+Do not calculate "accuracy" on unlabeled operational cases.
+
+Evaluation metrics may only be calculated when an explicit ground-truth/reference set exists.
+
+If no reference is available, show:
+
+"Not Evaluated"
+
+and only descriptive run statistics.
+
+Support two modes:
+
+A. OPERATIONAL RUN
+
+Shows:
+
+Run status
+Pages processed
+OCR characters
+Fields predicted
+Fields grounded
+Fields missing
+Provider/model
+Latency if available
+
+NO ACCURACY CLAIM.
+
+B. LABELED RESEARCH EVALUATION
+
+A manually defined/reference evaluation dataset provides expected text/field values.
+
+Then calculate the following.
+
+------------------------------------------
+OCR TEXT METRICS
+------------------------------------------
+
+1. Character Error Rate (CER)
+
+CER = (Substitutions + Deletions + Insertions) / Reference Characters
+
+Display as percentage.
+
+Lower is better.
+
+2. Word Error Rate (WER)
+
+WER = (Substitutions + Deletions + Insertions) / Reference Words
+
+Lower is better.
+
+Only calculate CER/WER when reference transcription exists.
+
+------------------------------------------
+FIELD EXTRACTION METRICS
+------------------------------------------
+
+For the canonical 17 fields:
+
+1. Strict Exact-Match Accuracy
+
+Number of fields whose prediction exactly equals expected value
+/
+Number of evaluable expected fields
+
+2. Normalized-Match Accuracy
+
+Compare after approved normalization such as:
+
+trim whitespace
+case normalization
+safe punctuation normalization
+known formatting normalization
+
+Do NOT normalize semantic differences away.
+
+3. Critical-Field Accuracy
+
+Use the existing defined critical-field set if one already exists.
+
+Do not invent a new critical set when a canonical one exists.
+
+4. Field Coverage
+
+Predicted fields
+/
+Expected/evaluable fields
+
+This is coverage, not accuracy.
+
+5. Grounded Prediction Rate
+
+Predicted fields with valid source evidence/page
+/
+Predicted fields
+
+6. Unsupported Prediction Rate
+
+Predicted non-empty fields that cannot be supported by the labeled reference/evidence
+/
+Predicted fields
+
+Use careful naming.
+
+Do not call this hallucination rate unless the research definition explicitly supports that term.
+
+7. Missing Expected Field Rate
+
+Expected non-empty fields for which no prediction was produced
+/
+Expected non-empty fields
+
+------------------------------------------
+PER-FIELD EVALUATION
+------------------------------------------
+
+Show:
+
+Field
+Expected
+Predicted
+Normalized Expected
+Normalized Predicted
+Exact Match
+Normalized Match
+Confidence
+Source Page
+Grounded
+Notes
+
+------------------------------------------
+RUN COMPARISON
+------------------------------------------
+
+Allow comparing analysis runs.
+
+Example:
+
+Run 1
+Engine/model
+CER
+WER
+Strict field accuracy
+Normalized accuracy
+Critical-field accuracy
+Grounded rate
+
+Run 2
+...
+
+Never overwrite old evaluations.
+
+Evaluation result must be tied to:
+
+analysis run
+document
+document version
+reference set/version
+evaluation timestamp
+
+==================================================
+STAGE 21 — EVALUATION FRONTEND
+==================================================
+
+Add a clear C3 research evaluation section/tab.
+
+Recommended tabs:
+
+Overview
+OCR Metrics
+Field Metrics
+Per-Field Results
+Run Comparison
+
+OVERVIEW cards:
+
+OCR CER
+OCR WER
+Strict Extraction Accuracy
+Normalized Accuracy
+Critical-Field Accuracy
+Grounded Prediction Rate
+
+If no ground truth:
+
+show:
+
+Not Evaluated
+
+instead of:
+
+0%
+
+This is important.
+
+Add explanatory tooltips:
+
+CER:
+Percentage of character-level edit errors against the manually verified reference transcription.
+
+WER:
+Word-level edit error against reference transcription.
+
+Extraction Accuracy:
+Agreement with the labeled expected values; not Gemini confidence.
+
+Use simple charts only if existing frontend tooling supports them.
+
+Do not add a complex chart library merely for decoration.
+
+Tables + progress bars are sufficient.
+
+==================================================
+STAGE 22 — FRONTEND INFORMATION ARCHITECTURE
+==================================================
+
+Organize the C3 case workspace clearly.
+
+Recommended main progression:
+
+Overview
+
+Documents
+→ Uploads
+→ Versions
+→ Analysis Runs
+
+Facts
+→ 17 Fields
+→ Evidence
+→ Verification History
+
+Snapshot
+→ Current Verified Snapshot
+→ Snapshot History
+
+Completeness
+→ Documents
+→ Proposal Content
+→ Corrections
+
+Workflow
+→ Readiness
+→ Routing
+→ DAG
+→ Plan History
+
+Evaluation
+→ OCR Metrics
+→ Extraction Metrics
+→ Run Comparison
+
+Avoid overwhelming the user with all panels at once.
+
+Use progressive disclosure.
+
+Use:
+
+cards
+tabs
+drawers
+side panels
+status chips
+compact tables
+sticky action bars where appropriate
+
+Maintain responsive layout.
+
+==================================================
+STAGE 23 — OVERVIEW PAGE
+==================================================
+
+Make Overview a useful command center.
+
+Show:
+
+Case Reference
+Applicant
+Proposal
+Current Proposal Version
+Latest Analysis
+Fact Verification
+Active Snapshot
+Document Completeness
+Content Completeness
+Workflow Readiness
+Current Workflow Plan
+
+Then show:
+
+NEXT ACTION
+
+Examples:
+
+"Run proposal analysis"
+
+"Review 5 extracted facts"
+
+"Publish verified snapshot"
+
+"Resolve 2 missing completeness requirements"
+
+"Generate institutional workflow"
+
+Do not use fake milestones.
+
+Derive next action from actual C3 state.
+
+==================================================
+STAGE 24 — ERROR / EMPTY / LOADING STATES
+==================================================
+
+Every major C3 screen must have useful states.
+
+Examples:
+
+No proposal uploaded
+
+No analysis run
+
+Analysis currently running
+
+Analysis failed
+
+No candidate extracted
+
+No verified snapshot
+
+Completeness incomplete
+
+No routing configuration
+
+Workflow not generated
+
+No evaluation reference set
+
+Do not display raw backend stack traces to normal users.
+
+Preserve detailed developer logging in development mode.
+
+==================================================
+STAGE 25 — ACCESSIBILITY / FRONTEND QUALITY
+==================================================
+
+Ensure:
+
+- buttons have descriptive labels
+- form fields have labels
+- status is not indicated only through color
+- loading buttons disable duplicate submission
+- keyboard interaction works for major forms
+- mobile/tablet layout remains usable
+- no giant horizontal scrolling for 17 fields
+
+Do not redesign unrelated project pages.
+
+==================================================
+STAGE 26 — BACKEND TESTS
+==================================================
+
+Add/fix focused tests for all core paths.
+
+Applicant intake:
+- case created
+- proposal/version persisted
+
+Documents:
+- new version preserves previous version
+
+Analysis:
+- OCR run created
+- success persisted
+- provider failure persisted truthfully
+- rerun creates new run
+
+17-field inventory:
+- canonical field set preserved
+- candidates mapped correctly
+
+Verification:
+- Verify
+- Correct
+- Reject
+- human evidence
+- history preservation
+
+Snapshot:
+- snapshot immutable
+- current snapshot linking
+- historical snapshots preserved
+
+Completeness:
+- document completeness
+- content completeness
+- missing item blocking
+- correction request
+
+Workflow:
+- eligible case generates plan
+- incomplete case blocked
+- routing conditions
+- parallel branches
+- sequential dependencies
+- cycle prevention
+- plan persistence
+- plan revision/supersession
+- no C1/C2/C4 requirement
+
+Evaluation:
+- CER
+- WER
+- exact field match
+- normalized field match
+- missing expected field
+- unsupported prediction
+- no metric when reference absent
+- evaluation history preserved
+
+==================================================
+STAGE 27 — FRONTEND TESTS
+==================================================
+
+Cover important C3 interaction logic.
+
+At minimum:
+
+Applicant intake validation
+
+Analysis loading/success/failure
+
+Analysis run selection
+
+17-field filtering
+
+Verify/correct/reject interaction
+
+Evidence viewer state
+
+Snapshot readiness
+
+Completeness blockers
+
+Correction request
+
+Workflow readiness
+
+Generate workflow CTA
+
+DAG node rendering
+
+DAG details interaction
+
+Plan history/revision
+
+Evaluation:
+- "Not Evaluated" without reference
+- metric values with labeled results
+- run comparison
+
+==================================================
+STAGE 28 — END-TO-END ACCEPTANCE
+==================================================
+
+Use one safe research/demo proposal.
+
+Demonstrate:
+
+1. Submit proposal.
+2. Receive case reference.
+3. Confirm proposal version exists.
+4. Execute OCR.
+5. Execute Gemini extraction.
+6. Open analysis run.
+7. Display canonical 17 fields.
+8. Inspect source/page evidence.
+9. Verify/correct/reject fields.
+10. Add human fact if necessary.
+11. Open verification history.
+12. Publish verified snapshot.
+13. Link snapshot.
+14. Run document completeness.
+15. Run content completeness.
+16. Create correction request if test scenario requires one.
+17. Reach workflow-ready state.
+18. Generate institutional workflow.
+19. Inspect routing reasons.
+20. Inspect DAG dependencies.
+21. Persist plan.
+22. Refresh browser.
+23. Confirm plan remains.
+24. Inspect plan history.
+25. Approve plan if safe.
+26. Open Evaluation.
+27. If labeled reference exists, display real OCR/extraction metrics.
+28. If no labeled reference exists, display "Not Evaluated", not fake accuracy.
+
+==================================================
+STAGE 29 — PERFORMANCE / USABILITY
+==================================================
+
+Do not prematurely optimize.
+
+But ensure the UI remains responsive during:
+
+- upload
+- OCR
+- Gemini
+- workflow generation
+
+Show progress/loading state.
+
+Do not freeze the whole page without feedback.
+
+If OCR takes noticeable time, show:
+
+Uploading proposal...
+Extracting document text...
+Analyzing proposal...
+Preparing extracted fields...
+
+Only use stages that correspond to real process state.
+
+==================================================
+STAGE 30 — STRICT RESEARCH INTEGRITY
+==================================================
+
+Never label:
+
+Gemini confidence
+
+as:
+
+model accuracy
+
+Never label:
+
+classifier probability
+
+as:
+
+correctness
+
+Never fabricate ground truth.
+
+Never fabricate institutional routing outcomes.
+
+Never fabricate OCR values.
+
+Never modify reference labels simply to improve metrics.
+
+Evaluation data must remain versioned and auditable.
+
+Operational workflow decisions and research evaluation results must remain logically separate.
+
+==================================================
+STAGE 31 — PROTECTED BOUNDARIES
+==================================================
+
+Do NOT modify:
+
+Component 1 business logic
+Component 2 business logic
+Component 4 business logic
+blockchain
+C4 ML
+other teammates' modules
+
+Do NOT require those components to run Component 3.
+
+Do NOT modify frozen C3 Domain unless a genuine blocker is proven.
+
+If a Domain modification appears necessary:
+
+STOP that sub-change
+report the exact gap
+implement the rest without changing Domain
+
+==================================================
+STAGE 32 — VALIDATION
+==================================================
+
+Run:
+
+relevant focused backend tests
+
+full WorkflowGovernance unit suite if safe
+
+relevant persistence/integration tests against isolated test DB
+
+C3 frontend tests
+
+TypeScript check
+
+backend build
+
+frontend production build
+
+git diff --check
+
+Separate:
+
+pre-existing build failures
+
+from
+
+new failures introduced by this implementation.
+
+Do not repair unrelated component build issues in this batch.
+
+==================================================
+STAGE 33 — GIT SAFETY
+==================================================
+
+Do NOT commit automatically.
+
+Do not stage automatically.
+
+At completion run:
+
+git status --short
+git diff --stat
+git diff --check
+
+Group files into:
+
+A. C3 files introduced/modified by this implementation
+
+B. Pre-existing unrelated dirty files
+
+C. Unexpected files
+
+==================================================
+FINAL IMPLEMENTATION REPORT
+==================================================
+
+Return:
+
+A. Applicant intake implementation
+B. Document/versioning implementation
+C. OCR runtime architecture actually used
+D. Gemini extraction implementation
+E. 17-field inventory implementation
+F. Evidence viewer implementation
+G. Verify/Correct/Reject implementation
+H. Human evidence implementation
+I. Verification history implementation
+J. Snapshot implementation
+K. Active snapshot linking
+L. Document completeness
+M. Content completeness
+N. Corrections
+O. Routing engine
+P. DAG generation
+Q. Workflow-plan persistence/versioning
+R. Frontend UX changes
+S. OCR/extraction evaluation metrics
+T. Exact demo/evaluation results
+U. Tests/build results
+V. Database migrations, if any
+W. Exact files changed
+X. Remaining core blockers
+Y. Git status grouping
+
+Then finish with:
+
+COMPONENT 3 CORE VERDICT
+
+Choose exactly one:
+
+CORE COMPONENT 3 COMPLETE
+
+CORE COMPONENT 3 COMPLETE — MINOR UI POLISH REMAINS
+
+OCR/EXTRACTION COMPLETE — WORKFLOW NOT READY
+
+WORKFLOW READY — OCR/EXTRACTION NOT READY
+
+CORE COMPONENT 3 NOT READY
+
+DO NOT implement institutional execution, Commissioner execution, fulfillment, handoff, C4, C1, C2 or blockchain after this point.
+
+STOP and wait for the pre-commit audit.
+</USER_REQUEST>
+<ADDITIONAL_METADATA>
+The current local time is: 2026-10-23T19:17:46+05:30.
+
+The user's current state is as follows:
+Active Document: d:\J26-SE-343\StateLandGovernance\src\Modules\WorkflowGovernance\document-intelligence-service\.env (LANGUAGE_UNSPECIFIED)
+Cursor is on line: 3
+Other open documents:
+- d:\J26-SE-343\StateLandGovernance\src\Modules\WorkflowGovernance\document-intelligence-service\README.md (LANGUAGE_UNSPECIFIED)
+</ADDITIONAL_METADATA>
+<USER_SETTINGS_CHANGE>
+The user changed setting `Model Selection` from Gemini 3.8 Flash (Medium) to Claude Sonnet 4.6 (Thinking). No need to comment on this change if the user doesn't ask about it. If reporting what model you are, please use a human readable name instead of the exact string.
+</USER_SETTINGS_CHANGE>

@@ -28,7 +28,10 @@ public class ScreeningOrchestrationTests
     public static (LeaseCase LeaseCase, GovernedDocument Document, DocumentAnalysis Analysis, VerifiedFactSnapshot Snapshot) CreateCaseWithVerifiedSnapshot(
         Guid? leaseCaseId = null,
         Guid? actorId = null,
-        string applicationReference = "APP-SCR-001")
+        string applicationReference = "APP-SCR-001",
+        string logicalCategory = "SurveyPlan",
+        string factCode = "SurveyPlan.PlanNumber",
+        string factValue = "SP-2026-9901")
     {
         var caseId = new LeaseCaseId(leaseCaseId ?? Guid.NewGuid());
         var actId = actorId ?? Guid.NewGuid();
@@ -75,7 +78,7 @@ public class ScreeningOrchestrationTests
         var governedDocument = new GovernedDocument(
             docId,
             caseId,
-            "SurveyPlan",
+            logicalCategory,
             versionId,
             checksum,
             new DocumentContentReference("storage/plan.pdf"),
@@ -108,8 +111,8 @@ public class ScreeningOrchestrationTests
         var extractedFactId = new ExtractedFactId(Guid.NewGuid());
         var factInput = new ExtractedFactInput(
             extractedFactId,
-            new FactCode("SurveyPlan.PlanNumber"),
-            new AnalysisFactValue(AnalysisFactValueKind.Text, "SP-2026-9901"),
+            new FactCode(factCode),
+            new AnalysisFactValue(AnalysisFactValueKind.Text, factValue),
             new ConfidenceScore(0.95m),
             null);
 

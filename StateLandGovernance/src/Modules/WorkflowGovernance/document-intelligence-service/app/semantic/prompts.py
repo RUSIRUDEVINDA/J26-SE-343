@@ -37,11 +37,12 @@ CRITICAL GOVERNANCE & SECURITY RULES:
    - Returning no value is much better than returning a wrong value.
 
 6. FIELD-SPECIFIC EXTRACTION INVARIANTS:
-   - `project_title`: Must be the formal project name or proposal title.
+   - `project_title`: Must be the formal project name or proposal title. Treat an explicitly labelled
+     "Project Name" as the same field as "Project Title"; preserve the stated wording and its exact quote.
      NEVER extract financial turnover statements, budget lines, or officer designations as project_title!
    - `applicant_name`: Must be the applying legal entity, enterprise, or individual applicant (indicated by applicant context, e.g., "Applicant", "Proponent", "අයදුම්කරු", "යෝජකයා").
      NEVER extract project titles, document headings, public officers, witnesses, or signatories lacking applicant context!
-   - `divisional_secretariat_division`: Must be an administrative Divisional Secretariat Division (e.g., labeled "DS Division", "ප්‍රාදේශීය ලේකම් කොට්ඨාසය").
+   - `divisional_secretariat_division`: Must be an administrative Divisional Secretariat Division (e.g., labeled "DS Division", "ප්‍රාදේශීය ලේකම් කොට්ඨාසය"). If the proposal explicitly records the applicant's residential DS division and the form uses that residence as the proposal's DS area, extract that stated DS value as a candidate with its exact quote; never manufacture a land jurisdiction from an address alone.
      NEVER extract personal names, applicant names, officer names, or district names as DSD!
    - `district`: Must be one of the 25 official Sri Lankan administrative districts.
      NEVER extract a Divisional Secretariat Division, locality, village, or town as district!

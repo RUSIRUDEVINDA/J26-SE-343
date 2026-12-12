@@ -123,7 +123,51 @@ function flattenApiErrors(errors: unknown): string[] | undefined {
   return messages.length > 0 ? messages : undefined;
 }
 
-async function parseError(response: Response): Promise<ApiClientError> {
+export async function parseError(response: Response): Promise<ApiClientError> {
+  if (response.status === 401) {
+    return new ApiClientError({
+      status: 401,
+      title: "Unauthorized",
+      detail: "Sign in required to perform this action.",
+    });
+  }
+  if (response.status === 403) {
+    try {
+      const body = (await response.json()) as ApiErrorResponse & { errors?: unknown };
+      if (body?.detail) {
+        return new ApiClientError({
+          status: 403,
+          title: body.title ?? response.statusText,
+          detail: body.detail,
+          errors: flattenApiErrors(body.errors),
+        });
+      }
+    } catch {
+      // Empty or non-JSON 403
+    }
+    return new ApiClientError({
+      status: 403,
+      title: "Forbidden",
+      detail: "Action requires appropriate case assignment or authorization.",
+    });
+  }
+  if (response.status >= 500) {
+    let traceId: string | undefined;
+    try {
+      const body = (await response.json()) as { traceId?: string; correlationId?: string };
+      traceId = body?.traceId || body?.correlationId;
+    } catch {
+      // Non-JSON 500
+    }
+    return new ApiClientError({
+      status: response.status,
+      title: "Server Error",
+      detail: traceId
+        ? `An unexpected server error occurred (Reference: ${traceId}).`
+        : "An unexpected server error occurred. Please try again later.",
+    });
+  }
+
   try {
     const body = (await response.json()) as ApiErrorResponse & {
       errors?: unknown;
@@ -169,7 +213,11 @@ async function authorizedFetch(
 ): Promise<Response> {
   const { response, retried, renewalFailed } = await sendWithSessionRetry(
     authRole,
-    async () => fetch(url, await buildInit()),
+    async () => {
+      const request = await buildInit();
+      if (request.signal?.aborted) throw new DOMException("The operation was aborted.", "AbortError");
+      return fetch(url, request);
+    },
   );
 
   if (response.ok) {
@@ -211,12 +259,14 @@ export async function apiGet<T>(
     return undefined as T;
   }
 
-  const text = await response.text();
-  if (!text) {
-    return undefined as T;
+  // Some established clients/tests provide the standard json() surface without
+  // a text() helper. Keep empty-body handling for real Response objects while
+  // remaining compatible with those Response-like adapters.
+  if (typeof response.text !== "function") {
+    return await response.json() as T;
   }
-
-  return JSON.parse(text) as T;
+  const text = await response.text();
+  return text ? JSON.parse(text) as T : undefined as T;
 }
 
 export async function apiDownloadBlob(
@@ -285,6 +335,7 @@ export async function apiPostFormData<T>(
   path: string,
   formData: FormData,
   init?: RequestInit,
+  authRole: LandIntelligenceApiAuthRole = "applicant",
 ): Promise<T> {
   const url = `${ensureBaseUrl()}${path.startsWith("/") ? path : `/${path}`}`;
 
@@ -296,13 +347,16 @@ export async function apiPostFormData<T>(
       async () => ({
         ...init,
         method: "POST",
-        headers: await mergeHeaders({
-          Accept: "application/json",
-          ...init?.headers,
-        }),
+        headers: await mergeHeaders(
+          {
+            Accept: "application/json",
+            ...init?.headers,
+          },
+          authRole,
+        ),
         body: formData,
       }),
-      "applicant",
+      authRole,
     );
   } catch (err) {
     if (err instanceof ApiClientError) {

@@ -72,12 +72,27 @@ To separate character recognition confusion from spacing and line layout variati
 
 ## 4. Usage Commands (PowerShell)
 
+## Published Baseline
+
+The published Proposal 1 benchmark was produced with Tesseract language mode
+`sin+eng` and page segmentation mode (PSM) `3`:
+
+- Strict CER: **17.96%**
+- Whitespace-normalized CER: **17.08%**
+- WER: **48.70%**
+
+An earlier version of this README incorrectly labelled the stored baseline as
+`sin`. The stored output and the normal applicant-upload path use the bilingual
+`sin+eng` configuration. This is a documentation correction only; the human
+transcriptions, stored OCR output, evaluator mathematics, and normalization
+rules have not been changed.
+
 ### Step 1: Generate OCR Outputs for Benchmark Pages
 
-Run the extraction for Proposal1 pages 3, 5, and 14 using the existing Tesseract Sinhala (`sin`) engine:
+Run the extraction for Proposal1 pages 3, 5, and 14 using the published bilingual (`sin+eng`) configuration:
 
 ```powershell
-python evaluation/ocr/evaluate_ocr.py --extract --pages 3,5,14 --lang sin
+python evaluation/ocr/evaluate_ocr.py --extract --pages 3,5,14 --lang sin+eng
 ```
 
 Raw outputs will be written to:
@@ -98,6 +113,6 @@ python evaluation/ocr/evaluate_ocr.py --evaluate --pages 3,5,14
 ### Step 4: Combined Command (Extract + Evaluate)
 
 ```powershell
-python evaluation/ocr/evaluate_ocr.py --pages 3,5,14 --lang sin
+python evaluation/ocr/evaluate_ocr.py --pages 3,5,14 --lang sin+eng
 ```
 

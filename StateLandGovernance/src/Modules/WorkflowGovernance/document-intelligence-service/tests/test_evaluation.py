@@ -126,3 +126,32 @@ def test_evaluation_cli_runner(tmp_path, capsys):
     code_text = main(["--ref-text", "cat", "--hyp-text", "cut"])
     assert code_text == 0
 
+from app.evaluation.semantic_metrics import evaluate_field_extraction
+
+
+def test_field_metrics_and_per_field_contract():
+    result = evaluate_field_extraction(
+        {"applicant_name": "ABC Ltd", "district": "Colombo", "land_extent": "10"},
+        {
+            "applicant_name": {"value": "abc ltd", "grounded": True, "page": 1, "confidence": 0.9},
+            "district": {"value": "Kandy", "grounded": True, "page": 2},
+            "unexpected": {"value": "invented", "grounded": False},
+        },
+        {"applicant_name", "district", "land_extent"},
+    )
+    metrics = result["metrics"]
+    assert metrics["strict_exact_match_accuracy"]["value"] == 0.0
+    assert metrics["normalized_match_accuracy"]["value"] == 0.3333
+    assert metrics["field_coverage"]["value"] == 0.6667
+    assert metrics["grounded_prediction_rate"]["value"] == 0.6667
+    assert metrics["unsupported_prediction_rate"]["value"] == 0.3333
+    assert metrics["missing_expected_field_rate"]["value"] == 0.3333
+    assert metrics["critical_field_accuracy"]["value"] == 0.3333
+    assert {row["evaluation_status"] for row in result["per_field"]} == {"Correct", "WrongValue", "Missing", "UnsupportedPrediction"}
+
+
+def test_field_metrics_without_reference_are_not_evaluated():
+    result = evaluate_field_extraction(None, {})
+    assert result["status"] == "NotEvaluated"
+    assert all(metric["status"] == "NotEvaluated" and metric["value"] is None
+               for metric in result["metrics"].values())

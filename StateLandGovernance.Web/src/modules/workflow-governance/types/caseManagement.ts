@@ -75,6 +75,8 @@ export interface CaseDocumentSummaryDto {
   latestRunCandidatesCount: number;
   latestRunFailureCode?: string;
   latestRunFailureDescription?: string;
+  versions?: { versionId:string; versionNumber:number; originalFileName:string; submittedAt:string; state:string; isActive:boolean }[];
+  analysisRuns?: { analysisRunId:string; runNumber:number; documentVersionId:string; state:string; modelProvider:string; modelName:string; modelVersion:string; requestedAt:string; completedAt?:string|null; failureCode?:string|null; failureDescription?:string|null; candidateCount:number; isCurrent:boolean }[];
 }
 
 export interface CaseVerifiedSnapshotSummaryDto {
@@ -124,6 +126,7 @@ export interface CaseDetailResponse {
   jurisdictionCode?: string;
   documents: CaseDocumentSummaryDto[];
   snapshot?: CaseVerifiedSnapshotSummaryDto | null;
+  snapshots?: CaseVerifiedSnapshotSummaryDto[];
   fieldInventory: CaseGovernedFieldRowDto[];
 }
 
@@ -167,10 +170,19 @@ export interface ApplicantCorrectionNoticeDto {
   requiredAction: string;
   requiredClassificationCode?: string | null;
   requiredSectionId?: string | null;
+  friendlyItemName?: string | null;
+  issue?: string | null;
   instructions: string;
   requestedAt: string;
   dueDate?: string | null;
   status: string; // Pending, Fulfilled, Waived, Cancelled
+  applicantResponse?: string | null;
+  attachmentDocumentId?: string | null;
+  attachmentDocumentVersionId?: string | null;
+  attachmentFileName?: string | null;
+  submittedAt?: string | null;
+  reviewDecision?: string | null;
+  reviewReason?: string | null;
 }
 
 export interface ApplicantCaseTrackingDto {
@@ -251,9 +263,20 @@ export interface CaseCorrectionRequestDto {
   requiredAction: string; // UploadSupportingDocument, ReviseProposal
   requiredClassificationCode?: string | null;
   requiredSectionId?: string | null;
+  friendlyItemName?: string | null;
+  issue?: string | null;
+  originalValue?: string | null;
   officerInstructions: string;
   respondedDocumentId?: string | null;
+  respondedDocumentVersionId?: string | null;
+  respondedAttachmentFileName?: string | null;
+  applicantResponse?: string | null;
+  respondedByActorId?: string | null;
   respondedAtUtc?: string | null;
+  reviewedByActorId?: string | null;
+  reviewedAtUtc?: string | null;
+  reviewDecision?: string | null;
+  reviewReason?: string | null;
 }
 
 export interface CaseCompletenessSummaryResponse {
@@ -271,6 +294,8 @@ export interface CreateCorrectionApiRequest {
   requiredAction: string;
   requiredClassificationCode?: string;
   requiredSectionId?: string;
+  friendlyItemName?: string;
+  issue?: string;
   officerInstructions: string;
   dueDateUtc?: string;
 }

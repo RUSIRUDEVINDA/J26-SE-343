@@ -3,12 +3,22 @@ namespace StateLandGovernance.UnitTests.GovernanceIntelligence.Screening;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
 using StateLandGovernance.GovernanceIntelligence.Presentation.Controllers;
 using StateLandGovernance.GovernanceIntelligence.Infrastructure.Repositories;
 using StateLandGovernance.GovernanceIntelligence.Application.Screening.Fixtures;
 
 public sealed class ConsolidatedScreeningAuthorizationTests
 {
+    [Fact]
+    public void Controller_RequiresAuthenticatedAssignedCaseReviewerPolicy()
+    {
+        var attribute = Assert.Single(typeof(GovernanceIntelligenceController)
+            .GetCustomAttributes(typeof(AuthorizeAttribute), inherit: true)
+            .Cast<AuthorizeAttribute>());
+        Assert.Equal("GovernanceCaseReviewer", attribute.Policy);
+    }
+
     private static GovernanceIntelligenceController Controller(string caseId, string scenario)
     {
         var claims = new List<Claim> { new(ClaimTypes.NameIdentifier, Guid.NewGuid().ToString("D")), new(ClaimTypes.Role, "Officer"),

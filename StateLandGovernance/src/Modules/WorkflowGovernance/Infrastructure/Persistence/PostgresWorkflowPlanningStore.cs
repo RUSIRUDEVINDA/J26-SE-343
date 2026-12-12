@@ -38,8 +38,10 @@ public sealed class PostgresWorkflowPlanningStore(WorkflowGovernanceDbContext db
         var row = await db.WorkflowPlans.SingleOrDefaultAsync(p => p.Id == plan.Id, ct);
         if (row is null)
         {
-            var completeness = await db.DocumentCompletenessAssessments.Where(a => a.LeaseCaseId == caseId).OrderByDescending(a => a.AssessedAt).FirstAsync(ct);
-            row = new WorkflowPlanEntity { Id = plan.Id, LeaseCaseId = caseId, Source = "RuleBased", DocumentCompletenessAssessmentId = completeness.Id };
+            // A workflow now uses proposal-content review as its single intake completeness gate.
+            // The existing non-null column is retained for backwards compatibility; Guid.Empty is
+            // the explicit sentinel for plans without a separate document assessment.
+            row = new WorkflowPlanEntity { Id = plan.Id, LeaseCaseId = caseId, Source = "RuleBased", DocumentCompletenessAssessmentId = Guid.Empty };
             db.WorkflowPlans.Add(row);
         }
         row.Status = plan.Status; row.Revision = plan.Revision; row.VerifiedFactSnapshotId = plan.SnapshotId;

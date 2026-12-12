@@ -1,9 +1,11 @@
 """Non-authoritative template observations; independent of the canonical fact catalogue."""
 import json
+import re
 from typing import Literal
 from uuid import UUID
 from pydantic import BaseModel, Field, model_validator
 from app.semantic.gemini_client import GeminiClient, GeminiResponseError
+from app.semantic.grounding import ground_evidence
 
 PROMPT_VERSION = "project-template-semantic-v1"
 
@@ -51,6 +53,25 @@ class TemplateObservation(BaseModel):
     explanation: str
 
 
+def _applicant_sex_evidence(requirement: TemplateRequirement, pages: dict[int, str]):
+    """Return a verbatim labeled sex/gender value when the proposal states one."""
+    identity = f"{requirement.requirementId} {requirement.displayName}".casefold()
+    if not any(term in identity for term in ("applicant_sex", "applicant sex", "gender")):
+        return None
+    value = r"(?:male|female|m|f|man|woman|non[- ]?binary|other|පුරුෂ|ස්ත්‍රී)"
+    # OCR often puts the table label and its value on adjacent lines, even when
+    # they share a row in the source PDF. Allow at most two line breaks and
+    # optional punctuation between them, while still requiring a known value.
+    pattern = re.compile(
+        rf"(?i)\b(?:gender|sex)\b[ \t]*(?:[:：\-][ \t]*)?(?:\r?\n[ \t]*(?:[:：\-][ \t]*)?){{0,2}}{value}\b"
+    )
+    for page_number, text in pages.items():
+        match = pattern.search(text)
+        if match:
+            return page_number, match.group(0).strip()
+    return None
+
+
 def map_template(request: TemplateMappingRequest, client=None):
     client = client or GeminiClient()
     instruction = """Match proposal CONTENT semantically to the supplied project template.
@@ -64,6 +85,10 @@ OCR failure, an absent canonical extraction field, diagrams not represented in t
 grounding failure or unresolved applicability must be Uncertain/Unreadable. A conditional
 requirement with an explicit non-applicability explanation still needs officer resolution:
 return Uncertain and quote that explanation. Do not invent citations or mandatory content.
+When a template asks for a project title, an explicitly labelled project name is equivalent evidence;
+do not mark it missing merely because the label wording differs. Likewise, use an explicitly labelled
+DS division/residential DS division as evidence for the corresponding template item, but explain that
+the officer must confirm it is the relevant proposal jurisdiction if the document does not say so.
 Explain where equivalent content was found or what the officer needs to inspect."""
     schema = {"type": "OBJECT", "properties": {"observations": {"type": "ARRAY", "items": {
         "type": "OBJECT", "properties": {
@@ -89,7 +114,15 @@ Explain where equivalent content was found or what the officer needs to inspect.
             "state": "Uncertain", "explanation": "Model returned no observation; officer review required."})
         observation = TemplateObservation.model_validate(item)
         quote = observation.textSpan
-        grounded = bool(quote and observation.pageNumber in pages and quote in pages[observation.pageNumber])
+        grounding = ground_evidence(pages, observation.pageNumber, quote) if quote and observation.pageNumber else None
+        grounded = bool(grounding and grounding.is_verified)
+        if not grounded and observation.state == "Present":
+            labeled_evidence = _applicant_sex_evidence(requirement, pages)
+            if labeled_evidence:
+                observation.pageNumber, observation.textSpan = labeled_evidence
+                quote = observation.textSpan
+                grounded = True
+                observation.explanation = "A labeled sex/gender value was found in the proposal. Confirm the displayed value during officer review."
         if observation.state == "Present" and not grounded:
             observation.state = "Uncertain"
             observation.explanation = "Evidence quote failed exact page grounding. " + observation.explanation

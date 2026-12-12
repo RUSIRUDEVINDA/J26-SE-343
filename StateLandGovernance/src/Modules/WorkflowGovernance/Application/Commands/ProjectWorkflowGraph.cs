@@ -2,6 +2,7 @@ namespace StateLandGovernance.WorkflowGovernance.Application.Commands;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Globalization;
 using StateLandGovernance.WorkflowGovernance.Application.DTOs;
 using StateLandGovernance.WorkflowGovernance.Domain.WorkflowPlanning;
 using StateLandGovernance.WorkflowGovernance.Application.Mappings;
@@ -9,6 +10,8 @@ using StateLandGovernance.WorkflowGovernance.Application.Mappings;
 /// <summary>User-specified project topology; selection reasons and spatial coverage are supplied, never inferred.</summary>
 public static class ProjectWorkflowGraph
 {
+    private static readonly string[] MandatorySequence =
+        ["DS", "SURVEY_DEPARTMENT", "PROVINCIAL_LC", "INTER_PROVINCIAL_LC", "VALUATION_DEPARTMENT", "LCGD", "MINISTRY_OF_LANDS", "MINISTER_OF_LANDS"];
     public static string? SourceBindingError(ProjectRoutingContext context, StoredCaseScreening? assessment, bool isDevelopmentMock)
     {
         if (context.IsDevelopmentMock != isDevelopmentMock)
@@ -35,18 +38,16 @@ public static class ProjectWorkflowGraph
     public static IReadOnlyList<WorkflowStage> Build(RoutingPolicyDto policy, string binding,
         IReadOnlyDictionary<string, string> facts)
     {
-        var context = policy.ProjectRouting ?? throw new InvalidOperationException("Project routing context is unavailable.");
+        var configured = policy.ProjectRouting ?? throw new InvalidOperationException("Project routing context is unavailable.");
+        var context = ResolveDatasetContext(configured, facts);
         if (string.IsNullOrWhiteSpace(context.SourceReference) || string.IsNullOrWhiteSpace(context.Version) ||
             string.IsNullOrWhiteSpace(context.SpatialVersion) || context.Provinces.Count == 0 ||
             context.Provinces.Any(string.IsNullOrWhiteSpace) || context.Provinces.Distinct(StringComparer.OrdinalIgnoreCase).Count() != context.Provinces.Count)
             throw new InvalidOperationException("Versioned province coverage is incomplete or ambiguous.");
-        if (context.CabinetThresholdAcres != 50m)
-            throw new InvalidOperationException("This project workflow specifies Cabinet strictly above 50 acres.");
         if (context.SelectedDepartmentReasons.Any(x => string.IsNullOrWhiteSpace(x.Value) || !policy.Institutions.Contains(x.Key)))
             throw new InvalidOperationException("Selected departments need explicit reasons and membership in the configured extensible pool.");
-        var hectares = facts.TryGetValue("land_extent", out var extent) && facts.TryGetValue("land_extent_unit", out var unit)
-            ? LandExtentNormalizer.TryNormalizeToHectares(extent, unit) : null;
-        if (hectares is null or <= 0) throw new InvalidOperationException("Verified exact land extent/unit are required for Cabinet routing.");
+        if (MandatorySequence.Any(code => !policy.Institutions.Contains(code, StringComparer.OrdinalIgnoreCase)))
+            throw new InvalidOperationException("The routing policy must include every mandatory institution in the configured sequence.");
         var stages = new List<WorkflowStage>();
         // IDs stay stable across governed department additions; full input binding remains on the plan.
         WorkflowStageId Id(string code) => new(new Guid(SHA256.HashData(Encoding.UTF8.GetBytes(binding + ":" + code)).AsSpan(0, 16)));
@@ -56,18 +57,153 @@ public static class ProjectWorkflowGraph
                 cap, new("USER_PROJECT_WORKFLOW"), why, null, final, deps);
             stages.Add(stage); return stage;
         }
-        var cabinet = hectares.Value > 50m * 0.40468564224m
-            ? Add("CABINET", "CABINET", "CabinetReviewer", Array.Empty<WorkflowStageId>(), "Verified extent is strictly greater than the project threshold of 50 acres.") : null;
-        var entry = cabinet == null ? Array.Empty<WorkflowStageId>() : new[] { cabinet.Id };
+        facts.TryGetValue("divisional_secretariat_division", out var verifiedDsArea);
+        var dsExplanation = string.IsNullOrWhiteSpace(verifiedDsArea)
+            ? "Mandatory Divisional Secretariat review is the first workflow stage."
+            : $"Mandatory Divisional Secretariat review is the first workflow stage. Verified DS area={verifiedDsArea}.";
+        var ds = Add("DS", "DS", policy.DivisionalCapability, Array.Empty<WorkflowStageId>(), dsExplanation);
         var external = context.SelectedDepartmentReasons.OrderBy(x => x.Key, StringComparer.Ordinal)
-            .Select(x => Add("EXTERNAL_" + x.Key, x.Key, policy.StandardCapability, entry, x.Value)).ToList();
-        var ds = Add("DS", "DS", policy.DivisionalCapability, external.Count > 0 ? external.Select(s => s.Id) : entry,
-            "Mandatory DS review after the selected external reviews; rejection blocks progression.");
+            .Select(x => Add("EXTERNAL_" + x.Key, x.Key, policy.StandardCapability, new[] { ds.Id }, x.Value)).ToList();
+        var afterExternal = external.Count > 0 ? external.Select(s => s.Id) : new[] { ds.Id };
+        var survey = Add("SURVEY", "SURVEY_DEPARTMENT", "SurveyReviewer", afterExternal,
+            "Mandatory Survey Department review follows DS and all applicable external-agency reviews.");
         var regional = context.Provinces.Count == 1 ? "PROVINCIAL_LC" : "INTER_PROVINCIAL_LC";
-        var province = Add(regional, regional, "ProvincialReviewer", new[] { ds.Id },
-            context.Provinces.Count == 1 ? "Versioned spatial evidence identifies one province." : "Versioned spatial evidence identifies multiple provinces; no border distance inferred.");
-        Add("COMMISSIONER", "COMMISSIONER", policy.CommissionerCapability, new[] { province.Id },
-            "Commissioner receives the regional outcome including rejection and records an independent explicit decision.", true);
+        var province = Add(regional, regional, "ProvincialReviewer", new[] { survey.Id },
+            context.Provinces.Count == 1 ? "DS and every configured external review must complete before the provincial land commissioner review." : "DS and every configured external review must complete before the inter-provincial land commissioner review.");
+        var valuation = Add("VALUATION", "VALUATION_DEPARTMENT", "ValuationReviewer", new[] { province.Id },
+            "Mandatory Valuation Department review follows the applicable provincial land commissioner stage.");
+        var lcgd = Add("LCGD", "LCGD", "LandCommissionerGeneralReviewer", new[] { valuation.Id },
+            "Mandatory Land Commissioner General's Department review follows valuation.");
+        var ministry = Add("MINISTRY", "MINISTRY_OF_LANDS", "MinistryReviewer", new[] { lcgd.Id },
+            "Mandatory Ministry of Lands review follows the Land Commissioner General's Department.");
+        Add("MINISTER", "MINISTER_OF_LANDS", "MinisterReviewer", new[] { ministry.Id },
+            "Mandatory Minister of Lands final decision follows Ministry review.", true);
         return stages;
     }
+
+    private static ProjectRoutingContext ResolveDatasetContext(ProjectRoutingContext context,
+        IReadOnlyDictionary<string, string> facts)
+    {
+        var dataset = context.DistrictLandUseDataset;
+        if (dataset is null) return context;
+        if (string.IsNullOrWhiteSpace(dataset.SourceReference) || string.IsNullOrWhiteSpace(dataset.Version)
+            || (dataset.Districts.Count == 0 && (dataset.LocalAreas is null || dataset.LocalAreas.Count == 0)))
+            throw new InvalidOperationException("The district/land-use routing dataset has no complete versioned source binding.");
+        if (!facts.TryGetValue("district", out var district) || string.IsNullOrWhiteSpace(district))
+            throw new InvalidOperationException("A verified district is required for district/land-use routing.");
+        if (!facts.TryGetValue("proposed_land_use", out var landUse) || string.IsNullOrWhiteSpace(landUse))
+            throw new InvalidOperationException("A verified proposed land use is required for district/land-use routing.");
+
+        if (dataset.LocalAreas is { Count: > 0 })
+            return ResolveLocalAreaContext(context, dataset, facts, district, landUse);
+
+        var districtMatches = dataset.Districts.Where(row => ValuesMatch(district, row.District, row.DistrictAliases)).ToList();
+        if (districtMatches.Count != 1)
+            throw new InvalidOperationException(districtMatches.Count == 0
+                ? "The verified district is not covered by the configured district/land-use dataset."
+                : "The verified district is ambiguous in the configured district/land-use dataset.");
+        var selected = districtMatches[0];
+        var landUseMatches = selected.LandUseAliases
+            .Where(entry => ValuesMatch(landUse, entry.Key, entry.Value)).Select(entry => entry.Key).ToList();
+        if (landUseMatches.Count != 1)
+            throw new InvalidOperationException(landUseMatches.Count == 0
+                ? "The verified proposed land use is not supported for the verified district."
+                : "The verified proposed land use is ambiguous in the district/land-use dataset.");
+
+        var reasons = selected.ExternalInstitutionReasons.ToDictionary(x => x.Key,
+            x => $"{x.Value} Dataset match: district={selected.District}; land use={landUseMatches[0]}; source={dataset.SourceReference}; version={dataset.Version}.",
+            StringComparer.OrdinalIgnoreCase);
+        if (dataset.LandUseInstitutionReasons is not null
+            && dataset.LandUseInstitutionReasons.TryGetValue(landUseMatches[0], out var landUseInstitutions))
+            foreach (var institution in landUseInstitutions)
+                reasons[institution.Key] = $"{institution.Value} Dataset match: district={selected.District}; land use={landUseMatches[0]}; source={dataset.SourceReference}; version={dataset.Version}.";
+        return context with { Provinces = [selected.Province], SelectedDepartmentReasons = reasons };
+    }
+
+    private static ProjectRoutingContext ResolveLocalAreaContext(ProjectRoutingContext context,
+        DistrictLandUseRoutingDataset dataset, IReadOnlyDictionary<string, string> facts, string district, string landUse)
+    {
+        if (!facts.TryGetValue("divisional_secretariat_division", out var dsArea) || string.IsNullOrWhiteSpace(dsArea))
+            throw new InvalidOperationException("A verified Divisional Secretariat division is required for local-area routing.");
+        if (!ValuesMatch(district, "Puttalam", ["පුත්තලම"]))
+            return ResolveBaseRouteOutsideLocalCoverage(context, dataset, district, dsArea, landUse);
+        facts.TryGetValue("land_location", out var location);
+
+        var rows = dataset.LocalAreas!;
+        var locationMatches = string.IsNullOrWhiteSpace(location) ? [] : rows
+            .Where(row => ContainsValue(location, row.LocalArea, row.LocalAreaAliases)).ToList();
+        if (locationMatches.Count > 1)
+            throw new InvalidOperationException("The verified land location is ambiguous in the configured local-area dataset.");
+
+        LocalAreaLandUseRoutingRule selected;
+        if (locationMatches.Count == 1)
+        {
+            selected = locationMatches[0];
+            if (!ValuesMatch(dsArea, selected.DsAreaName, selected.DsAreaAliases))
+                throw new InvalidOperationException("The verified land location and Divisional Secretariat division do not match the same dataset record.");
+        }
+        else
+        {
+            var fallbacks = rows.Where(row => row.IsDsFallback && ValuesMatch(dsArea, row.DsAreaName, row.DsAreaAliases)).ToList();
+            if (fallbacks.Count != 1)
+                throw new InvalidOperationException("The verified land location is not covered and no unambiguous DS-area fallback exists in the configured dataset.");
+            selected = fallbacks[0];
+        }
+
+        var landUseMatches = selected.LandUseAliases
+            .Where(entry => ContainsValue(landUse, entry.Key, entry.Value)).Select(entry => entry.Key).ToList();
+        if (landUseMatches.Count != 1)
+            throw new InvalidOperationException(landUseMatches.Count == 0
+                ? "The verified proposed land use is not supported for the resolved local area."
+                : "The verified proposed land use is ambiguous in the configured local-area dataset.");
+
+        var match = $"Dataset match: local area={selected.LocalArea}; DS area={selected.DsAreaName}; land use={landUseMatches[0]}; source={dataset.SourceReference}; version={dataset.Version}.";
+        var reasons = selected.ExternalInstitutionReasons.ToDictionary(x => x.Key, x => $"{x.Value} {match}", StringComparer.OrdinalIgnoreCase);
+        if (dataset.LandUseInstitutionReasons is not null
+            && dataset.LandUseInstitutionReasons.TryGetValue(landUseMatches[0], out var landUseInstitutions))
+            foreach (var institution in landUseInstitutions)
+                reasons[institution.Key] = $"{institution.Value} {match}";
+        return context with { Provinces = [selected.Province], SelectedDepartmentReasons = reasons };
+    }
+
+    private static ProjectRoutingContext ResolveBaseRouteOutsideLocalCoverage(ProjectRoutingContext context,
+        DistrictLandUseRoutingDataset dataset, string district, string dsArea, string landUse)
+    {
+        // The supplied local-area spreadsheet only establishes location signals for Puttalam.
+        // Outside that coverage the mandatory route still applies, but location/parcel agencies
+        // must not be invented. Only a globally configured land-use rule may add an agency.
+        var landUseMatches = dataset.LocalAreas!
+            .SelectMany(row => row.LandUseAliases)
+            .Where(entry => ContainsValue(landUse, entry.Key, entry.Value))
+            .Select(entry => entry.Key)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var reasons = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (landUseMatches.Count == 1 && dataset.LandUseInstitutionReasons is not null
+            && dataset.LandUseInstitutionReasons.TryGetValue(landUseMatches[0], out var institutions))
+        {
+            foreach (var institution in institutions)
+                reasons[institution.Key] = $"{institution.Value} Verified land use={landUseMatches[0]}. " +
+                    $"District={district} and DS area={dsArea} are outside the local overlay coverage of {dataset.SourceReference}; no location-based agency was inferred.";
+        }
+
+        // One verified district follows the single-province branch. The district is retained as
+        // the provenance token; the graph uses this collection only for one-versus-many routing.
+        return context with { Provinces = [district], SelectedDepartmentReasons = reasons };
+    }
+
+    private static bool ValuesMatch(string actual, string canonical, IEnumerable<string> aliases) =>
+        string.Equals(Normalize(actual), Normalize(canonical), StringComparison.Ordinal)
+        || aliases.Any(alias => string.Equals(Normalize(actual), Normalize(alias), StringComparison.Ordinal));
+
+    private static bool ContainsValue(string actual, string canonical, IEnumerable<string> aliases)
+    {
+        var value = Normalize(actual);
+        return new[] { canonical }.Concat(aliases).Select(Normalize)
+            .Any(candidate => candidate.Length > 1 && value.Contains(candidate, StringComparison.Ordinal));
+    }
+
+    private static string Normalize(string value) => string.Concat(value.Normalize(NormalizationForm.FormKC)
+        .Where(c => !char.IsWhiteSpace(c) && !char.IsPunctuation(c) && CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.Format))
+        .ToLowerInvariant();
 }

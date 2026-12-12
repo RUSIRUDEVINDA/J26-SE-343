@@ -144,8 +144,17 @@ public sealed class GetApplicantCaseTrackingQueryHandler : IQueryHandler<GetAppl
         // Excludes internal administrative notes and sensitive officer comments
         var correctionNotices = (await _corrections.ListAsync(leaseCase.Id.Value, cancellationToken))
             .Where(r => r.Purpose == "Correction")
-            .Select(r => new ApplicantCorrectionNoticeDto(r.Id, r.RequiredAction, r.ClassificationCode,
-                r.SectionId, r.Instructions, r.CreatedAtUtc, r.DueDateUtc, r.Status, r.Revision)).ToList();
+            .Select(r =>
+            {
+                var submission = r.Submissions.LastOrDefault();
+                return new ApplicantCorrectionNoticeDto(r.Id, r.RequiredAction, r.ClassificationCode,
+                    r.SectionId, r.FriendlyItemName, r.Issue, r.Instructions, r.CreatedAtUtc, r.DueDateUtc,
+                    r.Status, submission?.Notes,
+                    submission?.DocumentId == Guid.Empty ? null : submission?.DocumentId,
+                    submission?.VersionId == Guid.Empty ? null : submission?.VersionId,
+                    submission?.AttachmentFileName, submission?.SubmittedAtUtc, submission?.Decision,
+                    submission?.ReviewReason, r.Revision);
+            }).ToList();
         return new ApplicantCaseTrackingDto(
             LeaseCaseId: leaseCase.Id.Value,
             ApplicationReference: leaseCase.ApplicationReference,

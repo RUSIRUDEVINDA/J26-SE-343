@@ -1,5 +1,5 @@
-import compact from "./CompactPresentation.module.css";
 import type { ReactNode } from "react";
+import compact from "./CompactPresentation.module.css";
 import { AppHeader } from "./AppHeader";
 import { Sidebar } from "./Sidebar";
 import styles from "./PageLayout.module.css";
@@ -31,7 +31,12 @@ export function PageLayout({
   compactPresentation?: boolean;
 }) {
   return (
-    <div className={`${styles.shell} ${compactPresentation?compact.surface:""}`}>
+    <div
+      className={`${styles.shell} ${compactPresentation ? compact.surface : ""}`}
+      data-workflow-governance={
+        navigationBasePath === "/workflow-governance" ? "true" : undefined
+      }
+    >
       <AppHeader unifiedAccount />
       <div className={showSidebar ? styles.bodyWithSidebar : styles.body}>
         {showSidebar ? (

@@ -60,7 +60,9 @@ public sealed class PostgresCaseAssignmentStore(WorkflowGovernanceDbContext db) 
             if (reviewer != null && (state?.Active?.ActorId != reviewer || !CaseAssignmentService.IsActive(state.Active, DateTimeOffset.UtcNow))) continue;
             state ??= await InitialAsync(item, ct);
             if (coordinatorOffice != null && state.OfficeCode != coordinatorOffice && !(includeUnassigned && state.OfficeCode == null)) continue;
-            var docs = await db.GovernedDocuments.AsNoTracking().Where(x => x.LeaseCaseId == item.Id).Select(x => x.Id).ToArrayAsync(ct);
+            var docs = await db.GovernedDocuments.AsNoTracking()
+                .Where(x => x.LeaseCaseId == item.Id && x.LogicalCategory == "Proposal")
+                .OrderBy(x => x.CreatedAt).Select(x => x.Id).ToArrayAsync(ct);
             result.Add(new(item.Id, item.ApplicationReference, item.CreatedByActorId, item.CreatedAt, item.Status, docs, state));
         }
         return result;

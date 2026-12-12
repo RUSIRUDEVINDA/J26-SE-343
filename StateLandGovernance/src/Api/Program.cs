@@ -96,12 +96,14 @@ builder.Services
     .AddWorkflowGovernanceInfrastructure(builder.Environment)
     .AddWorkflowGovernancePresentation(builder.Configuration);
 
-if (isOcrDemoEnabled)
-{
-    builder.Services
-        .AddWorkflowGovernanceLocalDocumentStorage(builder.Configuration)
-        .AddWorkflowGovernanceDocumentIntelligence(builder.Configuration);
-}
+builder.Services.Configure<StateLandGovernance.WorkflowGovernance.Infrastructure.Integrations.CaseScreeningOptions>(
+    builder.Configuration.GetSection("CaseScreening"));
+
+// Governed applicant intake and officer re-analysis are operational C3 paths.
+// Their storage/OCR services must not depend on the optional diagnostic demo flag.
+builder.Services
+    .AddWorkflowGovernanceLocalDocumentStorage(builder.Configuration)
+    .AddWorkflowGovernanceDocumentIntelligence(builder.Configuration);
 
 var governanceConn =
     Environment.GetEnvironmentVariable("GOVERNANCE_INTELLIGENCE_CONNECTION")
@@ -536,14 +538,60 @@ app.Use(async (context, next) =>
             return;
         }
 
-        context.Request.Headers.Remove("X-Actor-Role");
-        context.Request.Headers.Remove("X-Actor-Id");
+        // C3 has its own Development-only, loopback-only header authentication
+        // below. Preserve those explicit headers only for Workflow Governance;
+        // all other APIs keep the local-account anti-spoofing behavior.
+        if (!context.Request.Path.StartsWithSegments("/api/workflow-governance"))
+        {
+            context.Request.Headers.Remove("X-Actor-Role");
+            context.Request.Headers.Remove("X-Actor-Id");
+        }
     }
 
     await next(context);
 });
 
 app.UseAuthentication();
+
+if (app.Environment.IsDevelopment())
+{
+    app.Use(async (context, next) =>
+    {
+        if (context.User?.Identity?.IsAuthenticated != true &&
+            context.Connection.RemoteIpAddress is { } ip &&
+            System.Net.IPAddress.IsLoopback(ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip))
+        {
+            var roleHeader = context.Request.Headers["X-Actor-Role"].FirstOrDefault();
+            if (!string.IsNullOrWhiteSpace(roleHeader))
+            {
+                var actorHeader = context.Request.Headers["X-Actor-Id"].FirstOrDefault();
+                if (Guid.TryParse(actorHeader, out var actorId))
+                {
+                    var claims = new System.Collections.Generic.List<System.Security.Claims.Claim>
+                    {
+                        new(System.Security.Claims.ClaimTypes.NameIdentifier, actorId.ToString("D")),
+                        new("sub", actorId.ToString("D")),
+                        new(System.Security.Claims.ClaimTypes.Role, roleHeader),
+                        new("exp", DateTimeOffset.UtcNow.AddYears(1).ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture))
+                    };
+                    if (string.Equals(roleHeader, "Officer", StringComparison.OrdinalIgnoreCase))
+                    {
+                        claims.Add(new(System.Security.Claims.ClaimTypes.Role, "land_intelligence_officer"));
+                    }
+                    var identity = new System.Security.Claims.ClaimsIdentity(claims, "LocalDevelopmentHeaderAuth");
+                    context.User = new System.Security.Claims.ClaimsPrincipal(identity);
+
+                    var transformer = context.RequestServices.GetService<Microsoft.AspNetCore.Authentication.IClaimsTransformation>();
+                    if (transformer != null)
+                    {
+                        context.User = await transformer.TransformAsync(context.User);
+                    }
+                }
+            }
+        }
+        await next(context);
+    });
+}
 app.UseLandIntelligenceCallerContext();
 app.UseAuthorization();
 

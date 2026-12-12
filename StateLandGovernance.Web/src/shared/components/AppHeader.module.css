@@ -9,6 +9,11 @@
   box-shadow: var(--shadow-soft);
   min-height: 64px;
 }
+.auth { display:flex; align-items:center; gap:.8rem; flex-shrink:0; font-size:.84rem; }
+.auth a,.auth button { border:1px solid var(--color-primary); border-radius:8px; padding:.5rem .8rem; color:var(--color-primary); background:#fff; text-decoration:none; font:inherit; font-weight:650; cursor:pointer; }
+.auth button { background:var(--color-primary); color:#fff; }
+.identity { display:grid; text-align:right; font-weight:650; }
+.identity small { color:var(--color-muted); font-weight:400; }
 
 .signIn {
   margin-left: auto;
@@ -63,7 +68,7 @@
 
 .english {
   margin: 0.08rem 0 0;
-  font-family: var(--font-display), "Times New Roman", Times, serif;
+  font-family: var(--font-display);
   font-size: 0.88rem;
   line-height: 1.25;
   color: #000;
