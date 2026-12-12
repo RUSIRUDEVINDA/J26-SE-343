@@ -3,25 +3,34 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { getResearchDemoConfig } from "@/modules/component-01-land-intelligence/services/researchDemoApi";
+import {
+  readDevelopmentSession,
+  type DevelopmentUser,
+} from "@/lib/developmentSession";
+import { canShowGovernanceNavigation } from "@/modules/component-04/services/postLogin";
 import {
   applicantWorkflowNavItems,
   authorityLeaseInterestQueueNavItem,
   component01NavItems,
+  dsOfficerWorkflowNavItems,
   LAND_INTELLIGENCE_BASE,
   officerLeaseInterestLookupNavItem,
   officerLeaseInterestQueueNavItem,
-  dsOfficerWorkflowNavItems,
+  officerLeaseInterestValuationQueueNavItem,
   WORKFLOW_GOVERNANCE_BASE,
   type NavItem,
 } from "@/shared/constants/navigation";
-import { readDevelopmentSession } from "@/lib/developmentSession";
 import styles from "./Sidebar.module.css";
 
-function isActive(pathname: string, href: string, basePath: string): boolean {
+function isActive(
+  pathname: string,
+  href: string,
+  basePath: string,
+): boolean {
   if (href === basePath) {
     return pathname === href;
   }
+
   if (href.endsWith("/parcels")) {
     return (
       pathname === href ||
@@ -29,6 +38,7 @@ function isActive(pathname: string, href: string, basePath: string): boolean {
       pathname.startsWith(`${LAND_INTELLIGENCE_BASE}/parcel-intelligence`)
     );
   }
+
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
@@ -37,101 +47,137 @@ export function Sidebar({
   label = "Land Intelligence navigation",
   basePath = LAND_INTELLIGENCE_BASE,
   compactMobile = false,
+  appendResearchDemoNav = true,
 }: {
   items?: NavItem[];
   label?: string;
   basePath?: string;
   compactMobile?: boolean;
+  appendResearchDemoNav?: boolean;
 }) {
   const pathname = usePathname();
-  const [officerLookupEnabled, setOfficerLookupEnabled] = useState(false);
-  const [authorityReviewEnabled, setAuthorityReviewEnabled] = useState(false);
-  const [workflowRole, setWorkflowRole] = useState<string | null>(null);
+  const [user, setUser] = useState<DevelopmentUser | null>(null);
   const isLandIntelligenceNav = basePath === LAND_INTELLIGENCE_BASE;
 
   useEffect(() => {
-    if (!isLandIntelligenceNav) {
-      return;
-    }
-    let cancelled = false;
-    void getResearchDemoConfig()
-      .then((config) => {
-        if (!cancelled) {
-          setOfficerLookupEnabled(config.officerLeaseInterestNicLookupEnabled);
-          setAuthorityReviewEnabled(
-            Boolean(config.authorityLeaseInterestReviewEnabled),
-          );
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setOfficerLookupEnabled(false);
-          setAuthorityReviewEnabled(false);
-        }
-      });
-    return () => {
-      cancelled = true;
+    const update = () => {
+      setUser(readDevelopmentSession()?.user ?? null);
     };
-  }, [isLandIntelligenceNav]);
 
-  useEffect(() => {
-    if (basePath !== WORKFLOW_GOVERNANCE_BASE) return;
-    const refresh = () => {
-      const user = readDevelopmentSession()?.user;
-      if (!user) {
-        setWorkflowRole(null);
-        return;
-      }
-      if (!user.institution) {
-        setWorkflowRole("Applicant");
-        return;
-      }
-      setWorkflowRole("DS Officer");
+    update();
+    window.addEventListener("development-session-changed", update);
+
+    return () => {
+      window.removeEventListener("development-session-changed", update);
     };
-    refresh();
-    const onSessionChanged = () => refresh();
-    window.addEventListener("development-session-changed", onSessionChanged);
-    return () => window.removeEventListener("development-session-changed", onSessionChanged);
-  }, [basePath]);
+  }, []);
+
+  const isWorkflowApplicant =
+    (user && !user.institution) || (!user && pathname.includes("/applicant/"));
 
   const navItems = useMemo((): NavItem[] => {
     if (basePath === WORKFLOW_GOVERNANCE_BASE) {
-      if (workflowRole === "Applicant" || (!workflowRole && pathname.includes("/applicant/"))) return applicantWorkflowNavItems;
-      if (workflowRole === "DS Officer") return dsOfficerWorkflowNavItems;
-      // Do not render the generic workflow links while a local session is being
-      // resolved. That was the one-second, wrong-navigation flash on sign-out.
+      if (isWorkflowApplicant) {
+        return applicantWorkflowNavItems;
+      }
+      if (user?.institution) {
+        return dsOfficerWorkflowNavItems;
+      }
       return [];
     }
-    if (!isLandIntelligenceNav) {
+
+    if (!isLandIntelligenceNav || !appendResearchDemoNav) {
       return items;
     }
-    const extras: NavItem[] = [];
-    if (officerLookupEnabled) {
-      if (!items.some((item) => item.href === officerLeaseInterestQueueNavItem.href)) {
-        extras.push(officerLeaseInterestQueueNavItem, officerLeaseInterestLookupNavItem);
+
+    const extras: NavItem[] = [
+      officerLeaseInterestQueueNavItem,
+      officerLeaseInterestValuationQueueNavItem,
+      officerLeaseInterestLookupNavItem,
+      authorityLeaseInterestQueueNavItem,
+    ];
+
+    const additionalItems = extras.filter(
+      (extra, index) =>
+        !items.some((item) => item.href === extra.href) &&
+        extras.findIndex((item) => item.href === extra.href) === index,
+    );
+
+    return additionalItems.length ? [...items, ...additionalItems] : items;
+  }, [
+    items,
+    basePath,
+    isWorkflowApplicant,
+    user,
+    isLandIntelligenceNav,
+    appendResearchDemoNav,
+  ]);
+
+  const visibleItems = useMemo(() => {
+    return navItems.filter((item) => {
+      if (
+        item.href.startsWith("/component-04") &&
+        !canShowGovernanceNavigation(user)
+      ) {
+        return false;
       }
-    }
-    if (
-      authorityReviewEnabled &&
-      !items.some((item) => item.href === authorityLeaseInterestQueueNavItem.href)
-    ) {
-      extras.push(authorityLeaseInterestQueueNavItem);
-    }
-    return extras.length ? [...items, ...extras] : items;
-  }, [items, basePath, pathname, workflowRole, isLandIntelligenceNav, officerLookupEnabled, authorityReviewEnabled]);
+
+      if (!user || !item.href.startsWith("/workflow-governance")) {
+        return true;
+      }
+
+      if (!user.institution) {
+        return item.href.includes("/applicant/");
+      }
+
+      if (
+        user.institution === "DS" ||
+        user.institution === "DEVELOPMENT_RESEARCH"
+      ) {
+        return (
+          item.href.endsWith("/cases") ||
+          item.href.endsWith("/ocr-demo") ||
+          (user.institution === "DS" && item.href.endsWith("/assignments"))
+        );
+      }
+
+      return (
+        item.href.endsWith("/commissioner") &&
+        user.institution === "COMMISSIONER"
+      );
+    });
+  }, [navItems, user]);
 
   return (
     <aside
-      className={`${styles.sidebar} ${compactMobile ? styles.compactMobile : ""}`}
+      className={`${styles.sidebar} ${
+        compactMobile ? styles.compactMobile : ""
+      }`}
       aria-label={label}
     >
-      {basePath === WORKFLOW_GOVERNANCE_BASE && <div className={styles.context}>
-        <span>{workflowRole === "Applicant" || (!workflowRole && pathname.includes("/applicant/")) ? "Applicant workspace" : "DS officer workspace"}</span>
-        <strong>{workflowRole === "Applicant" || (!workflowRole && pathname.includes("/applicant/")) ? "Your applications" : "Incoming proposals"}</strong>
-      </div>}
+      {basePath === WORKFLOW_GOVERNANCE_BASE && (
+        <div className={styles.context}>
+          <span>
+            {isWorkflowApplicant
+              ? "Applicant workspace"
+              : "DS officer workspace"}
+          </span>
+          <strong>
+            {isWorkflowApplicant ? "Your applications" : "Incoming proposals"}
+          </strong>
+        </div>
+      )}
       <nav className={styles.nav}>
-        {navItems.map((item) => {
-          const active = isActive(pathname, item.href, basePath);
+        {visibleItems.map((item) => {
+          const active =
+            isActive(pathname, item.href, basePath) &&
+            (basePath !== "/component-04" ||
+              !visibleItems.some(
+                (other) =>
+                  other.href.length > item.href.length &&
+                  isActive(pathname, other.href, basePath),
+              ));
+
           const className = [
             styles.link,
             active ? styles.active : styles.inactive,
@@ -142,14 +188,16 @@ export function Sidebar({
 
           return (
             <Link
-              key={item.label}
+              key={item.href}
               href={item.href}
               className={className}
               aria-current={active ? "page" : undefined}
             >
-              <span className={styles.icon} aria-hidden="true">
-                {item.icon}
-              </span>
+              {item.icon && (
+                <span className={styles.icon} aria-hidden="true">
+                  {item.icon}
+                </span>
+              )}
               <span className={styles.label}>{item.label}</span>
             </Link>
           );

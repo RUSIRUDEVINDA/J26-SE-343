@@ -33,6 +33,10 @@
   font-weight: 700;
 }
 
+.panelTitle + .grid {
+  margin-top: 1rem;
+}
+
 .panelSubtitle {
   margin: 0.3rem 0 1rem;
   font-size: 0.8rem;
@@ -234,6 +238,13 @@
   flex: none;
   color: var(--color-muted);
   font-size: 0.75rem;
+}
+
+.landUseEmpty {
+  margin: 0.35rem 0.5rem;
+  font-size: 0.8rem;
+  color: var(--color-muted);
+  line-height: 1.4;
 }
 
 .areaWrap {

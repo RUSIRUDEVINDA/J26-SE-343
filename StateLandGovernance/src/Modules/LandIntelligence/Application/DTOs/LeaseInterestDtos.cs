@@ -86,7 +86,8 @@ public sealed record LeaseInterestRequestSummaryDto(
     DateTimeOffset? SubmittedAtUtc,
     LandUseType RequestedPurpose,
     int? RequestedDurationYears,
-    string? CadastralNumber = null);
+    string? CadastralNumber = null,
+    bool HasOfficerValuation = false);
 
 public sealed record LeaseInterestRequestDetailDto(
     Guid Id,
@@ -102,7 +103,8 @@ public sealed record LeaseInterestRequestDetailDto(
     bool ConsentToPreliminaryAssessment,
     IReadOnlyList<LeaseInterestStatusHistoryEntryDto> StatusHistory,
     LeaseInterestCostSummaryDto CostSummary,
-    LeaseInterestApplicantAuthorityDecisionDto? LatestAuthorityDecision = null);
+    LeaseInterestApplicantAuthorityDecisionDto? LatestAuthorityDecision = null,
+    bool HasOfficerValuation = false);
 
 public sealed record ParcelShortlistItemDto(
     Guid LandParcelId,
@@ -121,9 +123,10 @@ public sealed record LeaseInterestDocumentChecklistDto(
     string StorageNote);
 
 public sealed record LeaseInterestOfficerLookupRequestDto(
-    string NationalIdentityCardNumber,
+    string? NationalIdentityCardNumber,
+    string? BusinessRegistrationNumber,
     int Page = 1,
-    int PageSize = 20);
+    int PageSize = 10);
 
 public sealed record LeaseInterestOfficerLookupItemDto(
     Guid RequestId,
@@ -135,7 +138,10 @@ public sealed record LeaseInterestOfficerLookupItemDto(
     string? District,
     LandUseType RequestedPurpose,
     int? RequestedDurationYears,
-    string MaskedNationalIdentityCardNumber);
+    LeaseInterestApplicantKindDto ApplicantKind,
+    string? NationalIdentityCardNumber,
+    string? BusinessRegistrationNumber,
+    bool HasOfficerValuation = false);
 
 public sealed record LeaseInterestOfficerLookupResponseDto(
     IReadOnlyList<LeaseInterestOfficerLookupItemDto> Items,
@@ -154,7 +160,11 @@ public sealed record LeaseInterestOfficerQueueItemDto(
     DateTimeOffset? SubmittedAtUtc,
     LeaseInterestRequestStatus Status,
     string? CadastralNumber,
-    string? District);
+    string? District,
+    LeaseInterestApplicantKindDto ApplicantKind,
+    string? NationalIdentityCardNumber,
+    string? BusinessRegistrationNumber,
+    bool HasOfficerValuation = false);
 
 public sealed record LeaseInterestOfficerQueueResponseDto(
     IReadOnlyList<LeaseInterestOfficerQueueItemDto> Items,
@@ -183,4 +193,9 @@ public sealed record LeaseInterestOfficerRequestDetailDto(
     string? CadastralNumber,
     string? District,
     string ApplicantOutcomeSummary,
-    LeaseInterestApplicantAuthorityDecisionDto? LatestAuthorityDecision = null);
+    LeaseInterestApplicantAuthorityDecisionDto? LatestAuthorityDecision = null,
+    Guid? VerificationCompletedByOfficerId = null,
+    Guid? CurrentOfficerActorId = null,
+    bool CanRecordVerificationDecision = false,
+    bool CanRecordValuation = false,
+    bool HasOfficerValuation = false);

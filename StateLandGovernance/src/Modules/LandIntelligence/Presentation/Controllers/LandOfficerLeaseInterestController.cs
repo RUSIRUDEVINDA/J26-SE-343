@@ -126,7 +126,7 @@ public sealed class LandOfficerLeaseInterestController : ControllerBase
                 new ApiErrorResponse(
                     StatusCodes.Status400BadRequest,
                     "Validation failed",
-                    "The NIC lookup request could not be processed.",
+                    "The lookup request could not be processed.",
                     ex.Errors.ToList()));
         }
     }
@@ -150,6 +150,30 @@ public sealed class LandOfficerLeaseInterestController : ControllerBase
         }
 
         var result = await _review.ListQueueAsync(
+            new LeaseInterestOfficerQueueRequestDto(page, pageSize),
+            cancellationToken);
+        return Ok(result);
+    }
+
+    [HttpGet("valuation-queue")]
+    [ProducesResponseType(typeof(LeaseInterestOfficerQueueResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorResponse), StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<LeaseInterestOfficerQueueResponseDto>> ListValuationQueueAsync(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20,
+        CancellationToken cancellationToken = default)
+    {
+        if (!_accessGate.IsPreliminaryReviewEnabled)
+        {
+            return StatusCode(
+                StatusCodes.Status403Forbidden,
+                new ApiErrorResponse(
+                    StatusCodes.Status403Forbidden,
+                    "Forbidden",
+                    "Officer preliminary review is not available in this environment."));
+        }
+
+        var result = await _review.ListValuationQueueAsync(
             new LeaseInterestOfficerQueueRequestDto(page, pageSize),
             cancellationToken);
         return Ok(result);

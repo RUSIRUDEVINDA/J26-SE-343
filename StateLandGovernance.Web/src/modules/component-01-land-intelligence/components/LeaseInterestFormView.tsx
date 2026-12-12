@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiClientError } from "@/lib/apiClient";
 import { Button } from "@/shared/components/Button";
@@ -12,6 +12,7 @@ import {
   saveLeaseInterestDraft,
   startLeaseInterestDraft,
   submitLeaseInterest,
+  submitLeaseInterestForParcel,
 } from "../services/citizenWorkspaceApi";
 import {
   getParcelById,
@@ -40,14 +41,22 @@ import {
 } from "../types/landIntelligence";
 import { landUseTypeLabels, landUseTypeOptions } from "../utils/enumMappings";
 import { displayOrUnknown, formatArea } from "../utils/formatters";
-import { isLeaseInterestDraftReadyForSubmit } from "../utils/leaseInterestReview";
+import { localDateInputValue } from "../utils/leaseInterestReview";
+import {
+  type LeaseInterestFormFieldId,
+  firstLeaseInterestStepWithError,
+  mapLeaseInterestApiErrorsToFields,
+  validateLeaseInterestApplicantStep,
+  validateLeaseInterestDraftForSubmit,
+  validateLeaseInterestProposalStep,
+} from "../utils/leaseInterestFormValidation";
 import {
   sourceReportedClaimantCategoryDisplay,
   sourceReportedLandUseDisplay,
 } from "../utils/sourceReportedCadastre";
 import { useModalDialogA11y } from "../hooks/useModalDialogA11y";
+import { buildPathPreservingResultsReturn } from "../utils/suitableLandResultsReturn";
 import { LeaseInterestReviewStep } from "./LeaseInterestReviewStep";
-import { maskNic } from "../utils/nic";
 import styles from "./LeaseInterestFormView.module.css";
 
 const STEPS = ["Applicant", "Proposal", "Documents", "Review"] as const;
@@ -88,14 +97,48 @@ function toDateInputValue(value: string): string {
   return "";
 }
 
+function LeaseFieldError({
+  fieldId,
+  message,
+}: {
+  fieldId: string;
+  message?: string;
+}) {
+  if (!message) {
+    return null;
+  }
+  return (
+    <p id={`${fieldId}-error`} className={styles.fieldError} role="alert">
+      {message}
+    </p>
+  );
+}
+
+function fieldA11y(fieldId: string, message?: string) {
+  return message
+    ? ({ "aria-invalid": true, "aria-describedby": `${fieldId}-error` } as const)
+    : {};
+}
+
+function controlClass(
+  base: string,
+  invalidClass: string,
+  hasError: boolean,
+): string {
+  return hasError ? `${base} ${invalidClass}` : base;
+}
+
 export function LeaseInterestFormView({
   parcelId,
   onReviewStepChange,
+  onDirtyChange,
 }: {
   parcelId: string;
   onReviewStepChange?: (onReview: boolean) => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [step, setStep] = useState(0);
   const [parcel, setParcel] = useState<LandParcelResponse | null>(null);
   const [request, setRequest] = useState<LeaseInterestRequestDetail | null>(
@@ -105,10 +148,14 @@ export function LeaseInterestFormView({
   const [checklist, setChecklist] =
     useState<LeaseInterestDocumentChecklist | null>(null);
   const [loading, setLoading] = useState(true);
-  const [starting, setStarting] = useState(false);
+  const [formStarted, setFormStarted] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [fieldErrors, setFieldErrors] = useState<string[]>([]);
+  const [fieldErrorsById, setFieldErrorsById] = useState<
+    Partial<Record<LeaseInterestFormFieldId, string>>
+  >({});
+  const [apiFieldErrors, setApiFieldErrors] = useState<string[]>([]);
   const [dirty, setDirty] = useState(false);
+  const [saveNotice, setSaveNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitSuccessOpen, setSubmitSuccessOpen] = useState(false);
@@ -116,13 +163,34 @@ export function LeaseInterestFormView({
     Awaited<ReturnType<typeof getParcelConstraints>>
   >([]);
   const idempotencyKeyRef = useRef<string | null>(null);
+  const saveDraftInFlightRef = useRef(false);
   const redirectedSubmittedRef = useRef(false);
 
   const readOnly = request != null && !isLeaseInterestDraftStatus(request.status);
-  const fieldErrorA11y =
-    fieldErrors.length > 0
-      ? ({ "aria-invalid": true, "aria-describedby": "lease-interest-field-errors" } as const)
-      : {};
+
+  const clearFieldError = (field: LeaseInterestFormFieldId) => {
+    setFieldErrorsById((prev) => {
+      if (!prev[field]) {
+        return prev;
+      }
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  };
+
+  const applyApiFieldErrors = (messages: string[]) => {
+    const { byField, unmapped } = mapLeaseInterestApiErrorsToFields(
+      messages,
+      draft.applicant.kind,
+    );
+    setFieldErrorsById(byField);
+    setApiFieldErrors(unmapped);
+    const firstStep = firstLeaseInterestStepWithError(byField);
+    if (firstStep != null) {
+      setStep(firstStep);
+    }
+  };
 
   const applyExistingRequest = useCallback(
     (
@@ -162,12 +230,32 @@ export function LeaseInterestFormView({
         return;
       }
 
+      const eligibilityRestriction = leaseInterestEligibilityBlock(
+        parcelRes,
+        constraintsRes,
+      );
+      const parcelAreaRestriction =
+        leaseInterestMissingParcelAreaBlock(parcelRes);
+      const loadEligibilityBlock =
+        eligibilityRestriction ?? parcelAreaRestriction;
+
       if (existing) {
         applyExistingRequest(existing, parcelRes);
-      } else {
+        setFormStarted(true);
+      } else if (loadEligibilityBlock) {
         setRequest(null);
         setDraft(emptyDraft());
         setDirty(false);
+        setFormStarted(false);
+      } else {
+        const initial = emptyDraft();
+        setRequest(null);
+        setDraft({
+          ...initial,
+          proposal: proposalWithParcelArea(initial.proposal, parcelRes),
+        });
+        setDirty(false);
+        setFormStarted(false);
       }
     } catch (err) {
       if (err instanceof ApiClientError) {
@@ -190,37 +278,30 @@ export function LeaseInterestFormView({
     onReviewStepChange?.(step === 3);
   }, [step, onReviewStepChange]);
 
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+
   const { dialogRef: submitSuccessDialogRef } = useModalDialogA11y({
     open: submitSuccessOpen,
     onClose: () => setSubmitSuccessOpen(false),
   });
 
-  async function handleStartRequest() {
-    if (starting || request) {
+  function handleStartRequest() {
+    if (formStarted || request) {
       return;
     }
-    setStarting(true);
     setError(null);
-    setFieldErrors([]);
-    try {
-      const created = await startLeaseInterestDraft(parcelId);
-      if (!parcel) {
-        const parcelRes = await getParcelById(parcelId);
-        setParcel(parcelRes);
-        applyExistingRequest(created, parcelRes);
-      } else {
-        applyExistingRequest(created, parcel);
-      }
-      setStep(0);
-    } catch (err) {
-      if (err instanceof ApiClientError) {
-        setError(err.detail || err.title);
-      } else {
-        setError("Could not start a lease interest request.");
-      }
-    } finally {
-      setStarting(false);
+    setFieldErrorsById({});
+    setApiFieldErrors([]);
+    if (parcel) {
+      setDraft((prev) => ({
+        ...prev,
+        proposal: proposalWithParcelArea(prev.proposal, parcel),
+      }));
     }
+    setFormStarted(true);
+    setStep(0);
   }
 
   useEffect(() => {
@@ -236,56 +317,146 @@ export function LeaseInterestFormView({
   }, [dirty]);
 
   const patchDraft = (patch: Partial<UpsertLeaseInterestDraft>) => {
+    setSaveNotice(null);
     setDraft((prev) => ({ ...prev, ...patch }));
     setDirty(true);
   };
 
-  async function handleSaveDraft() {
-    if (!request || readOnly || saving) {
+  const draftPayloadForSave = (): UpsertLeaseInterestDraft => {
+    if (!parcel) {
+      return draft;
+    }
+    return {
+      ...draft,
+      proposal: proposalWithParcelArea(draft.proposal, parcel),
+    };
+  };
+
+  const syncDraftFromDetail = (detail: LeaseInterestRequestDetail) => {
+    if (!parcel) {
+      setDraft({
+        applicant: detail.applicant,
+        proposal: detail.proposal,
+        supporting: detail.supporting,
+        consentToPreliminaryAssessment: detail.consentToPreliminaryAssessment,
+      });
       return;
     }
+    setDraft({
+      applicant: detail.applicant,
+      proposal: proposalWithParcelArea(detail.proposal, parcel),
+      supporting: detail.supporting,
+      consentToPreliminaryAssessment: detail.consentToPreliminaryAssessment,
+    });
+  };
+
+  function handleContinue() {
+    let stepErrors: Partial<Record<LeaseInterestFormFieldId, string>> = {};
+    if (step === 0) {
+      stepErrors = validateLeaseInterestApplicantStep(draft);
+    } else if (step === 1) {
+      stepErrors = validateLeaseInterestProposalStep(draft);
+    }
+    if (Object.keys(stepErrors).length > 0) {
+      setFieldErrorsById(stepErrors);
+      setApiFieldErrors([]);
+      return;
+    }
+    setFieldErrorsById({});
+    setApiFieldErrors([]);
+    setStep(step + 1);
+  }
+
+  async function handleSaveDraft() {
+    if (readOnly || saving || saveDraftInFlightRef.current) {
+      return;
+    }
+    saveDraftInFlightRef.current = true;
     setSaving(true);
-    setFieldErrors([]);
+    setError(null);
+    setSaveNotice(null);
+    setFieldErrorsById({});
+    setApiFieldErrors([]);
     try {
-      const updated = await saveLeaseInterestDraft(request.id, draft);
+      let activeRequest = request;
+      if (!activeRequest) {
+        if (!parcel || eligibilityBlock) {
+          setError(
+            eligibilityBlock?.message ??
+              "This parcel cannot be used for a lease interest request yet.",
+          );
+          return;
+        }
+        activeRequest = await startLeaseInterestDraft(parcelId);
+        setRequest(activeRequest);
+      }
+
+      const updated = await saveLeaseInterestDraft(
+        activeRequest.id,
+        draftPayloadForSave(),
+      );
       setRequest(updated);
+      syncDraftFromDetail(updated);
       setDirty(false);
+      setSaveNotice(
+        "Draft saved. Resume anytime from My requests → Drafts.",
+      );
     } catch (err) {
       if (err instanceof ApiClientError && err.errors?.length) {
-        setFieldErrors(err.errors);
+        applyApiFieldErrors(err.errors);
       } else if (err instanceof ApiClientError) {
         setError(err.detail || err.title);
       } else {
         setError("Could not save draft.");
       }
     } finally {
+      saveDraftInFlightRef.current = false;
       setSaving(false);
     }
   }
 
   async function handleSubmit() {
-    if (!request || readOnly || submitting) {
+    if (readOnly || submitting) {
+      return;
+    }
+    const clientErrors = validateLeaseInterestDraftForSubmit(draft);
+    if (Object.keys(clientErrors).length > 0) {
+      setFieldErrorsById(clientErrors);
+      setApiFieldErrors([]);
+      const firstStep = firstLeaseInterestStepWithError(clientErrors);
+      if (firstStep != null) {
+        setStep(firstStep);
+      }
       return;
     }
     if (!idempotencyKeyRef.current) {
       idempotencyKeyRef.current = crypto.randomUUID();
     }
     setSubmitting(true);
-    setFieldErrors([]);
+    setFieldErrorsById({});
+    setApiFieldErrors([]);
     setError(null);
     try {
-      const updated = await submitLeaseInterest(
-        request.id,
-        draft,
-        idempotencyKeyRef.current,
-      );
+      const payload = draftPayloadForSave();
+      const updated = request
+        ? await submitLeaseInterest(
+            request.id,
+            payload,
+            idempotencyKeyRef.current,
+          )
+        : await submitLeaseInterestForParcel(
+            parcelId,
+            payload,
+            idempotencyKeyRef.current,
+          );
       setRequest(updated);
+      setFormStarted(true);
       setDirty(false);
       setStep(3);
       setSubmitSuccessOpen(true);
     } catch (err) {
       if (err instanceof ApiClientError && err.errors?.length) {
-        setFieldErrors(err.errors);
+        applyApiFieldErrors(err.errors);
       } else if (err instanceof ApiClientError) {
         setError(err.detail || err.title);
       } else {
@@ -325,35 +496,6 @@ export function LeaseInterestFormView({
     return leaseInterestMissingParcelAreaBlock(parcel);
   }, [parcel, spatialConstraints]);
 
-  const canSubmit = useMemo(
-    () =>
-      isLeaseInterestDraftReadyForSubmit(draft) && eligibilityBlock === null,
-    [draft, eligibilityBlock],
-  );
-
-  const projectLeaseReady = parcel?.availability?.projectLeaseReady;
-  const leaseAvailabilityNotice = useMemo(() => {
-    if (projectLeaseReady?.isEffectiveForLeaseFlow) {
-      return {
-        lead: "Lease-ready — project dataset assumption.",
-        body:
-          "This parcel is treated as lease-ready for the J26-SE-343 research dataset only. Expressing interest still requires officer verification and does not reserve land or create a lease. Simulated workflow status, if shown, is separate from this designation.",
-      };
-    }
-    if (projectLeaseReady?.excludedBecauseSourceReportedPrivate) {
-      return {
-        lead: "Not lease-ready for this project.",
-        body:
-          "Source-reported Private claimant category excludes this parcel from the project lease-ready assumption. Lease interest cannot be submitted here; hard restrictions and official verification still apply.",
-      };
-    }
-    return {
-      lead: "Availability not verified.",
-      body:
-        "Expressing lease interest records your request for preliminary assessment. It does not reserve land, create a lease, or establish payment obligations. Your requests are tied to your signed-in applicant session; NIC is collected for officer verification only and is not used for login.",
-    };
-  }, [projectLeaseReady]);
-
   if (loading || redirectedSubmittedRef.current) {
     return (
       <LoadingState
@@ -370,41 +512,78 @@ export function LeaseInterestFormView({
     return <ErrorMessage message={error} />;
   }
 
-  if (!request) {
+  const formActive = request != null || formStarted;
+
+  if (!formActive) {
     return (
-      <div className={styles.layout}>
-        <section className={styles.panel} aria-label="Start lease interest">
-          <p className={styles.notice} role="note">
-            <strong>{leaseAvailabilityNotice.lead}</strong>{" "}
-            {leaseAvailabilityNotice.body}
-          </p>
+      <div className={styles.startLayout}>
+        <section className={`${styles.panel} ${styles.startPanel}`} aria-labelledby="start-request-heading">
+          <div className={styles.startHeader}>
+            <span className={styles.startEyebrow}>Preliminary interest request</span>
+            <h2 id="start-request-heading" className={styles.startTitle}>
+              Before you begin
+            </h2>
+            <p className={styles.startLead}>
+              You will provide applicant details, describe your proposed use, and
+              review everything before submission.
+            </p>
+          </div>
+          <ol className={styles.startSteps} aria-label="Request steps">
+            {[
+              ["Applicant", "Your identity and contact details"],
+              ["Proposal", "Purpose, activities, and requested period"],
+              ["Documents", "Supporting information checklist"],
+              ["Review", "Check and submit your request"],
+            ].map(([title, description], index) => (
+              <li className={styles.startStep} key={title}>
+                <span className={styles.startStepNumber} aria-hidden="true">{index + 1}</span>
+                <span>
+                  <strong>{title}</strong>
+                  <span className={styles.startStepDescription}>{description}</span>
+                </span>
+              </li>
+            ))}
+          </ol>
           {eligibilityBlock ? (
-            <p className={styles.notice} role="alert">
+            <p className={styles.startBlock} role="alert">
               <strong>Cannot start request.</strong> {eligibilityBlock.message}
             </p>
           ) : null}
           {error ? <ErrorMessage message={error} /> : null}
-          <p className={styles.notice}>
-            Opening this page does not create a request. Start only when you are
-            ready to fill in applicant and proposal details.
-          </p>
-          <div className={styles.actions}>
+          <div className={styles.startActions}>
             <Button
               type="button"
               variant="primary"
-              disabled={starting || Boolean(eligibilityBlock)}
-              onClick={() => void handleStartRequest()}
+              disabled={Boolean(eligibilityBlock)}
+              onClick={handleStartRequest}
             >
-              {starting ? "Starting…" : "Start request"}
-            </Button>
-            <Button href={`/land-intelligence/parcels/${parcelId}`} variant="ghost">
-              Back to parcel
-            </Button>
-            <Button href="/land-intelligence/my-requests" variant="ghost">
-              My requests
+              Start request
             </Button>
           </div>
         </section>
+        <aside className={styles.startAside} aria-label="Selected parcel">
+          <div className={styles.startParcelCard}>
+            <span className={styles.startEyebrow}>Selected parcel</span>
+            <h3 className={styles.startParcelNumber}>
+              {displayOrUnknown(parcel?.identifier.cadastralNumber)}
+            </h3>
+            <dl className={styles.startParcelFacts}>
+              <div><dt>District</dt><dd>{displayOrUnknown(parcel?.location.district)}</dd></div>
+              <div><dt>Area</dt><dd>{parcel ? formatArea(parcel.area.value, parcel.area.unit) : "Unavailable"}</dd></div>
+              <div><dt>Recorded land use</dt><dd>{landUseDisplay}</dd></div>
+              {claimantDisplay ? (
+                <div><dt>Reported claimant</dt><dd>{claimantDisplay}</dd></div>
+              ) : null}
+            </dl>
+            <Button
+              href={`/land-intelligence/parcels/${parcelId}`}
+              variant="ghost"
+              className={styles.sideParcelAction}
+            >
+              View parcel details
+            </Button>
+          </div>
+        </aside>
       </div>
     );
   }
@@ -412,18 +591,13 @@ export function LeaseInterestFormView({
   return (
     <div className={styles.layout}>
       <section className={styles.panel} aria-label="Lease interest form">
-        <p className={styles.notice} role="note">
-          <strong>{leaseAvailabilityNotice.lead}</strong>{" "}
-          {leaseAvailabilityNotice.body}
-        </p>
-
         {eligibilityBlock && !readOnly ? (
           <p className={styles.notice} role="alert">
             <strong>Submission blocked.</strong> {eligibilityBlock.message}
           </p>
         ) : null}
 
-        {readOnly ? (
+        {readOnly && request ? (
           <>
             <p className={styles.notice} role="status">
               Reference:{" "}
@@ -431,9 +605,11 @@ export function LeaseInterestFormView({
               Status:{" "}
               <strong>{leaseInterestStatusLabel(request.status)}</strong>
             </p>
-            <p className={styles.notice} role="note">
-              {leaseInterestApplicantOutcome(request.status)}
-            </p>
+            {leaseInterestApplicantOutcome(request.status).trim() ? (
+              <p className={styles.notice} role="note">
+                {leaseInterestApplicantOutcome(request.status)}
+              </p>
+            ) : null}
             {request.statusHistory.length > 0 ? (
               <div className={styles.reviewCard}>
                 <h3 className={styles.reviewCardTitle}>Status timeline</h3>
@@ -475,9 +651,14 @@ export function LeaseInterestFormView({
         </nav>
 
         {error ? <ErrorMessage message={error} /> : null}
-        {fieldErrors.length > 0 ? (
-          <ul id="lease-interest-field-errors" className={styles.error} role="alert">
-            {fieldErrors.map((item) => (
+        {saveNotice ? (
+          <p className={styles.saveNotice} role="status">
+            {saveNotice}
+          </p>
+        ) : null}
+        {apiFieldErrors.length > 0 ? (
+          <ul className={styles.error} role="alert">
+            {apiFieldErrors.map((item) => (
               <li key={item}>{item}</li>
             ))}
           </ul>
@@ -492,14 +673,22 @@ export function LeaseInterestFormView({
                 className={styles.select}
                 disabled={readOnly}
                 value={draft.applicant.kind}
-                onChange={(e) =>
+                onChange={(e) => {
+                  setFieldErrorsById((prev) => {
+                    const next = { ...prev };
+                    delete next["applicant-nic"];
+                    delete next["org-name"];
+                    delete next["org-reg"];
+                    delete next["rep-nic"];
+                    return next;
+                  });
                   patchDraft({
                     applicant: {
                       ...draft.applicant,
                       kind: Number(e.target.value) as 1 | 2,
                     },
-                  })
-                }
+                  });
+                }}
               >
                 <option value={1}>Individual</option>
                 <option value={2}>Organization</option>
@@ -509,15 +698,24 @@ export function LeaseInterestFormView({
               <label htmlFor="legal-name">Full name</label>
               <input
                 id="legal-name"
-                {...fieldErrorA11y}
-                className={styles.input}
+                {...fieldA11y("legal-name", fieldErrorsById["legal-name"])}
+                className={controlClass(
+                  styles.input,
+                  styles.inputInvalid,
+                  Boolean(fieldErrorsById["legal-name"]),
+                )}
                 disabled={readOnly}
                 value={draft.applicant.legalName}
-                onChange={(e) =>
+                onChange={(e) => {
+                  clearFieldError("legal-name");
                   patchDraft({
                     applicant: { ...draft.applicant, legalName: e.target.value },
-                  })
-                }
+                  });
+                }}
+              />
+              <LeaseFieldError
+                fieldId="legal-name"
+                message={fieldErrorsById["legal-name"]}
               />
             </div>
             {draft.applicant.kind === 1 ? (
@@ -527,30 +725,30 @@ export function LeaseInterestFormView({
                 </label>
                 <input
                   id="applicant-nic"
-                {...fieldErrorA11y}
-                  className={styles.input}
+                  {...fieldA11y("applicant-nic", fieldErrorsById["applicant-nic"])}
+                  className={controlClass(
+                    styles.input,
+                    styles.inputInvalid,
+                    Boolean(fieldErrorsById["applicant-nic"]),
+                  )}
                   disabled={readOnly}
-                  value={
-                    readOnly
-                      ? maskNic(draft.applicant.nationalIdentityCardNumber)
-                      : (draft.applicant.nationalIdentityCardNumber ?? "")
-                  }
+                  value={draft.applicant.nationalIdentityCardNumber ?? ""}
                   autoComplete="off"
                   spellCheck={false}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    clearFieldError("applicant-nic");
                     patchDraft({
                       applicant: {
                         ...draft.applicant,
                         nationalIdentityCardNumber: e.target.value,
                       },
-                    })
-                  }
+                    });
+                  }}
                 />
-                <p className={styles.fieldHint}>
-                  Collected to help officers match your interest request during
-                  preliminary verification. It is not used as your login identity
-                  and does not prove ownership of the parcel.
-                </p>
+                <LeaseFieldError
+                  fieldId="applicant-nic"
+                  message={fieldErrorsById["applicant-nic"]}
+                />
               </div>
             ) : null}
             {draft.applicant.kind === 2 ? (
@@ -559,71 +757,89 @@ export function LeaseInterestFormView({
                   <label htmlFor="org-name">Organization name</label>
                   <input
                     id="org-name"
-                {...fieldErrorA11y}
-                    className={styles.input}
+                    {...fieldA11y("org-name", fieldErrorsById["org-name"])}
+                    className={controlClass(
+                      styles.input,
+                      styles.inputInvalid,
+                      Boolean(fieldErrorsById["org-name"]),
+                    )}
                     disabled={readOnly}
                     value={draft.applicant.organizationName ?? ""}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      clearFieldError("org-name");
                       patchDraft({
                         applicant: {
                           ...draft.applicant,
                           organizationName: e.target.value,
                         },
-                      })
-                    }
+                      });
+                    }}
+                  />
+                  <LeaseFieldError
+                    fieldId="org-name"
+                    message={fieldErrorsById["org-name"]}
                   />
                 </div>
                 <div className={styles.field}>
-                  <label htmlFor="org-reg">Registration number</label>
+                  <label htmlFor="org-reg">Business registration number (BRN)</label>
                   <input
                     id="org-reg"
-                {...fieldErrorA11y}
-                    className={styles.input}
+                    {...fieldA11y("org-reg", fieldErrorsById["org-reg"])}
+                    className={controlClass(
+                      styles.input,
+                      styles.inputInvalid,
+                      Boolean(fieldErrorsById["org-reg"]),
+                    )}
                     disabled={readOnly}
                     value={draft.applicant.organizationRegistrationNumber ?? ""}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      clearFieldError("org-reg");
                       patchDraft({
                         applicant: {
                           ...draft.applicant,
                           organizationRegistrationNumber: e.target.value,
                         },
-                      })
-                    }
+                      });
+                    }}
+                  />
+                  <LeaseFieldError
+                    fieldId="org-reg"
+                    message={fieldErrorsById["org-reg"]}
                   />
                 </div>
                 <div className={`${styles.field} ${styles.full}`}>
                   <label htmlFor="rep-nic">
-                    Representative NIC (signatory)
+                    Representative NIC (optional)
                   </label>
                   <input
                     id="rep-nic"
-                {...fieldErrorA11y}
-                    className={styles.input}
+                    {...fieldA11y("rep-nic", fieldErrorsById["rep-nic"])}
+                    className={controlClass(
+                      styles.input,
+                      styles.inputInvalid,
+                      Boolean(fieldErrorsById["rep-nic"]),
+                    )}
                     disabled={readOnly}
                     value={
-                      readOnly
-                        ? maskNic(
-                            draft.applicant.representativeNationalIdentityCardNumber,
-                          )
-                        : (draft.applicant.representativeNationalIdentityCardNumber ??
-                          "")
+                      draft.applicant.representativeNationalIdentityCardNumber ?? ""
                     }
                     autoComplete="off"
                     spellCheck={false}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      clearFieldError("rep-nic");
                       patchDraft({
                         applicant: {
                           ...draft.applicant,
                           representativeNationalIdentityCardNumber:
                             e.target.value,
                         },
-                      })
-                    }
+                      });
+                    }}
                   />
-                  <p className={styles.fieldHint}>
-                    NIC of the authorized representative named above (full name).
-                    Organization registration number stays separate.
-                  </p>
+                  <LeaseFieldError
+                    fieldId="rep-nic"
+                    message={fieldErrorsById["rep-nic"]}
+                  />
                 </div>
               </>
             ) : null}
@@ -631,49 +847,70 @@ export function LeaseInterestFormView({
               <label htmlFor="phone">Contact phone</label>
               <input
                 id="phone"
-                {...fieldErrorA11y}
-                className={styles.input}
+                {...fieldA11y("phone", fieldErrorsById.phone)}
+                className={controlClass(
+                  styles.input,
+                  styles.inputInvalid,
+                  Boolean(fieldErrorsById.phone),
+                )}
                 disabled={readOnly}
                 value={draft.applicant.contactPhone}
-                onChange={(e) =>
+                onChange={(e) => {
+                  clearFieldError("phone");
                   patchDraft({
                     applicant: { ...draft.applicant, contactPhone: e.target.value },
-                  })
-                }
+                  });
+                }}
               />
+              <LeaseFieldError fieldId="phone" message={fieldErrorsById.phone} />
             </div>
             <div className={styles.field}>
               <label htmlFor="email">Email</label>
               <input
                 id="email"
-                {...fieldErrorA11y}
+                {...fieldA11y("email", fieldErrorsById.email)}
                 type="email"
-                className={styles.input}
+                className={controlClass(
+                  styles.input,
+                  styles.inputInvalid,
+                  Boolean(fieldErrorsById.email),
+                )}
                 disabled={readOnly}
                 value={draft.applicant.contactEmail}
-                onChange={(e) =>
+                onChange={(e) => {
+                  clearFieldError("email");
                   patchDraft({
                     applicant: { ...draft.applicant, contactEmail: e.target.value },
-                  })
-                }
+                  });
+                }}
               />
+              <LeaseFieldError fieldId="email" message={fieldErrorsById.email} />
             </div>
             <div className={`${styles.field} ${styles.full}`}>
               <label htmlFor="address">Postal address</label>
               <textarea
                 id="address"
-                {...fieldErrorA11y}
-                className={styles.textarea}
+                {...fieldA11y("address", fieldErrorsById.address)}
+                className={controlClass(
+                  styles.textarea,
+                  styles.textareaInvalid,
+                  Boolean(fieldErrorsById.address),
+                )}
                 disabled={readOnly}
                 value={draft.applicant.postalAddress}
-                onChange={(e) =>
+                onChange={(e) => {
+                  clearFieldError("address");
                   patchDraft({
                     applicant: {
                       ...draft.applicant,
                       postalAddress: e.target.value,
                     },
-                  })
-                }
+                  });
+                }}
+              />
+              <LeaseFieldError
+                fieldId="address"
+                message={fieldErrorsById.address}
               />
             </div>
           </div>
@@ -685,15 +922,20 @@ export function LeaseInterestFormView({
               <label htmlFor="purpose">Requested purpose</label>
               <select
                 id="purpose"
-                {...fieldErrorA11y}
-                className={styles.select}
+                {...fieldA11y("purpose", fieldErrorsById.purpose)}
+                className={controlClass(
+                  styles.select,
+                  styles.selectInvalid,
+                  Boolean(fieldErrorsById.purpose),
+                )}
                 disabled={readOnly}
                 value={
                   isSupportedLandUseType(draft.proposal.requestedPurpose)
                     ? draft.proposal.requestedPurpose
                     : ""
                 }
-                onChange={(e) =>
+                onChange={(e) => {
+                  clearFieldError("purpose");
                   patchDraft({
                     proposal: {
                       ...draft.proposal,
@@ -702,8 +944,8 @@ export function LeaseInterestFormView({
                           ? (0 as LandUseType)
                           : (Number(e.target.value) as LandUseType),
                     },
-                  })
-                }
+                  });
+                }}
               >
                 <option value="">Select purpose</option>
                 {landUseTypeOptions.map((option) => (
@@ -712,46 +954,66 @@ export function LeaseInterestFormView({
                   </option>
                 ))}
               </select>
+              <LeaseFieldError
+                fieldId="purpose"
+                message={fieldErrorsById.purpose}
+              />
             </div>
             <div className={styles.field}>
               <label htmlFor="duration">Requested duration (years)</label>
               <input
                 id="duration"
-                {...fieldErrorA11y}
+                {...fieldA11y("duration", fieldErrorsById.duration)}
                 type="number"
                 min={1}
                 max={30}
-                className={styles.input}
+                className={controlClass(
+                  styles.input,
+                  styles.inputInvalid,
+                  Boolean(fieldErrorsById.duration),
+                )}
                 disabled={readOnly}
                 value={draft.proposal.requestedDurationYears}
-                onChange={(e) =>
+                onChange={(e) => {
+                  clearFieldError("duration");
                   patchDraft({
                     proposal: {
                       ...draft.proposal,
                       requestedDurationYears: Number(e.target.value),
                     },
-                  })
-                }
+                  });
+                }}
+              />
+              <LeaseFieldError
+                fieldId="duration"
+                message={fieldErrorsById.duration}
               />
             </div>
             <div className={styles.field}>
               <label htmlFor="start">Desired start period</label>
               <input
                 id="start"
-                {...fieldErrorA11y}
+                {...fieldA11y("start", fieldErrorsById.start)}
                 type="date"
-                className={styles.input}
+                min={localDateInputValue()}
+                className={controlClass(
+                  styles.input,
+                  styles.inputInvalid,
+                  Boolean(fieldErrorsById.start),
+                )}
                 disabled={readOnly}
                 value={toDateInputValue(draft.proposal.desiredStartPeriod)}
-                onChange={(e) =>
+                onChange={(e) => {
+                  clearFieldError("start");
                   patchDraft({
                     proposal: {
                       ...draft.proposal,
                       desiredStartPeriod: e.target.value,
                     },
-                  })
-                }
+                  });
+                }}
               />
+              <LeaseFieldError fieldId="start" message={fieldErrorsById.start} />
             </div>
             <div className={styles.field}>
               <label htmlFor="area">Requested area (ha)</label>
@@ -772,66 +1034,102 @@ export function LeaseInterestFormView({
                 }
                 aria-readonly="true"
               />
-              <p className={styles.fieldHint}>
-                Taken from the parcel record; you cannot request a different area
-                here.
-              </p>
+              <LeaseFieldError fieldId="area" message={fieldErrorsById.area} />
             </div>
             <div className={`${styles.field} ${styles.full}`}>
               <label htmlFor="activities">Planned activities</label>
               <textarea
                 id="activities"
-                {...fieldErrorA11y}
-                className={styles.textarea}
+                {...fieldA11y("activities", fieldErrorsById.activities)}
+                className={controlClass(
+                  styles.textarea,
+                  styles.textareaInvalid,
+                  Boolean(fieldErrorsById.activities),
+                )}
                 disabled={readOnly}
                 value={draft.proposal.plannedActivitiesDescription}
-                onChange={(e) =>
+                onChange={(e) => {
+                  clearFieldError("activities");
                   patchDraft({
                     proposal: {
                       ...draft.proposal,
                       plannedActivitiesDescription: e.target.value,
                     },
-                  })
-                }
+                  });
+                }}
+              />
+              <LeaseFieldError
+                fieldId="activities"
+                message={fieldErrorsById.activities}
               />
             </div>
             <div className={`${styles.field} ${styles.full}`}>
               <label htmlFor="summary">Project summary</label>
               <textarea
                 id="summary"
-                {...fieldErrorA11y}
-                className={styles.textarea}
+                {...fieldA11y("summary", fieldErrorsById.summary)}
+                className={controlClass(
+                  styles.textarea,
+                  styles.textareaInvalid,
+                  Boolean(fieldErrorsById.summary),
+                )}
                 disabled={readOnly}
                 value={draft.proposal.projectSummary}
-                onChange={(e) =>
+                onChange={(e) => {
+                  clearFieldError("summary");
                   patchDraft({
                     proposal: {
                       ...draft.proposal,
                       projectSummary: e.target.value,
                     },
-                  })
-                }
+                  });
+                }}
+              />
+              <LeaseFieldError
+                fieldId="summary"
+                message={fieldErrorsById.summary}
               />
             </div>
           </div>
         ) : null}
 
         {step === 2 ? (
-          <div>
-            <p style={{ fontSize: "0.85rem", color: "var(--color-muted)" }}>
-              {checklist?.storageNote}
-            </p>
-            <ul className={styles.metaList}>
-              {checklist?.items.map((item) => (
-                <li key={item.code}>
-                  <strong>{item.label}</strong> — {item.note}
-                </li>
-              ))}
-            </ul>
-            <div className={`${styles.field} ${styles.full}`} style={{ marginTop: "1rem" }}>
-              <label htmlFor="notes">Supporting notes</label>
+          <div className={styles.documentsStep}>
+            <div className={styles.documentsHeading}>
+              <span className={styles.documentsEyebrow}>Document guidance</span>
+              <h2>What you may need</h2>
+              <p>Review the supporting documents an officer may ask for during verification.</p>
+            </div>
+            {checklist?.items.length ? (
+              <section aria-labelledby="document-guidance-heading">
+                <h3 id="document-guidance-heading" className={styles.documentsSectionTitle}>
+                  Supporting document guidance
+                </h3>
+                <ul className={styles.documentsGrid}>
+                  {checklist.items.map((item, index) => (
+                    <li key={item.code} className={styles.documentItem}>
+                      <span className={styles.documentNumber} aria-hidden="true">
+                        {String(index + 1).padStart(2, "0")}
+                      </span>
+                      <div>
+                        <h4 className={styles.documentLabel}>{item.label}</h4>
+                        <p className={styles.documentNote}>{item.note}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
+            <div className={`${styles.field} ${styles.documentsNotes}`}>
+              <label htmlFor="notes">
+                Supporting notes <span className={styles.optionalLabel}>Optional</span>
+              </label>
+              <p id="notes-hint" className={styles.fieldHint}>
+                Add any context that may help the officer review your request.
+              </p>
               <textarea
                 id="notes"
+                aria-describedby="notes-hint"
                 className={styles.textarea}
                 disabled={readOnly}
                 value={draft.supporting.supportingNotes}
@@ -845,24 +1143,30 @@ export function LeaseInterestFormView({
           </div>
         ) : null}
 
-        {step === 3 && request && parcel ? (
+        {step === 3 && parcel ? (
           <LeaseInterestReviewStep
             parcel={parcel}
             parcelId={parcelId}
             draft={draft}
-            request={request}
             checklist={checklist}
             readOnly={readOnly}
             onEditApplicant={() => setStep(0)}
             onEditProposal={() => setStep(1)}
             onEditDocuments={() => setStep(2)}
             onViewParcel={() =>
-              router.push(`/land-intelligence/parcels/${parcelId}`)
+              router.push(
+                buildPathPreservingResultsReturn(
+                  `/land-intelligence/parcels/${parcelId}`,
+                  searchParams,
+                ),
+              )
             }
             consentChecked={draft.consentToPreliminaryAssessment}
-            onConsentChange={(checked) =>
-              patchDraft({ consentToPreliminaryAssessment: checked })
-            }
+            consentError={fieldErrorsById.consent}
+            onConsentChange={(checked) => {
+              clearFieldError("consent");
+              patchDraft({ consentToPreliminaryAssessment: checked });
+            }}
           />
         ) : null}
 
@@ -893,8 +1197,8 @@ export function LeaseInterestFormView({
                   type="button"
                   variant="primary"
                   onClick={() => void handleSubmit()}
-                  disabled={submitting || !canSubmit}
-                  aria-disabled={submitting || !canSubmit}
+                  disabled={submitting || eligibilityBlock !== null}
+                  aria-disabled={submitting || eligibilityBlock !== null}
                 >
                   {submitting
                     ? "Submitting…"
@@ -916,7 +1220,7 @@ export function LeaseInterestFormView({
                   <Button
                     type="button"
                     variant="primary"
-                    onClick={() => setStep(step + 1)}
+                    onClick={handleContinue}
                   >
                     Continue
                   </Button>
@@ -956,17 +1260,7 @@ export function LeaseInterestFormView({
               <dd>{formatArea(parcel.area.value, parcel.area.unit)}</dd>
               <dt>Source-reported land use</dt>
               <dd>{landUseDisplay}</dd>
-              {claimantDisplay ? (
-                <>
-                  <dt>Source-reported claimant</dt>
-                  <dd>{claimantDisplay}</dd>
-                </>
-              ) : null}
-              <dt>Lease availability (official)</dt>
-              <dd>
-                {parcel.availability?.actualLeaseAvailabilityLabel ??
-                  "Not verified"}
-              </dd>
+              
               {parcel.availability?.projectLeaseReady ? (
                 <>
                   <dt>Project designation</dt>
@@ -974,17 +1268,11 @@ export function LeaseInterestFormView({
                 </>
               ) : null}
             </dl>
-            <details className={styles.sideTechnical}>
-              <summary>Technical identifiers</summary>
-              <dl className={styles.sideDl}>
-                <dt>Parcel record id</dt>
-                <dd className={styles.monoValue}>{parcel.id}</dd>
-              </dl>
-            </details>
             <div className={styles.sideActions}>
               <Button
                 href={`/land-intelligence/parcels/${parcelId}/map`}
-                variant="secondary"
+                variant="ghost"
+                className={styles.sideParcelAction}
               >
                 View boundary on map
               </Button>
@@ -993,7 +1281,7 @@ export function LeaseInterestFormView({
         ) : null}
       </aside>
 
-      {submitSuccessOpen && request.acknowledgementReference ? (
+      {submitSuccessOpen && request?.acknowledgementReference ? (
         <div
           className={styles.modalOverlay}
           role="presentation"

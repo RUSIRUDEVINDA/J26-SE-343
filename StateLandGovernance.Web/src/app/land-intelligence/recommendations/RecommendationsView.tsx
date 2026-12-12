@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/shared/components/Button";
 import { EmptyState } from "@/shared/components/EmptyState";
@@ -27,6 +27,10 @@ import {
   sessionMatchesUrlFingerprint,
 } from "@/modules/component-01-land-intelligence/utils/recommendationSearchState";
 import { targetAreaUnitShortLabel } from "@/modules/component-01-land-intelligence/utils/targetAreaUnits";
+import {
+  RESULTS_FOCUS_PARCEL_QUERY_KEY,
+  buildRecommendationsResultsPath,
+} from "@/modules/component-01-land-intelligence/utils/suitableLandResultsReturn";
 import styles from "./RecommendationsView.module.css";
 
 const REC_STORE_EVENT = "component01.recommendations";
@@ -51,6 +55,7 @@ function parsePayload(raw: string | null): RecommendationsSessionPayload | null 
   if (!raw) {
     return null;
   }
+
   try {
     return JSON.parse(raw) as RecommendationsSessionPayload;
   } catch {
@@ -60,11 +65,14 @@ function parsePayload(raw: string | null): RecommendationsSessionPayload | null 
 
 function getPayloadSnapshot(): RecommendationsSessionPayload | null {
   const raw = sessionStorage.getItem(RECOMMENDATIONS_SESSION_KEY);
+
   if (payloadSnapshot && payloadSnapshot.raw === raw) {
     return payloadSnapshot.value;
   }
+
   const value = parsePayload(raw);
   payloadSnapshot = { raw, value };
+
   return value;
 }
 
@@ -74,8 +82,10 @@ function getServerPayloadSnapshot(): RecommendationsSessionPayload | null {
 
 function subscribePayloadStore(onStoreChange: () => void) {
   const handler = () => onStoreChange();
+
   window.addEventListener("storage", handler);
   window.addEventListener(REC_STORE_EVENT, handler);
+
   return () => {
     window.removeEventListener("storage", handler);
     window.removeEventListener(REC_STORE_EVENT, handler);
@@ -113,36 +123,44 @@ export function buildSummaryChips(
   if (request.preferredLocation?.province) {
     chips.push({ label: `Province: ${request.preferredLocation.province}` });
   }
-  if (request.preferredLocation?.divisionalSecretariat) {
+
+  if (request.preferredLocation?.gramaNiladhariDivision) {
     chips.push({
-      label: `Divisional Secretariat: ${request.preferredLocation.divisionalSecretariat}`,
+      label: `Grama Niladhari division: ${request.preferredLocation.gramaNiladhariDivision}`,
     });
   }
+
   const targetArea =
     request.targetAreaHectares ??
     request.preferredAreaHectares ??
     request.requiredAreaHectares;
+
   if (targetArea != null) {
     const entered = formState?.targetAreaValue?.trim();
     const unit = formState?.targetAreaUnit;
+    const scoredHa = Number(targetArea).toFixed(3);
+
     if (entered && unit) {
       chips.push({
-        label: `Target area: ${entered} ${targetAreaUnitShortLabel(unit)} (${targetArea} ha scored)`,
+        label: `Target area: ${entered} ${targetAreaUnitShortLabel(unit)} (${scoredHa} ha scored)`,
       });
     } else {
-      chips.push({ label: `Target area: ${targetArea} ha` });
+      chips.push({ label: `Target area: ${scoredHa} ha` });
     }
   }
+
   if (request.sourceReportedLandUse) {
     chips.push({
       label: `Source land use: ${request.sourceReportedLandUse}`,
     });
   }
+
   if (request.researchLandCoverGroup) {
     chips.push({
       label: `Land use: ${request.researchLandCoverGroup} (original label or GIS)`,
     });
   }
+
   if (request.maxResults != null) {
     chips.push({ label: `Max results: ${request.maxResults}` });
   }
@@ -156,6 +174,7 @@ function hasRestrictiveFilters(
   if (!formState) {
     return false;
   }
+
   return Boolean(
     formState.targetAreaValue.trim() || formState.sourceReportedLandUse.trim(),
   );
@@ -197,14 +216,14 @@ function ResultsSkeleton() {
 export function RecommendationsView() {
   const router = useRouter();
   const searchParams = useSearchParams();
+
   const [researchSupplement, setResearchSupplement] = useState<
     ResearchSupplementParcelResponse[]
   >([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [searchContext, setSearchContext] = useState<SearchContext | null>(
-    null,
-  );
+  const [searchContext, setSearchContext] = useState<SearchContext | null>(null);
+
   const fetchedFingerprintRef = useRef<string | null>(null);
 
   const hydrated = useSyncExternalStore(
@@ -212,6 +231,7 @@ export function RecommendationsView() {
     getClientHydrated,
     getServerHydrated,
   );
+
   const payload = useSyncExternalStore(
     subscribePayloadStore,
     getPayloadSnapshot,
@@ -220,13 +240,19 @@ export function RecommendationsView() {
 
   useEffect(() => {
     let cancelled = false;
+
     listResearchSupplement()
       .then((rows) => {
-        if (!cancelled) setResearchSupplement(rows);
+        if (!cancelled) {
+          setResearchSupplement(rows);
+        }
       })
       .catch(() => {
-        if (!cancelled) setResearchSupplement([]);
+        if (!cancelled) {
+          setResearchSupplement([]);
+        }
       });
+
     return () => {
       cancelled = true;
     };
@@ -238,12 +264,14 @@ export function RecommendationsView() {
     }
 
     const parsed = parseRecommendationSearchParams(searchParams);
+
     if (!parsed) {
       if (payload?.request && payload.response) {
         const fingerprint = recommendationSearchFingerprint(
           payload.request,
           payload.formState,
         );
+
         setSearchContext({
           request: payload.request,
           formState: payload.formState ?? {
@@ -252,17 +280,19 @@ export function RecommendationsView() {
             targetAreaUnit: "hectares",
             preferredProvince: "",
             preferredDistrict: "",
-            preferredDivisionalSecretariat: "",
+            preferredGramaNiladhariDivision: "",
             sourceReportedLandUse: "",
-            maxResults: String(payload.request.maxResults ?? 30),
+            maxResults: String(payload.request.maxResults ?? 10),
           },
           response: payload.response,
           fingerprint,
           source: "session",
         });
+
         setError(null);
         setLoading(false);
       }
+
       return;
     }
 
@@ -278,6 +308,7 @@ export function RecommendationsView() {
       )
     ) {
       fetchedFingerprintRef.current = fingerprint;
+
       setSearchContext({
         request: payload.request,
         formState: payload.formState ?? formState,
@@ -285,8 +316,10 @@ export function RecommendationsView() {
         fingerprint,
         source: "session",
       });
+
       setError(null);
       setLoading(false);
+
       return;
     }
 
@@ -295,6 +328,7 @@ export function RecommendationsView() {
     }
 
     let cancelled = false;
+
     fetchedFingerprintRef.current = fingerprint;
     setLoading(true);
     setError(null);
@@ -304,6 +338,7 @@ export function RecommendationsView() {
         if (cancelled) {
           return;
         }
+
         const next: SearchContext = {
           request,
           formState,
@@ -311,7 +346,9 @@ export function RecommendationsView() {
           fingerprint,
           source: "url",
         };
+
         setSearchContext(next);
+
         try {
           const sessionPayload: RecommendationsSessionPayload = {
             request,
@@ -319,6 +356,7 @@ export function RecommendationsView() {
             submittedAt: new Date().toISOString(),
             formState,
           };
+
           sessionStorage.setItem(
             RECOMMENDATIONS_SESSION_KEY,
             JSON.stringify(sessionPayload),
@@ -327,6 +365,7 @@ export function RecommendationsView() {
         } catch {
           // ignore session write failures
         }
+
         setLoading(false);
       })
       .catch(() => {
@@ -342,6 +381,37 @@ export function RecommendationsView() {
     // searchContext intentionally omitted — fingerprint ref guards re-entry
     // eslint-disable-next-line react-hooks/exhaustive-deps -- URL + session driven
   }, [hydrated, searchParams, payload]);
+
+  const resultsReturnPathByParcelId = useMemo(() => {
+    if (!searchContext) {
+      return new Map<string, string>();
+    }
+    const { request, formState, response } = searchContext;
+    const map = new Map<string, string>();
+    for (const item of response.recommendations) {
+      map.set(
+        item.parcelId,
+        buildRecommendationsResultsPath(request, formState, item.parcelId),
+      );
+    }
+    return map;
+  }, [searchContext]);
+
+  const focusParcelId = searchParams.get(RESULTS_FOCUS_PARCEL_QUERY_KEY)?.trim();
+
+  useEffect(() => {
+    if (!searchContext || !focusParcelId) {
+      return;
+    }
+    const target = document.getElementById(`recommendation-${focusParcelId}`);
+    if (!target) {
+      return;
+    }
+    const frame = requestAnimationFrame(() => {
+      target.scrollIntoView({ block: "center", behavior: "smooth" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [searchContext, focusParcelId]);
 
   const supplementByParcelId = new Map(
     researchSupplement.map((row) => [row.parcelId, row]),
@@ -397,10 +467,7 @@ export function RecommendationsView() {
   if (!searchContext) {
     return (
       <>
-        <PageHeading
-          title="Suitable Land Results"
-          subtitle=""
-        />
+        <PageHeading title="Suitable Land Results" subtitle="" />
         <EmptyState
           title="No recommendation results yet"
           description="Run a search from Find Suitable Land to load live API results."
@@ -418,7 +485,6 @@ export function RecommendationsView() {
   }
 
   const { request, formState, response } = searchContext;
-  const transparency = response.transparency;
   const chips = buildSummaryChips(request, formState);
   const canClearFilters = hasRestrictiveFilters(formState);
   const searchDistrict = request.preferredLocation?.district?.trim() || null;
@@ -435,6 +501,7 @@ export function RecommendationsView() {
       targetAreaUnit: "hectares",
       sourceReportedLandUse: "",
     };
+
     writeFormForEdit(cleared);
     router.push("/land-intelligence/find-suitable-land");
   }
@@ -454,11 +521,8 @@ export function RecommendationsView() {
       <section className={styles.summaryBar} aria-label="Search summary">
         <div className={styles.summaryHeader}>
           <h2 className={styles.summaryTitle}>Search summary</h2>
-          <span className={`${styles.chip} ${styles.chipMuted}`}>
-            {response.recommendations.length} shown · {response.candidateCount}{" "}
-            candidates after filters
-          </span>
         </div>
+
         <div className={styles.chipRow}>
           {chips.map((chip) => (
             <span
@@ -469,46 +533,31 @@ export function RecommendationsView() {
             </span>
           ))}
         </div>
-        {transparency && transparency.filterStages.length > 0 ? (
-          <p className={styles.pipeline}>
-            {transparency.filterStages
-              .map((stage) => `${stage.candidateCount} after ${stage.name}`)
-              .join(" → ")}
-          </p>
-        ) : null}
       </section>
 
       {response.recommendations.length === 0 ? (
         <EmptyState
-          title="No suitable parcels returned"
-          description="No parcels matched the active filters. Adjust the search and try again. Missing GIS coverage is not treated as a positive match."
+          title="No matching parcels"
+          description="No parcels in the current dataset matched your search criteria. Broaden the location, target area, or land-use filters and try again. Missing GIS coverage is not treated as a match."
           action={
-            <div>
-              <ul className={styles.emptyFilters} aria-label="Active filters">
-                {chips.map((chip) => (
-                  <li key={chip.label} className={styles.chip}>
-                    {chip.label}
-                  </li>
-                ))}
-              </ul>
-              <div className={styles.emptyActions}>
+            <div className={styles.emptyActions}>
+              <Button
+                type="button"
+                variant="primary"
+                onClick={goToEditSearch}
+              >
+                Edit search
+              </Button>
+
+              {canClearFilters ? (
                 <Button
                   type="button"
-                  variant="primary"
-                  onClick={goToEditSearch}
+                  variant="secondary"
+                  onClick={clearRestrictiveFilters}
                 >
-                  Edit search
+                  Clear restrictive filters
                 </Button>
-                {canClearFilters ? (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={clearRestrictiveFilters}
-                  >
-                    Clear restrictive filters
-                  </Button>
-                ) : null}
-              </div>
+              ) : null}
             </div>
           }
         />
@@ -519,15 +568,20 @@ export function RecommendationsView() {
               Results ({response.recommendations.length} shown · ranked by
               suitability score)
             </h2>
+
             {response.recommendations.map((item) => (
               <RecommendationCard
                 key={item.parcelId}
                 recommendation={item}
                 searchDistrict={searchDistrict}
                 researchCover={supplementByParcelId.get(item.parcelId)}
+                resultsReturnPath={
+                  resultsReturnPathByParcelId.get(item.parcelId) ?? null
+                }
               />
             ))}
           </div>
+
           <RecommendationAssessmentPanel
             candidateCount={response.candidateCount}
             resultCount={response.recommendations.length}

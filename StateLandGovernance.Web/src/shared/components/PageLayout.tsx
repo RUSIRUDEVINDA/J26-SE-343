@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import compact from "./CompactPresentation.module.css";
 import { AppHeader } from "./AppHeader";
 import { Sidebar } from "./Sidebar";
 import styles from "./PageLayout.module.css";
@@ -7,21 +8,36 @@ import type { NavItem } from "@/shared/constants/navigation";
 export function PageLayout({
   children,
   showSidebar = true,
+  showDevelopmentSessionBar = true,
+  headerActions,
+  sessionBar,
   navigationItems,
   navigationLabel,
   navigationBasePath,
   navigationCompactMobile,
+  appendResearchDemoNav = true,
+  compactPresentation = false,
 }: {
   children: ReactNode;
   showSidebar?: boolean;
+  showDevelopmentSessionBar?: boolean;
+  headerActions?: ReactNode;
+  sessionBar?: ReactNode;
   navigationItems?: NavItem[];
   navigationLabel?: string;
   navigationBasePath?: string;
   navigationCompactMobile?: boolean;
+  appendResearchDemoNav?: boolean;
+  compactPresentation?: boolean;
 }) {
   return (
-    <div className={styles.shell} data-workflow-governance={navigationBasePath === "/workflow-governance" ? "true" : undefined}>
-      <AppHeader />
+    <div
+      className={`${styles.shell} ${compactPresentation ? compact.surface : ""}`}
+      data-workflow-governance={
+        navigationBasePath === "/workflow-governance" ? "true" : undefined
+      }
+    >
+      <AppHeader unifiedAccount />
       <div className={showSidebar ? styles.bodyWithSidebar : styles.body}>
         {showSidebar ? (
           <Sidebar
@@ -29,6 +45,7 @@ export function PageLayout({
             label={navigationLabel}
             basePath={navigationBasePath}
             compactMobile={navigationCompactMobile}
+            appendResearchDemoNav={appendResearchDemoNav}
           />
         ) : null}
         <main className={styles.main}>{children}</main>

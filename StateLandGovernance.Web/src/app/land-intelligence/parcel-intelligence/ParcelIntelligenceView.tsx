@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   useCallback,
   useEffect,
@@ -14,17 +14,21 @@ import { EmptyState } from "@/shared/components/EmptyState";
 import { ErrorMessage } from "@/shared/components/ErrorMessage";
 import { LoadingState } from "@/shared/components/LoadingState";
 import { PageHeading } from "@/shared/components/PageLayout";
+import { BackToSuitableLandResultsLink } from "@/modules/component-01-land-intelligence/components/BackToSuitableLandResultsLink";
+import { buildPathPreservingResultsReturn } from "@/modules/component-01-land-intelligence/utils/suitableLandResultsReturn";
+import {
+  ApprovedParcelsCatalog,
+  type ApprovedParcelsPageSize,
+} from "@/modules/component-01-land-intelligence/components/ApprovedParcelsCatalog";
 import {
   ParcelCatalog,
   type ParcelCatalogPageSize,
 } from "@/modules/component-01-land-intelligence/components/ParcelCatalog";
 import { ParcelDetails } from "@/modules/component-01-land-intelligence/components/ParcelDetails";
-import { SaveParcelButton } from "@/modules/component-01-land-intelligence/components/SaveParcelButton";
 import {
-  findParcelsByCadastralNumber,
+  listApprovedPreliminaryParcels,
   getLandIntelligenceGisCoverage,
   getParcelById,
-  getParcelConstraints,
   getParcelRelationships,
   listAllParcels,
   listCanonicalLandUseOptions,
@@ -32,13 +36,13 @@ import {
   listSourceReportedLandUseOptions,
 } from "@/modules/component-01-land-intelligence/services/landIntelligenceApi";
 import type {
+  ApprovedPreliminaryParcelSummaryResponse,
   CanonicalLandUseOptionResponse,
   IndexedDistrictSummaryResponse,
   LandParcelResponse,
   LandRelationshipResponse,
   LandSearchResultResponse,
   ResearchSupplementParcelResponse,
-  SpatialConstraintResponse,
 } from "@/modules/component-01-land-intelligence/types/landIntelligence";
 import {
   buildCanonicalLandUseChoices,
@@ -46,14 +50,24 @@ import {
   CANONICAL_FORM_VALUE_PREFIX,
   normalizeLandUseFilterValue,
 } from "@/modules/component-01-land-intelligence/utils/canonicalLandUse";
-import { sourceReportedLandUseDisplay } from "@/modules/component-01-land-intelligence/utils/sourceReportedCadastre";
 import filterStyles from "./ParcelIntelligenceFilters.module.css";
 
 type AppliedFilters = {
   district: string;
   landUseValue: string;
   landUseLabel: string;
+  cadastralNumber: string;
 };
+
+type ParcelIntelligenceTab = "indexed" | "approved";
+
+const PARCEL_INTELLIGENCE_TABS: {
+  value: ParcelIntelligenceTab;
+  label: string;
+}[] = [
+  { value: "indexed", label: "Indexed parcels" },
+  { value: "approved", label: "Approved parcels" },
+];
 
 function landUseLabelFromValue(value: string): string {
   const normalized = normalizeLandUseFilterValue(value);
@@ -71,15 +85,13 @@ export function ParcelIntelligenceView({
   showCatalog?: boolean;
 }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [detailLoading, setDetailLoading] = useState(
     Boolean(initialParcelId.trim()),
   );
   const [relationshipsLoading, setRelationshipsLoading] = useState(false);
   const [parcels, setParcels] = useState<LandSearchResultResponse[]>([]);
   const [parcel, setParcel] = useState<LandParcelResponse | null>(null);
-  const [constraints, setConstraints] = useState<SpatialConstraintResponse[]>(
-    [],
-  );
   const [relationships, setRelationships] = useState<
     LandRelationshipResponse[] | null
   >(null);
@@ -114,14 +126,20 @@ export function ParcelIntelligenceView({
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<ParcelCatalogPageSize>(20);
   const [cadastralQuery, setCadastralQuery] = useState("");
-  const [cadastralLoading, setCadastralLoading] = useState(false);
-  const [cadastralError, setCadastralError] = useState<string | null>(null);
-  const [cadastralEmpty, setCadastralEmpty] = useState(false);
-  const [cadastralMatches, setCadastralMatches] = useState<
-    LandSearchResultResponse[]
-  >([]);
   const loadedRouteId = useRef<string | null>(null);
   const initialCatalogLoadedRef = useRef(false);
+  const [workspaceTab, setWorkspaceTab] =
+    useState<ParcelIntelligenceTab>("indexed");
+  const [approvedParcels, setApprovedParcels] = useState<
+    ApprovedPreliminaryParcelSummaryResponse[]
+  >([]);
+  const [approvedTotal, setApprovedTotal] = useState(0);
+  const [approvedPage, setApprovedPage] = useState(1);
+  const [approvedPageSize, setApprovedPageSize] =
+    useState<ApprovedParcelsPageSize>(20);
+  const [approvedLoading, setApprovedLoading] = useState(false);
+  const [approvedError, setApprovedError] = useState<string | null>(null);
+  const [approvedLoaded, setApprovedLoaded] = useState(false);
 
   const loadRelationships = useCallback(async (id: string) => {
     setRelationshipsLoading(true);
@@ -154,17 +172,12 @@ export function ParcelIntelligenceView({
       setDetailLoading(true);
       setDetailError(null);
       setParcel(null);
-      setConstraints([]);
       setRelationships(null);
       setRelationshipsError(null);
       setSelectedId(trimmed);
       try {
-        const [parcelResult, constraintsResult] = await Promise.all([
-          getParcelById(trimmed),
-          getParcelConstraints(trimmed),
-        ]);
+        const parcelResult = await getParcelById(trimmed);
         setParcel(parcelResult);
-        setConstraints(constraintsResult);
         if (navigate) {
           router.push(`/land-intelligence/parcels/${trimmed}`);
         }
@@ -193,9 +206,11 @@ export function ParcelIntelligenceView({
       setListError(null);
       try {
         const landUseLabel = landUseLabelFromValue(filters.landUseValue);
+        const cadastral = filters.cadastralNumber.trim();
         const response = await listAllParcels({
           district: filters.district,
           researchLandCoverGroup: landUseLabel || undefined,
+          cadastralNumber: cadastral || undefined,
         });
         setParcels(response.results);
         setPage(1);
@@ -218,6 +233,51 @@ export function ParcelIntelligenceView({
     [showCatalog],
   );
 
+  const loadApprovedParcels = useCallback(
+    async (page: number, size: ApprovedParcelsPageSize) => {
+      if (!showCatalog) {
+        return;
+      }
+      setApprovedLoading(true);
+      setApprovedError(null);
+      try {
+        const response = await listApprovedPreliminaryParcels({
+          page,
+          pageSize: size,
+        });
+        setApprovedParcels(response.results);
+        setApprovedTotal(response.totalCount);
+        setApprovedLoaded(true);
+      } catch (err) {
+        if (err instanceof ApiClientError) {
+          setApprovedError(err.detail || err.title);
+        } else if (err instanceof Error) {
+          setApprovedError(err.message);
+        } else {
+          setApprovedError("Unable to load approved parcels.");
+        }
+        setApprovedParcels([]);
+        setApprovedTotal(0);
+      } finally {
+        setApprovedLoading(false);
+      }
+    },
+    [showCatalog],
+  );
+
+  useEffect(() => {
+    if (!showCatalog || workspaceTab !== "approved") {
+      return;
+    }
+    void loadApprovedParcels(approvedPage, approvedPageSize);
+  }, [
+    showCatalog,
+    workspaceTab,
+    approvedPage,
+    approvedPageSize,
+    loadApprovedParcels,
+  ]);
+
   useEffect(() => {
     if (!showCatalog || initialCatalogLoadedRef.current) {
       return;
@@ -227,6 +287,7 @@ export function ParcelIntelligenceView({
       district: "",
       landUseValue: "",
       landUseLabel: "",
+      cadastralNumber: "",
     });
   }, [showCatalog, loadCatalog]);
 
@@ -375,10 +436,13 @@ export function ParcelIntelligenceView({
   function handleDistrictChange(next: string) {
     setDistrictDraft(next);
     setLandUseDraft("");
-    setFiltersApplied(false);
-    setApplied(null);
-    setParcels([]);
     setListError(null);
+    void loadCatalog({
+      district: next.trim(),
+      landUseValue: "",
+      landUseLabel: "",
+      cadastralNumber: cadastralQuery.trim(),
+    });
   }
 
   function handleClearFilters() {
@@ -387,59 +451,23 @@ export function ParcelIntelligenceView({
     setListError(null);
     setPage(1);
     setCadastralQuery("");
-    setCadastralError(null);
-    setCadastralEmpty(false);
-    setCadastralMatches([]);
     void loadCatalog({
       district: "",
       landUseValue: "",
       landUseLabel: "",
+      cadastralNumber: "",
     });
   }
 
-  function handleApplyFilters() {
+  function handleApplyFilters(event?: FormEvent) {
+    event?.preventDefault();
     const landUseValue = normalizeLandUseFilterValue(landUseDraft);
     void loadCatalog({
       district: districtDraft.trim(),
       landUseValue,
       landUseLabel: landUseLabelFromValue(landUseValue),
+      cadastralNumber: cadastralQuery.trim(),
     });
-  }
-
-  async function handleFindParcel(event?: FormEvent) {
-    event?.preventDefault();
-    const trimmed = cadastralQuery.trim();
-    setCadastralError(null);
-    setCadastralEmpty(false);
-    setCadastralMatches([]);
-    if (!trimmed) {
-      setCadastralError("Enter a cadastral number.");
-      return;
-    }
-
-    setCadastralLoading(true);
-    try {
-      const response = await findParcelsByCadastralNumber(trimmed);
-      if (response.totalCount === 0 || response.results.length === 0) {
-        setCadastralEmpty(true);
-        return;
-      }
-      if (response.results.length === 1) {
-        await loadParcelDetails(response.results[0].id);
-        return;
-      }
-      setCadastralMatches(response.results);
-    } catch (err) {
-      if (err instanceof ApiClientError) {
-        setCadastralError(err.detail || err.title);
-      } else if (err instanceof Error) {
-        setCadastralError(err.message);
-      } else {
-        setCadastralError("Unable to search by cadastral number.");
-      }
-    } finally {
-      setCadastralLoading(false);
-    }
   }
 
   const catalogTotal = parcels.length;
@@ -449,19 +477,26 @@ export function ParcelIntelligenceView({
     (activePage - 1) * pageSize,
     activePage * pageSize,
   );
-  const supplementByParcelId = new Map(
-    supplement.map((row) => [row.parcelId, row]),
-  );
-
   const activeSummary =
     applied != null
       ? [
           applied.district.trim() ? applied.district : "All districts",
           applied.landUseLabel || null,
+          applied.cadastralNumber.trim()
+            ? `Cadastral ${applied.cadastralNumber.trim()}`
+            : null,
           `${catalogTotal} matching parcel${catalogTotal === 1 ? "" : "s"}`,
         ]
           .filter(Boolean)
           .join(" · ")
+      : null;
+
+  const leaseInterestHref =
+    parcel != null
+      ? buildPathPreservingResultsReturn(
+          `/land-intelligence/parcels/${parcel.id}/lease-interest`,
+          searchParams,
+        )
       : null;
 
   return (
@@ -469,13 +504,82 @@ export function ParcelIntelligenceView({
       <PageHeading
         title="Parcel Intelligence"
         subtitle=""
+        action={!showCatalog ? <BackToSuitableLandResultsLink /> : undefined}
       />
 
       {showCatalog ? (
+        <div
+          className={filterStyles.tabList}
+          role="tablist"
+          aria-label="Parcel intelligence views"
+        >
+          {PARCEL_INTELLIGENCE_TABS.map((tab) => {
+            const selected = workspaceTab === tab.value;
+            return (
+              <button
+                key={tab.value}
+                type="button"
+                role="tab"
+                id={`pi-tab-${tab.value}`}
+                aria-selected={selected}
+                aria-controls={`pi-panel-${tab.value}`}
+                className={
+                  selected
+                    ? `${filterStyles.tab} ${filterStyles.tabActive}`
+                    : filterStyles.tab
+                }
+                onClick={() => setWorkspaceTab(tab.value)}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+
+      {showCatalog && workspaceTab === "approved" ? (
+        <div
+          id="pi-panel-approved"
+          role="tabpanel"
+          aria-labelledby="pi-tab-approved"
+        >
+
+          {approvedLoading ? (
+            <LoadingState message="Loading approved parcels…" />
+          ) : null}
+          {approvedError ? <ErrorMessage message={approvedError} /> : null}
+          {!approvedLoading &&
+          !approvedError &&
+          approvedLoaded &&
+          approvedTotal === 0 ? (
+            <EmptyState
+              title="No approved preliminary requests yet"
+              description="When an authority approves a preliminary lease interest request, the parcel will appear here. Approval does not mean a lease has been executed or land reserved."
+            />
+          ) : null}
+          {!approvedLoading &&
+          !approvedError &&
+          approvedTotal > 0 ? (
+            <ApprovedParcelsCatalog
+              parcels={approvedParcels}
+              totalCount={approvedTotal}
+              currentPage={approvedPage}
+              pageSize={approvedPageSize}
+              onPageChange={setApprovedPage}
+              onPageSizeChange={(size) => {
+                setApprovedPageSize(size);
+                setApprovedPage(1);
+              }}
+            />
+          ) : null}
+        </div>
+      ) : null}
+
+      {showCatalog && workspaceTab === "indexed" ? (
         <form
           className={filterStyles.panel}
           aria-label="Parcel intelligence filters"
-          onSubmit={(event) => void handleFindParcel(event)}
+          onSubmit={handleApplyFilters}
         >
           <div className={filterStyles.row}>
             <div className={filterStyles.field}>
@@ -547,21 +651,13 @@ export function ParcelIntelligenceView({
                 id="pi-cadastral"
                 className={filterStyles.input}
                 value={cadastralQuery}
-                onChange={(e) => {
-                  setCadastralQuery(e.target.value);
-                  setCadastralEmpty(false);
-                  setCadastralError(null);
-                  setCadastralMatches([]);
-                }}
+                onChange={(e) => setCadastralQuery(e.target.value)}
                 placeholder="Enter cadastral number"
                 autoComplete="off"
-                disabled={cadastralLoading}
                 aria-describedby="pi-cadastral-hint"
               />
               <p id="pi-cadastral-hint" className={filterStyles.hint}>
-                {cadastralLoading
-                  ? "Searching…"
-                  : ""}
+               .
               </p>
             </div>
 
@@ -586,56 +682,21 @@ export function ParcelIntelligenceView({
         </form>
       ) : null}
 
-      {showCatalog && cadastralError ? (
-        <ErrorMessage message={cadastralError} />
-      ) : null}
-      {showCatalog && cadastralEmpty ? (
-        <EmptyState
-          title="No parcel was found with this cadastral number."
-          description="Check the number and try again. Do not use a parcel UUID."
-        />
-      ) : null}
-      {showCatalog && cadastralMatches.length > 1 ? (
-        <div className={filterStyles.matchesList} role="region" aria-label="Matching parcels">
-          <p className={filterStyles.matchesTitle}>
-            {cadastralMatches.length} parcels share this cadastral number. Select
-            one:
-          </p>
-          <ul className={filterStyles.matchesItems}>
-            {cadastralMatches.map((match) => (
-              <li key={match.id}>
-                <button
-                  type="button"
-                  className={filterStyles.matchButton}
-                  onClick={() => void loadParcelDetails(match.id)}
-                >
-                  <span>{match.cadastralNumber}</span>
-                  <span className={filterStyles.matchMeta}>
-                    {match.district}
-                  </span>
-                  <span className={filterStyles.matchMeta}>
-                    {sourceReportedLandUseDisplay(match.cadastralSource) ||
-                      "Source land use not recorded"}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-
-      {showCatalog && activeSummary ? (
+      {showCatalog && workspaceTab === "indexed" && activeSummary ? (
         <p className={filterStyles.summary} role="status">
           {activeSummary}
         </p>
       ) : null}
 
-      {showCatalog && listLoading ? (
+      {showCatalog && workspaceTab === "indexed" && listLoading ? (
         <LoadingState message="Loading available parcels…" />
       ) : null}
-      {showCatalog && listError ? <ErrorMessage message={listError} /> : null}
+      {showCatalog && workspaceTab === "indexed" && listError ? (
+        <ErrorMessage message={listError} />
+      ) : null}
 
       {showCatalog &&
+      workspaceTab === "indexed" &&
       !listLoading &&
       !listError &&
       filtersApplied &&
@@ -647,6 +708,7 @@ export function ParcelIntelligenceView({
       ) : null}
 
       {showCatalog &&
+      workspaceTab === "indexed" &&
       !listLoading &&
       !listError &&
       filtersApplied &&
@@ -657,7 +719,6 @@ export function ParcelIntelligenceView({
             totalCount={catalogTotal}
             selectedId={selectedId}
             onSelect={(id) => void loadParcelDetails(id)}
-            supplementByParcelId={supplementByParcelId}
             currentPage={activePage}
             pageSize={pageSize}
             onPageChange={setPage}
@@ -679,20 +740,15 @@ export function ParcelIntelligenceView({
             className="parcelFormRow"
             style={{ marginBottom: "1rem", flexWrap: "wrap", gap: "0.5rem" }}
           >
-            <SaveParcelButton parcelId={parcel.id} variant="secondary" />
             <Button
-              href={`/land-intelligence/parcels/${parcel.id}/lease-interest`}
+              href={leaseInterestHref ?? `/land-intelligence/parcels/${parcel.id}/lease-interest`}
               variant="primary"
             >
               Express preliminary interest
             </Button>
-            <Button href="/land-intelligence/shortlist" variant="secondary">
-              Open shortlist
-            </Button>
           </div>
           <ParcelDetails
             parcel={parcel}
-            constraints={constraints}
             relationships={relationships}
             relationshipsError={relationshipsError}
             relationshipsLoading={relationshipsLoading}

@@ -8,7 +8,8 @@ public sealed class LeaseInterestStatusTransitionsTests
     [Theory]
     [InlineData(LeaseInterestRequestStatus.PendingVerification, LeaseInterestRequestStatus.NeedsInformation, true)]
     [InlineData(LeaseInterestRequestStatus.PendingVerification, LeaseInterestRequestStatus.Declined, true)]
-    [InlineData(LeaseInterestRequestStatus.PendingVerification, LeaseInterestRequestStatus.ReferredToAuthority, true)]
+    [InlineData(LeaseInterestRequestStatus.PendingVerification, LeaseInterestRequestStatus.AwaitingValuation, true)]
+    [InlineData(LeaseInterestRequestStatus.PendingVerification, LeaseInterestRequestStatus.ReferredToAuthority, false)]
     [InlineData(LeaseInterestRequestStatus.NeedsInformation, LeaseInterestRequestStatus.PendingVerification, true)]
     [InlineData(LeaseInterestRequestStatus.Draft, LeaseInterestRequestStatus.PendingVerification, false)]
     [InlineData(LeaseInterestRequestStatus.PendingVerification, LeaseInterestRequestStatus.Draft, false)]
@@ -62,18 +63,25 @@ public sealed class LeaseInterestStatusTransitionsTests
     }
 
     [Fact]
-    public void ApplicantOutcomeSummary_Approved_RequiresFormalLeaseProcessing()
+    public void ApplicantOutcomeSummary_Approved_IsEmpty()
     {
         var summary = LeaseInterestStatusTransitions.ApplicantOutcomeSummary(
             LeaseInterestRequestStatus.ApprovedInPrinciple);
-        Assert.Contains("Formal lease processing is still required", summary, StringComparison.Ordinal);
-        Assert.Contains("Approved", summary, StringComparison.Ordinal);
+        Assert.Equal(string.Empty, summary);
+    }
+
+    [Fact]
+    public void ApplicantOutcomeSummary_PendingVerification_MentionsVerification()
+    {
+        var summary = LeaseInterestStatusTransitions.ApplicantOutcomeSummary(
+            LeaseInterestRequestStatus.PendingVerification);
+        Assert.Contains("verification", summary, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
     public void DecisionLabels_AreApprovedAndRejectedOnly()
     {
-        Assert.Equal("Approved", LeaseInterestAuthorityDecisionLabels.DecisionLabel(
+        Assert.Equal("Approved in principle", LeaseInterestAuthorityDecisionLabels.DecisionLabel(
             LeaseInterestAuthorityDecisionKind.Approved));
         Assert.Equal("Rejected", LeaseInterestAuthorityDecisionLabels.DecisionLabel(
             LeaseInterestAuthorityDecisionKind.Rejected));

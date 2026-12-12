@@ -4,7 +4,7 @@ import type {
 } from "../types/landIntelligence";
 import { landUseTypeLabels } from "../utils/enumMappings";
 import { sourceReportedLandUseDisplay } from "../utils/sourceReportedCadastre";
-import { formatArea } from "../utils/formatters";
+import { displayOrUnavailable, formatArea } from "../utils/formatters";
 import styles from "./ParcelCatalog.module.css";
 
 export const PARCEL_CATALOG_PAGE_SIZES = [20, 40, 60] as const;
@@ -16,7 +16,6 @@ export function ParcelCatalog({
   totalCount,
   selectedId,
   onSelect,
-  supplementByParcelId,
   currentPage = 1,
   pageSize = 20,
   onPageChange,
@@ -31,6 +30,7 @@ export function ParcelCatalog({
   pageSize?: number;
   onPageChange?: (page: number) => void;
   onPageSizeChange?: (pageSize: ParcelCatalogPageSize) => void;
+  onCadastralSearch?: (query: string) => void;
 }) {
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
   const activePage = Math.min(Math.max(1, currentPage), totalPages);
@@ -38,16 +38,39 @@ export function ParcelCatalog({
   const rangeEnd = Math.min(activePage * pageSize, totalCount);
   const showPager = Boolean(onPageChange);
 
+  const pageSizeControl = showPager ? (
+    <div className={styles.pageSizeControl}>
+      <label htmlFor="parcel-catalog-page-size">Rows per page</label>
+      <select
+        id="parcel-catalog-page-size"
+        className={styles.pageSizeSelect}
+        value={pageSize}
+        disabled={!onPageSizeChange}
+        onChange={(e) =>
+          onPageSizeChange?.(Number(e.target.value) as ParcelCatalogPageSize)
+        }
+      >
+        {PARCEL_CATALOG_PAGE_SIZES.map((size) => (
+          <option key={size} value={size}>
+            {size}
+          </option>
+        ))}
+      </select>
+    </div>
+  ) : null;
+
+  const rangeSummary =
+    totalCount === 0
+      ? "No indexed parcels"
+      : `Showing ${rangeStart}–${rangeEnd} of ${totalCount} indexed parcel${totalCount === 1 ? "" : "s"}`;
+
   return (
     <section className={styles.wrap} aria-label="Available land parcels">
       <div className={styles.header}>
         <h2 className={styles.title}>Indexed land parcels</h2>
-        <p className={styles.count}>
-          {totalCount === 0
-            ? "No indexed parcels"
-            : `Showing ${rangeStart}–${rangeEnd} of ${totalCount} indexed parcel${totalCount === 1 ? "" : "s"}`}
-        </p>
+        {pageSizeControl}
       </div>
+
       <div className={styles.tableScroll}>
         <table className={styles.table}>
           <thead>
@@ -55,17 +78,18 @@ export function ParcelCatalog({
               <th scope="col">Cadastral number</th>
               <th scope="col">District</th>
               <th scope="col">Source-reported land use</th>
-              <th scope="col">Project GIS classification</th>
+              <th scope="col">GN division index</th>
               <th scope="col">Area</th>
               <th scope="col">
                 <span className="sr-only">Actions</span>
               </th>
             </tr>
           </thead>
+
           <tbody>
             {parcels.map((parcel) => {
               const selected = selectedId === parcel.id;
-              const supplementRow = supplementByParcelId?.get(parcel.id);
+
               return (
                 <tr
                   key={parcel.id}
@@ -80,7 +104,9 @@ export function ParcelCatalog({
                       {parcel.cadastralNumber}
                     </button>
                   </td>
+
                   <td>{parcel.district}</td>
+
                   <td>
                     {parcel.cadastralSource
                       ? sourceReportedLandUseDisplay(parcel.cadastralSource) ||
@@ -90,22 +116,13 @@ export function ParcelCatalog({
                           "Not recorded")
                         : "Not recorded"}
                   </td>
+
                   <td>
-                    {supplementRow ? (
-                      <span title={supplementRow.classificationBasis}>
-                        {supplementRow.supplementGroup}
-                        <small style={{ display: "block" }}>
-                          {supplementRow.classificationBasis ===
-                          "GIS-derived LUPPD coverage (at least 80%)"
-                            ? `Project GIS · ${supplementRow.gisOverlapPercent.toFixed(1)}% mapped coverage`
-                            : "Project GIS · original source label"}
-                        </small>
-                      </span>
-                    ) : (
-                      "Not recorded"
-                    )}
+                    {displayOrUnavailable(parcel.cadastralSource?.gnIndex)}
                   </td>
+
                   <td>{formatArea(parcel.areaValue, parcel.areaUnit)}</td>
+
                   <td className={styles.actionsCell}>
                     <button
                       type="button"
@@ -114,6 +131,7 @@ export function ParcelCatalog({
                     >
                       View details
                     </button>
+
                     <a
                       className={styles.viewLink}
                       href={`/land-intelligence/knowledge-graph?parcelId=${parcel.id}`}
@@ -127,28 +145,13 @@ export function ParcelCatalog({
           </tbody>
         </table>
       </div>
-      {showPager ? (
-        <div className={styles.pagination}>
-          <div className={styles.pageSizeControl}>
-            <label htmlFor="parcel-catalog-page-size">Rows per page</label>
-            <select
-              id="parcel-catalog-page-size"
-              className={styles.pageSizeSelect}
-              value={pageSize}
-              disabled={!onPageSizeChange}
-              onChange={(e) =>
-                onPageSizeChange?.(
-                  Number(e.target.value) as ParcelCatalogPageSize,
-                )
-              }
-            >
-              {PARCEL_CATALOG_PAGE_SIZES.map((size) => (
-                <option key={size} value={size}>
-                  {size}
-                </option>
-              ))}
-            </select>
-          </div>
+
+      <div className={styles.pagination}>
+        <p className={styles.count} role="status">
+          {rangeSummary}
+        </p>
+
+        {showPager ? (
           <div className={styles.pageNav}>
             <button
               type="button"
@@ -159,9 +162,11 @@ export function ParcelCatalog({
             >
               Previous
             </button>
+
             <span className={styles.pageInfo}>
               Page {activePage} of {totalPages}
             </span>
+
             <button
               type="button"
               className={styles.pageButton}
@@ -172,8 +177,8 @@ export function ParcelCatalog({
               Next
             </button>
           </div>
-        </div>
-      ) : null}
+        ) : null}
+      </div>
     </section>
   );
 }

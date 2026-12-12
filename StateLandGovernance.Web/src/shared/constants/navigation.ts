@@ -45,31 +45,91 @@ export const component01NavItems: NavItem[] = [
 
 /** Shown only when the API research-demo officer NIC lookup gate is active. */
 export const officerLeaseInterestLookupNavItem: NavItem = {
-  label: "Officer NIC lookup (Research demo)",
+  label: "Applicants lookup",
   href: `${LAND_INTELLIGENCE_BASE}/officer/lease-interest-lookup`,
   icon: "⚑",
 };
 
 export const officerLeaseInterestQueueNavItem: NavItem = {
-  label: "Officer verification queue (Research demo)",
+  label: "Verification queue",
   href: `${LAND_INTELLIGENCE_BASE}/officer/lease-interest-queue`,
   icon: "⚑",
 };
 
+export const officerLeaseInterestValuationQueueNavItem: NavItem = {
+  label: "Officer valuation queue",
+  href: `${LAND_INTELLIGENCE_BASE}/officer/lease-interest-valuation-queue`,
+  icon: "⚑",
+};
+
 export const authorityLeaseInterestQueueNavItem: NavItem = {
-  label: "Authority review queue (Research demo)",
+  label: "Authority review queue",
   href: `${LAND_INTELLIGENCE_BASE}/authority/lease-interest-queue`,
   icon: "⚖",
 };
 
+/** Full Component 1 sidebar: applicant, officer, and authority routes (research demo). */
+export function landIntelligenceFullNavItems(): NavItem[] {
+  const extras = [
+    officerLeaseInterestQueueNavItem,
+    officerLeaseInterestValuationQueueNavItem,
+    officerLeaseInterestLookupNavItem,
+    authorityLeaseInterestQueueNavItem,
+  ];
+  const seen = new Set(component01NavItems.map((item) => item.href));
+  const merged: NavItem[] = [...component01NavItems];
+  for (const item of extras) {
+    if (!seen.has(item.href)) {
+      seen.add(item.href);
+      merged.push(item);
+    }
+  }
+  return merged;
+}
+
+export const LEASE_FILE_WORKSPACE_BASE = "/lease-file-workspace";
+
+export const leaseFileWorkspaceNavItems: NavItem[] = [
+  {
+    label: "File search",
+    href: `${LEASE_FILE_WORKSPACE_BASE}/file-search`,
+    icon: "⌕",
+    primary: true,
+  },
+  {
+    label: "Required documents",
+    href: `${LEASE_FILE_WORKSPACE_BASE}/required-documents`,
+    icon: "☰",
+  },
+  {
+    label: "Agency clearance",
+    href: `${LEASE_FILE_WORKSPACE_BASE}/agency-clearance`,
+    icon: "⚑",
+  },
+  {
+    label: "Procedure progress",
+    href: `${LEASE_FILE_WORKSPACE_BASE}/procedure-progress`,
+    icon: "◎",
+  },
+];
+
 export const WORKFLOW_GOVERNANCE_BASE = "/workflow-governance";
 
 export const applicantWorkflowNavItems: NavItem[] = [
-  { label: "My applications", href: `${WORKFLOW_GOVERNANCE_BASE}/applicant/cases`, icon: "01" },
-  { label: "Upload application", href: `${WORKFLOW_GOVERNANCE_BASE}/applicant/intake`, icon: "02", primary: true },
+  {
+    label: "My applications",
+    href: `${WORKFLOW_GOVERNANCE_BASE}/applicant/cases`,
+    icon: "01",
+  },
+  {
+    label: "Upload application",
+    href: `${WORKFLOW_GOVERNANCE_BASE}/applicant/intake`,
+    icon: "02",
+    primary: true,
+  },
 ];
 
-/** The ordinary DS review workspace.  Assignment is intentionally absent. */
+/** The ordinary DS review workspace. Assignment is intentionally absent. */
 export const dsOfficerWorkflowNavItems: NavItem[] = [
   {
     label: "My case queue",
@@ -81,15 +141,27 @@ export const dsOfficerWorkflowNavItems: NavItem[] = [
 
 /** Senior DS staff see assignment visibility only, never the fact-review workspace. */
 export const seniorDsWorkflowNavItems: NavItem[] = [
-  { label: "Unassigned cases", href: `${WORKFLOW_GOVERNANCE_BASE}/assignments`, icon: "01", primary: true },
-  { label: "Assigned cases", href: `${WORKFLOW_GOVERNANCE_BASE}/assignments?view=assigned`, icon: "02" },
+  {
+    label: "Unassigned cases",
+    href: `${WORKFLOW_GOVERNANCE_BASE}/assignments`,
+    icon: "01",
+    primary: true,
+  },
+  {
+    label: "Assigned cases",
+    href: `${WORKFLOW_GOVERNANCE_BASE}/assignments?view=assigned`,
+    icon: "02",
+  },
 ];
 
 /** Compatibility export for existing callers. */
 export const officerWorkflowNavItems = dsOfficerWorkflowNavItems;
 
 /** Fallback before a local session is resolved. Sidebar selects the role-specific set. */
-export const workflowGovernanceNavItems: NavItem[] = [...applicantWorkflowNavItems, ...officerWorkflowNavItems];
+export const workflowGovernanceNavItems: NavItem[] = [
+  ...applicantWorkflowNavItems,
+  ...officerWorkflowNavItems,
+];
 
 export const moduleLandingLinks = [
   {
@@ -102,6 +174,12 @@ export const moduleLandingLinks = [
     id: "component-02",
     title: "Financial Intelligence & Proposal Support",
     href: "/component-02",
+    available: true,
+  },
+  {
+    id: "lease-file-workspace",
+    title: "Lease File Workspace",
+    href: `${LEASE_FILE_WORKSPACE_BASE}/file-search`,
     available: true,
   },
   {

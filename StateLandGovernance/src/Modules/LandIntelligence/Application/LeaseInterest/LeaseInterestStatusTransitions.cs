@@ -24,11 +24,11 @@ public static class LeaseInterestStatusTransitions
             LeaseInterestRequestStatus.PendingVerification => next is
                 LeaseInterestRequestStatus.NeedsInformation
                 or LeaseInterestRequestStatus.Declined
-                or LeaseInterestRequestStatus.ReferredToAuthority,
+                or LeaseInterestRequestStatus.AwaitingValuation,
             LeaseInterestRequestStatus.NeedsInformation => next is
                 LeaseInterestRequestStatus.PendingVerification
                 or LeaseInterestRequestStatus.Declined
-                or LeaseInterestRequestStatus.ReferredToAuthority,
+                or LeaseInterestRequestStatus.AwaitingValuation,
             _ => false,
         };
 
@@ -84,19 +84,23 @@ public static class LeaseInterestStatusTransitions
         status switch
         {
             LeaseInterestRequestStatus.Draft =>
-                "Draft — not submitted. This is not a reservation or lease.",
+                "Draft — not submitted.",
             LeaseInterestRequestStatus.Submitted =>
                 "Submitted — awaiting officer queue (preliminary interest only).",
             LeaseInterestRequestStatus.PendingVerification =>
-                "Pending officer verification. Your expression of interest is not a reservation or lease approval.",
+                "Submitted — awaiting officer verification (preliminary interest only).",
             LeaseInterestRequestStatus.NeedsInformation =>
                 "More information is required before officer verification can continue.",
             LeaseInterestRequestStatus.Declined =>
-                "Rejected after review. This is not a court decision and does not reserve land.",
+                "Rejected after review.",
+            LeaseInterestRequestStatus.AwaitingValuation =>
+                "Verification complete — awaiting officer valuation.",
             LeaseInterestRequestStatus.ReferredToAuthority =>
-                "Referred for authority follow-up. An officer valuation may be recorded; this does not create a lease.",
-            LeaseInterestRequestStatus.ApprovedInPrinciple =>
-                "Approved as a preliminary project decision only. Formal lease processing is still required. This does not create a lease, reserve land, or constitute official government approval.",
+                "Valuation recorded — awaiting authority decision (preliminary only; not a lease or reservation).",
+            LeaseInterestRequestStatus.ApprovedInPrinciple => string.Empty,
+            LeaseInterestRequestStatus.ClosedAnotherPreliminaryApproved =>
+                "Closed — another preliminary request for this parcel was approved in principle. " +
+                "This is not a rejection of your proposal on its merits.",
             _ => "Status unknown.",
         };
 }

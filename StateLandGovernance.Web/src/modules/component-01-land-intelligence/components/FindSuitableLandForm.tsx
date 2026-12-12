@@ -1,13 +1,21 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { ApiClientError } from "@/lib/apiClient";
 import { Button } from "@/shared/components/Button";
 import { ErrorMessage } from "@/shared/components/ErrorMessage";
 import {
   getLandIntelligenceGisCoverage,
   listCanonicalLandUseOptions,
+  listGramaNiladhariDivisionOptions,
   listSourceReportedLandUseOptions,
   listResearchSupplement,
   searchRecommendations,
@@ -34,6 +42,8 @@ import { landUseTypeLabels, landUseTypeOptions } from "../utils/enumMappings";
 import {
   buildRecommendationSearchParams,
   buildRequestFromFormState,
+  DEFAULT_FIND_SUITABLE_MAX_RESULTS,
+  normalizeStoredFindSuitableMaxResults,
 } from "../utils/recommendationSearchState";
 import {
   convertTargetAreaToHectares,
@@ -49,10 +59,10 @@ const initialState: FindSuitableLandFormState = {
   targetAreaValue: "",
   targetAreaUnit: "hectares",
   preferredProvince: "",
-  preferredDistrict: "Colombo",
-  preferredDivisionalSecretariat: "",
+  preferredDistrict: "",
+  preferredGramaNiladhariDivision: "",
   sourceReportedLandUse: "",
-  maxResults: "30",
+  maxResults: DEFAULT_FIND_SUITABLE_MAX_RESULTS,
 };
 
 type FormSnapshot = {
@@ -72,7 +82,7 @@ type FieldErrors = Partial<
 
 type EvidenceStatus = "Available" | "Partial coverage" | "Unavailable";
 
-let formSnapshot: FormSnapshot | null = null;
+let formSnapshot: FormSnapshot = { raw: null, value: initialState };
 
 function parseStoredForm(raw: string | null): FindSuitableLandFormState {
   if (!raw) {
@@ -98,15 +108,16 @@ function parseStoredForm(raw: string | null): FindSuitableLandFormState {
         "",
       targetAreaUnit: parseTargetAreaInputUnit(parsed.targetAreaUnit),
       preferredProvince: parsed.preferredProvince ?? "",
-      preferredDistrict: parsed.preferredDistrict ?? "Colombo",
-      preferredDivisionalSecretariat:
-        parsed.preferredDivisionalSecretariat ?? "",
+      preferredDistrict: parsed.preferredDistrict ?? "",
+      preferredGramaNiladhariDivision:
+        parsed.preferredGramaNiladhariDivision ??
+        (parsed as { preferredDivisionalSecretariat?: string })
+          .preferredDivisionalSecretariat ??
+        "",
       sourceReportedLandUse: normalizeLandUseFilterValue(
         parsed.sourceReportedLandUse ?? "",
       ),
-      maxResults: parsed.sourceReportedLandUse === "75" && parsed.maxResults === "10"
-        ? "30"
-        : parsed.maxResults ?? "30",
+      maxResults: normalizeStoredFindSuitableMaxResults(parsed.maxResults),
     };
   } catch {
     return initialState;
@@ -114,13 +125,7 @@ function parseStoredForm(raw: string | null): FindSuitableLandFormState {
 }
 
 function getFormSnapshot(): FindSuitableLandFormState {
-  const raw = sessionStorage.getItem(FIND_SUITABLE_LAND_FORM_SESSION_KEY);
-  if (formSnapshot && formSnapshot.raw === raw) {
-    return formSnapshot.value;
-  }
-  const value = parseStoredForm(raw);
-  formSnapshot = { raw, value };
-  return value;
+  return formSnapshot.value;
 }
 
 function getServerFormSnapshot(): FindSuitableLandFormState {
@@ -138,19 +143,34 @@ function subscribeFormStore(onStoreChange: () => void) {
 }
 
 function writeFormStore(next: FindSuitableLandFormState | null) {
+  formSnapshot = { raw: null, value: next ?? initialState };
   try {
     if (next === null) {
       sessionStorage.removeItem(FIND_SUITABLE_LAND_FORM_SESSION_KEY);
-      formSnapshot = { raw: null, value: initialState };
     } else {
-      const raw = JSON.stringify(next);
-      sessionStorage.setItem(FIND_SUITABLE_LAND_FORM_SESSION_KEY, raw);
-      formSnapshot = { raw, value: next };
+      sessionStorage.setItem(
+        FIND_SUITABLE_LAND_FORM_SESSION_KEY,
+        JSON.stringify(next),
+      );
     }
   } catch {
-    formSnapshot = { raw: null, value: next ?? initialState };
+    // ignore private mode
   }
   window.dispatchEvent(new Event(FORM_STORE_EVENT));
+}
+
+function resetFormStoreToDefaults() {
+  writeFormStore(null);
+}
+
+function restoreFormStoreFromSession() {
+  try {
+    const raw = sessionStorage.getItem(FIND_SUITABLE_LAND_FORM_SESSION_KEY);
+    formSnapshot = { raw, value: parseStoredForm(raw) };
+    window.dispatchEvent(new Event(FORM_STORE_EVENT));
+  } catch {
+    resetFormStoreToDefaults();
+  }
 }
 
 function statusClass(status: EvidenceStatus): string {
@@ -184,6 +204,21 @@ function buildSummary(form: FindSuitableLandFormState): string {
   return parts.join(" • ");
 }
 
+function hasValidTargetArea(form: FindSuitableLandFormState): boolean {
+  const areaValue = form.targetAreaValue.trim();
+  if (areaValue === "") {
+    return false;
+  }
+  if (!/^[0-9]*\.?[0-9]+$/.test(areaValue)) {
+    return false;
+  }
+  const parsedArea = Number.parseFloat(areaValue);
+  if (Number.isNaN(parsedArea) || parsedArea <= 0) {
+    return false;
+  }
+  return convertTargetAreaToHectares(parsedArea, form.targetAreaUnit) !== null;
+}
+
 export function FindSuitableLandForm() {
   const router = useRouter();
   const stored = useSyncExternalStore(
@@ -205,6 +240,13 @@ export function FindSuitableLandForm() {
   >([]);
   const [sourceLandUseChecked, setSourceLandUseChecked] = useState(false);
   const [gisCoverage, setGisCoverage] = useState<LandIntelligenceGisCoverageResponse | null>(null);
+  const [gnDivisionOptions, setGnDivisionOptions] = useState<string[]>([]);
+  const [gnOptionsLoading, setGnOptionsLoading] = useState(false);
+  const [gnDivisionInput, setGnDivisionInput] = useState("");
+  const [gnDivisionOpen, setGnDivisionOpen] = useState(false);
+  const [gnDivisionMenuAbove, setGnDivisionMenuAbove] = useState(false);
+  const gnDivisionDropdownRef = useRef<HTMLDivElement>(null);
+  const gnDivisionInputRef = useRef<HTMLInputElement>(null);
   const [landUseOpen, setLandUseOpen] = useState(false);
   const [landUseMenuAbove, setLandUseMenuAbove] = useState(false);
   const landUseDropdownRef = useRef<HTMLDivElement>(null);
@@ -213,6 +255,11 @@ export function FindSuitableLandForm() {
   const persist = useCallback((next: FindSuitableLandFormState) => {
     setDraft(next);
     writeFormStore(next);
+  }, []);
+
+  useEffect(() => {
+    restoreFormStoreFromSession();
+    setDraft(null);
   }, []);
 
   function updateField<K extends keyof FindSuitableLandFormState>(
@@ -254,6 +301,103 @@ export function FindSuitableLandForm() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const district = form.preferredDistrict.trim();
+    setGnOptionsLoading(true);
+    void listGramaNiladhariDivisionOptions(district || undefined)
+      .then((options) => {
+        if (!cancelled) {
+          setGnDivisionOptions(options);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setGnDivisionOptions([]);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setGnOptionsLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [form.preferredDistrict]);
+
+  useEffect(() => {
+    setGnDivisionInput(form.preferredGramaNiladhariDivision);
+  }, [form.preferredGramaNiladhariDivision]);
+
+  const gnDivisionFilter = gnDivisionInput.trim().toLowerCase();
+  const filteredGnDivisionOptions = useMemo(() => {
+    const matches = gnDivisionFilter
+      ? gnDivisionOptions.filter((name) =>
+          name.toLowerCase().includes(gnDivisionFilter),
+        )
+      : gnDivisionOptions;
+    return matches.slice(0, 60);
+  }, [gnDivisionOptions, gnDivisionFilter]);
+  const gnDivisionMatchesTruncated =
+    gnDivisionFilter.length > 0 &&
+    gnDivisionOptions.filter((name) =>
+      name.toLowerCase().includes(gnDivisionFilter),
+    ).length > filteredGnDivisionOptions.length;
+
+  useEffect(() => {
+    if (!gnDivisionOpen) {
+      return;
+    }
+    const closeOnOutside = (event: PointerEvent | FocusEvent) => {
+      if (!gnDivisionDropdownRef.current?.contains(event.target as Node)) {
+        setGnDivisionOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", closeOnOutside);
+    document.addEventListener("focusin", closeOnOutside);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutside);
+      document.removeEventListener("focusin", closeOnOutside);
+    };
+  }, [gnDivisionOpen]);
+
+  function showGnDivisionMenu() {
+    const rect = gnDivisionInputRef.current?.getBoundingClientRect();
+    if (rect) {
+      const roomBelow = window.innerHeight - rect.bottom;
+      setGnDivisionMenuAbove(
+        roomBelow < Math.min(280, window.innerHeight * 0.4) &&
+          rect.top > roomBelow,
+      );
+    }
+    setGnDivisionOpen(true);
+  }
+
+  function selectGnDivision(name: string) {
+    setGnDivisionInput(name);
+    updateField("preferredGramaNiladhariDivision", name);
+    setGnDivisionOpen(false);
+    gnDivisionInputRef.current?.focus();
+  }
+
+  function commitGnDivisionInputOnBlur() {
+    const trimmed = gnDivisionInput.trim();
+    if (!trimmed) {
+      updateField("preferredGramaNiladhariDivision", "");
+      return;
+    }
+    const exact = gnDivisionOptions.find(
+      (name) => name.toLowerCase() === trimmed.toLowerCase(),
+    );
+    if (exact) {
+      setGnDivisionInput(exact);
+      updateField("preferredGramaNiladhariDivision", exact);
+      return;
+    }
+    updateField("preferredGramaNiladhariDivision", "");
+  }
 
   // One canonical list; counts are distinct parcel ids supplied by the API.
   const landUseChoices = buildCanonicalLandUseChoices(canonicalLandUseOptions);
@@ -332,7 +476,7 @@ export function FindSuitableLandForm() {
       label: "Hard legal / environmental restrictions",
       status: gisCoverage.intelligenceLayers.some(l => l.layerKey === "legal_restrictions")
         ? "Available"
-        : "Partial coverage",
+        : "Unavailable",
     });
     evidence.push({
       label: "Source-reported claimant screening",
@@ -363,18 +507,16 @@ export function FindSuitableLandForm() {
       next.requiredPurpose = "Select a required purpose to continue.";
     }
     const areaValue = form.targetAreaValue.trim();
-    if (areaValue !== "") {
-      // Reject if contains non-numeric characters (except decimal point)
-      if (!/^[0-9]*\.?[0-9]+$/.test(areaValue)) {
-        next.targetAreaValue = "Enter a valid positive number (e.g., 0.05 or 5).";
-      } else {
-        const parsedArea = Number.parseFloat(areaValue);
-        if (Number.isNaN(parsedArea) || parsedArea <= 0) {
-          next.targetAreaValue =
-            "Enter a target area greater than zero, or leave blank.";
-        } else if (convertTargetAreaToHectares(parsedArea, form.targetAreaUnit) === null) {
-          next.targetAreaValue = "Could not convert the target area to hectares.";
-        }
+    if (areaValue === "") {
+      next.targetAreaValue = "Enter a target area to continue.";
+    } else if (!/^[0-9]*\.?[0-9]+$/.test(areaValue)) {
+      next.targetAreaValue = "Enter a valid positive number (e.g., 0.05 or 5).";
+    } else {
+      const parsedArea = Number.parseFloat(areaValue);
+      if (Number.isNaN(parsedArea) || parsedArea <= 0) {
+        next.targetAreaValue = "Enter a target area greater than zero.";
+      } else if (convertTargetAreaToHectares(parsedArea, form.targetAreaUnit) === null) {
+        next.targetAreaValue = "Could not convert the target area to hectares.";
       }
     }
     patchFieldErrors(["requiredPurpose", "targetAreaValue"], next);
@@ -403,8 +545,8 @@ export function FindSuitableLandForm() {
   }
 
   function handleClear() {
-    setDraft(initialState);
-    writeFormStore(null);
+    resetFormStoreToDefaults();
+    setDraft(null);
     setError(null);
     setFieldErrors({});
   }
@@ -441,8 +583,8 @@ export function FindSuitableLandForm() {
         RECOMMENDATIONS_SESSION_KEY,
         JSON.stringify(payload),
       );
-      window.dispatchEvent(new Event("component01.recommendations"));
       writeFormStore(submitForm);
+      window.dispatchEvent(new Event("component01.recommendations"));
 
       const params = buildRecommendationSearchParams(request, submitForm);
       router.push(`/land-intelligence/recommendations?${params.toString()}`);
@@ -460,7 +602,10 @@ export function FindSuitableLandForm() {
   }
 
   const summary = buildSummary(form);
-  const canSearch = isSupportedLandUseType(form.requiredPurpose) && !submitting;
+  const canSearch =
+    isSupportedLandUseType(form.requiredPurpose) &&
+    hasValidTargetArea(form) &&
+    !submitting;
 
   return (
     <form className={styles.layout} onSubmit={handleSubmit} noValidate>
@@ -476,7 +621,7 @@ export function FindSuitableLandForm() {
             <div className={styles.grid}>
               <div className={styles.field}>
                 <label className={styles.label} htmlFor="requiredPurpose">
-                  Required purpose{" "}
+                  Required Purpose{" "}
                   <span className={styles.required} aria-hidden="true">
                     *
                   </span>
@@ -519,8 +664,10 @@ export function FindSuitableLandForm() {
 
               <div className={styles.field}>
                 <label className={styles.label} htmlFor="targetAreaValue">
-                  Target area
-                  <span className={styles.optionalTag}>Optional</span>
+                  Target Area{" "}
+                  <span className={styles.required} aria-hidden="true">
+                    *
+                  </span>
                 </label>
                 <div className={styles.areaWrap}>
                   <input
@@ -532,6 +679,8 @@ export function FindSuitableLandForm() {
                       updateField("targetAreaValue", e.target.value)
                     }
                     placeholder="e.g. 0.05"
+                    required
+                    aria-required="true"
                     aria-invalid={Boolean(fieldErrors.targetAreaValue)}
                     aria-describedby="target-area-hint target-area-error"
                   />
@@ -569,16 +718,48 @@ export function FindSuitableLandForm() {
 
           <section className={styles.panel} aria-labelledby="location-heading">
             <h2 id="location-heading" className={styles.panelTitle}>
-              2. Location &amp; size
+              2. Location 
             </h2>
             <p className={styles.panelSubtitle}>
               
             </p>
             <div className={styles.grid}>
               <div className={styles.field}>
+                <label className={styles.label} htmlFor="preferredProvince">
+                  Preferred Province
+                </label>
+                {gisCoverage && gisCoverage.indexedDistricts.length > 0 ? (
+                  <select
+                    id="preferredProvince"
+                    className={styles.select}
+                    value={form.preferredProvince}
+                    onChange={(e) =>
+                      updateField("preferredProvince", e.target.value)
+                    }
+                  >
+                    <option value="">All Provinces</option>
+                    {[...new Set(gisCoverage.indexedDistricts.map(d => d.province))].map((province) => (
+                      <option key={province} value={province}>
+                        {province}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    id="preferredProvince"
+                    className={styles.input}
+                    value={form.preferredProvince}
+                    onChange={(e) =>
+                      updateField("preferredProvince", e.target.value)
+                    }
+                    placeholder="e.g. Western"
+                  />
+                )}
+              </div>
+
+              <div className={styles.field}>
                 <label className={styles.label} htmlFor="preferredDistrict">
-                  Preferred district
-                  <span className={styles.optionalTag}>Optional</span>
+                  Preferred District
                 </label>
                 {availableDistricts.length > 0 ? (
                   <select
@@ -586,11 +767,15 @@ export function FindSuitableLandForm() {
                     className={styles.select}
                     value={form.preferredDistrict}
                     onChange={(e) =>
-                      updateField("preferredDistrict", e.target.value)
+                      persist({
+                        ...form,
+                        preferredDistrict: e.target.value,
+                        preferredGramaNiladhariDivision: "",
+                      })
                     }
                     aria-describedby="district-hint"
                   >
-                    <option value="">All indexed districts</option>
+                    <option value="">All Districts</option>
                     {availableDistricts.map((district) => (
                       <option key={district} value={district}>
                         {district}
@@ -617,67 +802,132 @@ export function FindSuitableLandForm() {
               </div>
 
               <div className={styles.field}>
-                <label className={styles.label} htmlFor="preferredProvince">
-                  Preferred province
-                  <span className={styles.optionalTag}>Optional</span>
-                </label>
-                {gisCoverage && gisCoverage.indexedDistricts.length > 0 ? (
-                  <select
-                    id="preferredProvince"
-                    className={styles.select}
-                    value={form.preferredProvince}
-                    onChange={(e) =>
-                      updateField("preferredProvince", e.target.value)
-                    }
-                  >
-                    <option value="">All indexed provinces</option>
-                    {[...new Set(gisCoverage.indexedDistricts.map(d => d.province))].map((province) => (
-                      <option key={province} value={province}>
-                        {province}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <input
-                    id="preferredProvince"
-                    className={styles.input}
-                    value={form.preferredProvince}
-                    onChange={(e) =>
-                      updateField("preferredProvince", e.target.value)
-                    }
-                    placeholder="e.g. Western"
-                  />
-                )}
-              </div>
-
-              <div className={styles.field}>
                 <label
                   className={styles.label}
-                  htmlFor="preferredDivisionalSecretariat"
+                  htmlFor="preferredGramaNiladhariDivision"
                 >
-                  Divisional secretariat
-                  <span className={styles.optionalTag}>Optional</span>
+                  Grama Niladhari Division
                 </label>
-                <input
-                  id="preferredDivisionalSecretariat"
-                  className={styles.input}
-                  value={form.preferredDivisionalSecretariat}
-                  onChange={(e) =>
-                    updateField(
-                      "preferredDivisionalSecretariat",
-                      e.target.value,
-                    )
-                  }
-                  placeholder="Optional"
-                  disabled
-                  aria-disabled="true"
-                />
+                <div
+                  className={styles.landUseDropdown}
+                  ref={gnDivisionDropdownRef}
+                >
+                  <input
+                    id="preferredGramaNiladhariDivision"
+                    ref={gnDivisionInputRef}
+                    type="text"
+                    className={styles.input}
+                    role="combobox"
+                    aria-expanded={gnDivisionOpen}
+                    aria-controls="gn-division-options"
+                    aria-autocomplete="list"
+                    aria-describedby="gn-division-hint"
+                    disabled={gnOptionsLoading}
+                    placeholder={
+                      gnOptionsLoading
+                        ? "Loading divisions…"
+                        : "Type to search GN division"
+                    }
+                    value={gnDivisionInput}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      setGnDivisionInput(value);
+                      showGnDivisionMenu();
+                      const exact = gnDivisionOptions.find(
+                        (name) =>
+                          name.toLowerCase() === value.trim().toLowerCase(),
+                      );
+                      updateField(
+                        "preferredGramaNiladhariDivision",
+                        exact ?? "",
+                      );
+                    }}
+                    onFocus={() => showGnDivisionMenu()}
+                    onBlur={() => {
+                      window.setTimeout(() => {
+                        if (
+                          gnDivisionDropdownRef.current?.contains(
+                            document.activeElement,
+                          )
+                        ) {
+                          return;
+                        }
+                        commitGnDivisionInputOnBlur();
+                        setGnDivisionOpen(false);
+                      }, 0);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === "Escape") {
+                        event.preventDefault();
+                        setGnDivisionOpen(false);
+                      } else if (
+                        event.key === "ArrowDown" &&
+                        !gnDivisionOpen &&
+                        !gnOptionsLoading
+                      ) {
+                        event.preventDefault();
+                        showGnDivisionMenu();
+                      }
+                    }}
+                  />
+                  {gnDivisionOpen && !gnOptionsLoading ? (
+                    <div
+                      id="gn-division-options"
+                      className={`${styles.landUseMenu} ${gnDivisionMenuAbove ? styles.landUseMenuAbove : ""}`}
+                      role="listbox"
+                      aria-label="Grama Niladhari division"
+                    >
+                      <button
+                        type="button"
+                        role="option"
+                        className={styles.landUseOption}
+                        aria-selected={!form.preferredGramaNiladhariDivision}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => selectGnDivision("")}
+                      >
+                        <span>Any GN division</span>
+                      </button>
+                      {filteredGnDivisionOptions.length === 0 ? (
+                        <p className={styles.landUseEmpty} role="status">
+                          No divisions match your search.
+                        </p>
+                      ) : (
+                        filteredGnDivisionOptions.map((name) => (
+                          <button
+                            key={name}
+                            type="button"
+                            role="option"
+                            className={styles.landUseOption}
+                            aria-selected={
+                              form.preferredGramaNiladhariDivision === name
+                            }
+                            onMouseDown={(event) => event.preventDefault()}
+                            onClick={() => selectGnDivision(name)}
+                          >
+                            <span>{name}</span>
+                          </button>
+                        ))
+                      )}
+                      {gnDivisionMatchesTruncated ? (
+                        <p className={styles.landUseEmpty} role="status">
+                          Keep typing to narrow the list.
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+                <p id="gn-division-hint" className={styles.hint}>
+                  {gnOptionsLoading
+                    ? ""
+                    : gnDivisionOptions.length === 0
+                      ? "No GN divisions for the selected district."
+                      : "Type part of the name, then choose a match from the list."}
+                </p>
               </div>
 
               <div className={styles.field}>
                 <label className={styles.label} htmlFor="maxResults">
-                  Maximum results to show
-                  <span className={styles.optionalTag}>Optional</span>
+                  Maximum Results to Show
                 </label>
                 <input
                   id="maxResults"
@@ -704,14 +954,13 @@ export function FindSuitableLandForm() {
 
           <section className={styles.panel} aria-labelledby="source-heading">
             <h2 id="source-heading" className={styles.panelTitle}>
-              3. Source filters
+              3. Source Filters
             </h2>
             
             <div className={styles.grid}>
               <div className={`${styles.field} ${styles.fullWidth}`}>
                 <label className={styles.label} htmlFor="sourceReportedLandUse">
-                  Land use
-                  <span className={styles.optionalTag}>Optional</span>
+                  Land Use
                 </label>
                 <div className={styles.landUseDropdown} ref={landUseDropdownRef}>
                   <button
@@ -744,7 +993,7 @@ export function FindSuitableLandForm() {
                       ? "Unavailable for current coverage"
                       : selectedLandUseChoice
                         ? `${selectedLandUseChoice.label} (${selectedLandUseChoice.count})`
-                        : "All land uses"}</span>
+                        : "All Land Uses"}</span>
                     <span className={styles.landUseChevron} aria-hidden="true">▾</span>
                   </button>
                   {landUseOpen && !sourceLandUseDisabled ? (
@@ -790,13 +1039,7 @@ export function FindSuitableLandForm() {
                     Land-use options could not be loaded. Refresh the page after
                     confirming that the Land Intelligence API is running.
                   </p>
-                ) : (
-                  <p id="source-land-use-hint" className={styles.hint}>
-                    {selectedLandUseChoice
-                      ? "Matches the original cadastral land use or the project GIS classification. Both stay visible in parcel details."
-                      : ""}
-                  </p>
-                )}
+                ) : null}
                 {fieldErrors.sourceReportedLandUse ? (
                   <p className={styles.fieldError} role="alert">
                     {fieldErrors.sourceReportedLandUse}
@@ -837,10 +1080,7 @@ export function FindSuitableLandForm() {
                 </li>
               ))}
             </ul>
-            <p className={styles.sideNote}>
-              Partial coverage means some parcels may lack that layer. Missing
-              evidence is never treated as a positive match.
-            </p>
+
           </>
         ) : (
           <p className={styles.sideNote}>
@@ -854,6 +1094,10 @@ export function FindSuitableLandForm() {
           {form.requiredPurpose === "" ? (
             <span className={styles.summaryMuted}>
               Select a required purpose to enable search.
+            </span>
+          ) : !hasValidTargetArea(form) ? (
+            <span className={styles.summaryMuted}>
+              Enter a target area to enable search.
             </span>
           ) : (
             <span>{summary}</span>
