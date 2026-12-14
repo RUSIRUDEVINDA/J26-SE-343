@@ -25,7 +25,7 @@ public sealed class ComplaintSandboxWriteGateTests
     [InlineData("Staging", true)]
     public async Task Sandbox_DefaultDisabledOrNonDevelopment_DoesNotReachClassifier(string environment, bool optIn)
     {
-        var controller = new GovernanceIntelligenceController(null!, null!, null!, null!, null!, null!)
+        var controller = new GovernanceIntelligenceController(null!, null!, null!)
         { ControllerContext = new() { HttpContext = new DefaultHttpContext() } };
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         { ["GovernanceIntelligence:ComplaintSandbox:WritesEnabled"] = optIn.ToString() }).Build();
