@@ -149,10 +149,7 @@ builder.Services.Replace(
 
 builder.Services.AddTransient<EvaluateComplianceCommandHandler>();
 builder.Services.AddGovernanceConflictDetection();
-builder.Services.AddGovernanceRiskIntelligence();
 builder.Services.AddExplainableGovernanceEngine();
-builder.Services.AddGovernanceConsensusEngine();
-builder.Services.AddConditionalGovernanceVerification();
 builder.Services.AddEarlyGovernanceScreening();
 builder.Services.AddLeaseApprovalTimingMonitoring();
 builder.Services.AddGovernanceScreeningOrchestration();

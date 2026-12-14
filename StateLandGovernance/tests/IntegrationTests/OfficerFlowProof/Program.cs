@@ -51,7 +51,7 @@ b.Configuration.AddInMemoryCollection(new Dictionary<string,string?>{
 b.Services.AddSingleton<StateLandGovernance.GovernanceIntelligence.Domain.Services.IRegulatoryComplianceEngine,StateLandGovernance.GovernanceIntelligence.Domain.Services.RegulatoryComplianceEngine>();
 b.Services.AddSingleton<IRegulatoryRuleProvider,InMemoryRegulatoryRuleProvider>();b.Services.AddGovernanceIntelligenceInfrastructure(b.Configuration,b.Environment);
 b.Services.AddTransient<StateLandGovernance.GovernanceIntelligence.Application.Queries.GetAuditReceiptQueryHandler>();
-b.Services.AddTransient<EvaluateComplianceCommandHandler>();b.Services.AddGovernanceConflictDetection();b.Services.AddGovernanceRiskIntelligence();b.Services.AddExplainableGovernanceEngine();b.Services.AddGovernanceConsensusEngine();b.Services.AddConditionalGovernanceVerification();b.Services.AddEarlyGovernanceScreening();b.Services.AddLeaseApprovalTimingMonitoring();b.Services.AddGovernanceScreeningOrchestration();
+b.Services.AddTransient<EvaluateComplianceCommandHandler>();b.Services.AddGovernanceConflictDetection();b.Services.AddExplainableGovernanceEngine();b.Services.AddEarlyGovernanceScreening();b.Services.AddLeaseApprovalTimingMonitoring();b.Services.AddGovernanceScreeningOrchestration();
 b.Services.AddSingleton<IWorkflowAnomalyClient>(real);
 b.Services.AddControllers().AddApplicationPart(typeof(KiwulaAssessmentsController).Assembly);
 b.Services.AddAuthentication("isolated-proof").AddScheme<AuthenticationSchemeOptions,ProofAuthentication>("isolated-proof",_=>{});b.Services.AddAuthorization();

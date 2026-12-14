@@ -27,11 +27,11 @@ public sealed record GovernanceScreeningCaseInputDto(
     string DivisionalSecretariat,
     string Province,
     IReadOnlyList<ScreeningDocumentReferenceDto>? DocumentReferences = null,
-    bool VerifiedLegalDisputeFlag = false,
-    bool UnauthorizedOccupationFlag = false,
-    bool ObjectionReceivedFlag = false,
-    bool FamilyOrInheritanceClaimFlag = false,
-    bool DocumentedPriorActivityFlag = false,
+    bool? VerifiedLegalDisputeFlag = null,
+    bool? UnauthorizedOccupationFlag = null,
+    bool? ObjectionReceivedFlag = null,
+    bool? FamilyOrInheritanceClaimFlag = null,
+    bool? DocumentedPriorActivityFlag = null,
     IReadOnlyList<ScreeningComplaintEvidenceDto>? ContemporaneousComplaints = null,
     string? FinancialAssessmentReference = null,
     C1ParcelEvidenceDto? SpatialEvidence = null,
@@ -42,7 +42,9 @@ public sealed record GovernanceScreeningCaseInputDto(
     bool IsDevelopmentSpatialMock = false,
     StateLandGovernance.GovernanceIntelligence.Application.DTOs.ProposalComplianceInputDto? DevelopmentRegulatoryInput = null,
     string? DevelopmentRegulatoryInputVersion = null,
-    string? DevelopmentRegulatorySourceReference = null
+    string? DevelopmentRegulatorySourceReference = null,
+    // Evidence flags are nullable: null means NOT CHECKED (unverified), never "verified absent".
+    bool? UnauthorizedConstructionFlag = null
 );
 
 public sealed record ScreeningDocumentReferenceDto(

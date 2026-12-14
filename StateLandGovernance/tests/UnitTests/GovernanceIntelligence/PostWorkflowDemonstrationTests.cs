@@ -60,7 +60,7 @@ public class PostWorkflowDemonstrationTests
         Assert.Throws<ArgumentException>(()=>PostWorkflowDemonstrations.Create("browser-completed",Guid.NewGuid(),Guid.NewGuid(),DateTimeOffset.UtcNow));
     }
     [Fact] public async Task LegacyPersistedSandboxIsDisabledWithoutExplicitDevelopmentOptIn() {
-        var c = new GovernanceIntelligenceController(null!,null!,null!,null!,null!,null!);
+        var c = new GovernanceIntelligenceController(null!,null!,null!);
         var response = await c.AssessWorkflowAnomaly(new("known-case", Guid.NewGuid(), Guid.NewGuid()),null!,default);
         Assert.Equal(503,Assert.IsType<ObjectResult>(response).StatusCode);
     }

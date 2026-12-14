@@ -34,27 +34,18 @@ public class GovernanceIntelligenceController : ControllerBase
 {
     private readonly EvaluateComplianceCommandHandler _complianceHandler;
     private readonly DetectConflictsCommandHandler _conflictHandler;
-    private readonly EvaluateGovernanceRiskCommandHandler _riskHandler;
     private readonly GenerateGovernanceExplanationCommandHandler _explanationHandler;
-    private readonly EvaluateGovernanceConsensusCommandHandler _consensusHandler;
-    private readonly EvaluateConditionalVerificationCommandHandler _verificationHandler;
     private readonly GetGovernanceAuditQueryHandler? _auditQueryHandler;
 
     public GovernanceIntelligenceController(
         EvaluateComplianceCommandHandler complianceHandler,
         DetectConflictsCommandHandler conflictHandler,
-        EvaluateGovernanceRiskCommandHandler riskHandler,
         GenerateGovernanceExplanationCommandHandler explanationHandler,
-        EvaluateGovernanceConsensusCommandHandler consensusHandler,
-        EvaluateConditionalVerificationCommandHandler verificationHandler,
         GetGovernanceAuditQueryHandler? auditQueryHandler = null)
     {
         _complianceHandler = complianceHandler;
         _conflictHandler = conflictHandler;
-        _riskHandler = riskHandler;
         _explanationHandler = explanationHandler;
-        _consensusHandler = consensusHandler;
-        _verificationHandler = verificationHandler;
         _auditQueryHandler = auditQueryHandler;
     }
 
@@ -111,32 +102,6 @@ public class GovernanceIntelligenceController : ControllerBase
     }
 
     /// <summary>
-    /// Evaluates governance risk observations and produces explainable risk indicators.
-    /// </summary>
-    [HttpPost("evaluate-risk")]
-    [ProducesResponseType(typeof(GovernanceRiskAssessmentResultDto), StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    public async Task<ActionResult<GovernanceRiskAssessmentResultDto>> EvaluateRisk(
-        [FromBody] EvaluateGovernanceRiskCommand command,
-        CancellationToken cancellationToken)
-    {
-        if (command is null || string.IsNullOrWhiteSpace(command.ActionName) || command.Input is null)
-        {
-            return BadRequest("Invalid command or risk input details provided.");
-        }
-
-        try
-        {
-            var result = await _riskHandler.HandleAsync(command, cancellationToken);
-            return Ok(result);
-        }
-        catch (ArgumentException ex)
-        {
-            return BadRequest(ex.Message);
-        }
-    }
-
-    /// <summary>
     /// Synthesizes transparent, explainable governance findings across sub-engine outcomes.
     /// </summary>
     [HttpPost("explain")]
@@ -154,58 +119,6 @@ public class GovernanceIntelligenceController : ControllerBase
         try
         {
             var result = await _explanationHandler.HandleAsync(command, cancellationToken);
-            return Ok(result);
-        }
-        catch (ArgumentException ex)
-        {
-            return BadRequest(ex.Message);
-        }
-    }
-
-    /// <summary>
-    /// Evaluates multi-institutional governance consensus across submitted positions and policy.
-    /// </summary>
-    [HttpPost("evaluate-consensus")]
-    [ProducesResponseType(typeof(GovernanceConsensusResultDto), StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    public async Task<ActionResult<GovernanceConsensusResultDto>> EvaluateConsensus(
-        [FromBody] EvaluateGovernanceConsensusCommand command,
-        CancellationToken cancellationToken)
-    {
-        if (command is null || string.IsNullOrWhiteSpace(command.ActionName) || command.Input is null)
-        {
-            return BadRequest("Invalid command or consensus input details provided.");
-        }
-
-        try
-        {
-            var result = await _consensusHandler.HandleAsync(command, cancellationToken);
-            return Ok(result);
-        }
-        catch (ArgumentException ex)
-        {
-            return BadRequest(ex.Message);
-        }
-    }
-
-    /// <summary>
-    /// Evaluates whether required prerequisite governance conditions are satisfied based on supplied evidence.
-    /// </summary>
-    [HttpPost("verify-conditions")]
-    [ProducesResponseType(typeof(ConditionalVerificationResultDto), StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    public async Task<ActionResult<ConditionalVerificationResultDto>> VerifyConditions(
-        [FromBody] EvaluateConditionalVerificationCommand command,
-        CancellationToken cancellationToken)
-    {
-        if (command is null || string.IsNullOrWhiteSpace(command.ActionName) || command.Input is null)
-        {
-            return BadRequest("Invalid command or verification input details provided.");
-        }
-
-        try
-        {
-            var result = await _verificationHandler.HandleAsync(command, cancellationToken);
             return Ok(result);
         }
         catch (ArgumentException ex)
@@ -523,6 +436,7 @@ public class GovernanceIntelligenceController : ControllerBase
         CancellationToken cancellationToken) =>
         Ok(await handler.HandleAsync(new GetLeaseApprovalTimingHistoryByWorkflowRunQuery(workflowRunId, NormalizeLimit(limit)), cancellationToken));
 
+    [Authorize(Policy = "GovernanceCaseReviewer")]
     [HttpGet("screening/{assessmentId:guid}")]
     public async Task<IActionResult> GetScreeningAssessment(
         Guid assessmentId,
@@ -535,6 +449,7 @@ public class GovernanceIntelligenceController : ControllerBase
         return result is null ? NotFound() : Ok(result);
     }
 
+    [Authorize(Policy = "GovernanceCaseReviewer")]
     [HttpGet("screening/history/cases/{caseId}")]
     public async Task<IActionResult> GetScreeningHistory(
         string caseId, [FromQuery] int limit,
@@ -622,6 +537,7 @@ public class GovernanceIntelligenceController : ControllerBase
     /// <summary>
     /// Retrieves the latest consolidated screening result for a case.
     /// </summary>
+    [Authorize(Policy = "GovernanceCaseReviewer")]
     [HttpGet("screening/cases/{caseId}/latest")]
     [ProducesResponseType(typeof(ConsolidatedGovernanceScreeningResultDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -638,6 +554,7 @@ public class GovernanceIntelligenceController : ControllerBase
     /// <summary>
     /// Retrieves the consolidated screening history for a case.
     /// </summary>
+    [Authorize(Policy = "GovernanceCaseReviewer")]
     [HttpGet("screening/cases/{caseId}/history-consolidated")]
     [ProducesResponseType(typeof(IReadOnlyList<ConsolidatedGovernanceScreeningResultDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetScreeningHistoryForCase(
