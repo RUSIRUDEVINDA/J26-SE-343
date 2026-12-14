@@ -31,7 +31,13 @@ func main() {
 		ledger = besu.NewMockLedgerClient("", cfg.SimulateOffline)
 	} else {
 		log.Printf("[INFO] Normal Mode: Connecting to Hyperledger Besu RPC endpoint at %s...", cfg.BesuRPCURL)
-		realClient, err := besu.NewRealBesuClient(cfg.BesuRPCURL, cfg.ContractAddress, cfg.PrivateKeyHex, cfg.ChainID)
+		var realClient *besu.RealBesuClient
+		var err error
+		if cfg.PrivateKeyHex == "" {
+			err = fmt.Errorf("BESU_PRIVATE_KEY is not set")
+		} else {
+			realClient, err = besu.NewRealBesuClient(cfg.BesuRPCURL, cfg.ContractAddress, cfg.PrivateKeyHex, cfg.ChainID)
+		}
 		if err != nil {
 			log.Printf("[WARN] Failed to connect to Besu network: %v. Safe fail-closed mode engaged (Unavailable).", err)
 			ledger = besu.NewUnavailableLedgerClient(err.Error())

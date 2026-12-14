@@ -15,9 +15,8 @@ if ($apiProcesses) {
 # 2. Start Python ML Services (Isolation Forest & Complaint Classifier on port 8104)
 Write-Host "[2/5] Checking and Launching Python ML Service (port 8104)..." -ForegroundColor Green
 $pythonCandidates = @(
-    "C:\Users\Asus\AppData\Local\Programs\Python\Python313\python.exe",
-    "C:\Users\Asus\AppData\Local\Programs\Python\Python311\python.exe",
-    "python.exe"
+    (Join-Path $env:LOCALAPPDATA "Programs\Python\Python313\python.exe"),
+    (Join-Path $env:LOCALAPPDATA "Programs\Python\Python311\python.exe")
 )
 $pythonExe = $null
 foreach ($cand in $pythonCandidates) {
@@ -25,6 +24,10 @@ foreach ($cand in $pythonCandidates) {
         $pythonExe = $cand
         break
     }
+}
+if (-not $pythonExe) {
+    $pythonCmd = Get-Command python -ErrorAction SilentlyContinue
+    if ($pythonCmd) { $pythonExe = $pythonCmd.Source }
 }
 
 if ($pythonExe) {
@@ -71,6 +74,21 @@ if ($dockerRunning) {
     Write-Host "      [Notice] Docker Desktop is not currently running." -ForegroundColor Yellow
     Write-Host "      Blockchain audit proofs are operating in DB Outbox fallback mode." -ForegroundColor Yellow
     Write-Host "      (Start Docker Desktop if you wish to run live on-chain Besu nodes)." -ForegroundColor Gray
+}
+
+# 3b. Start the Go ledger service (port 8550). It uses the real Besu network only when BESU_PRIVATE_KEY is set
+#     in this shell; otherwise it runs in explicit mock mode so the audit demo still works without a key.
+$goCmd = Get-Command go -ErrorAction SilentlyContinue
+if ($goCmd) {
+    $ledgerDir = Join-Path $PSScriptRoot "governance-blockchain-service"
+    if ([string]::IsNullOrWhiteSpace($env:BESU_PRIVATE_KEY)) {
+        $env:BLOCKCHAIN_MODE = "mock"
+        Write-Host "      BESU_PRIVATE_KEY is not set: ledger service starts in MOCK mode (not a real chain)." -ForegroundColor Yellow
+    }
+    Start-Process -FilePath $goCmd.Source -ArgumentList "run ./cmd/api" -WorkingDirectory $ledgerDir -WindowStyle Minimized
+    Write-Host "      Ledger service launching on http://localhost:8550" -ForegroundColor Green
+} else {
+    Write-Host "      Go is not installed: ledger service not started; audit anchoring stays in outbox mode." -ForegroundColor Yellow
 }
 
 # 4. Start ASP.NET Core Backend API
