@@ -7,7 +7,7 @@ import { notFound } from "next/navigation";
 import { CaseScreeningQueue } from "@/modules/component-04/components/CaseScreeningQueue";
 import { GovernanceCapabilityPage, type Capability } from "@/modules/component-04/components/GovernanceCapabilityPage";
 
-const capabilities = ["complaints", "anomalies", "screening", "timing", "commissioner", "summary", "verification", "audit", "risk", "explain", "consensus", "conditions"];
+const capabilities = ["complaints", "anomalies", "screening", "timing", "commissioner", "summary", "verification", "audit", "explain"];
 export default async function GovernancePage({ params, searchParams }: { params: Promise<{ view: string[] }>; searchParams: Promise<{ snapshotId?: string }> }) {
   const { view } = await params;
   if(view[0]==="post-workflow"&&view.length===1)return <PostWorkflowDemonstrations/>;

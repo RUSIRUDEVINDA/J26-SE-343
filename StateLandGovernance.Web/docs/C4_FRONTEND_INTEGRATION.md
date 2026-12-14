@@ -44,10 +44,7 @@ All routes use `/api/governance-intelligence`.
 | Dashboard | `GET /dashboard` | PostgreSQL read model when configured; honest empty result otherwise |
 | Compliance | `POST /evaluate-compliance` | Component 4 evaluation/audit persistence |
 | Conflict detection | `POST /detect-conflicts` | Component 4 evaluation/audit persistence |
-| Governance risk | `POST /evaluate-risk` | Component 4 evaluation/audit persistence |
 | Explainability | `POST /explain` | Component 4 evaluation/audit persistence |
-| Institutional consensus | `POST /evaluate-consensus` | Component 4 evaluation/audit persistence |
-| Conditional verification | `POST /verify-conditions` | Component 4 evaluation/audit persistence |
 | Complaint classification | `POST /classify-complaint` | Real FastAPI classifier; successful assessment persists in PostgreSQL |
 | Workflow anomaly | `POST /predict-workflow-anomaly` | Real FastAPI Isolation Forest; no anomaly persistence |
 | Early screening | `POST /screen-early-governance` | Screening snapshot/referral intent persistence; no confirmed C3 handoff |
