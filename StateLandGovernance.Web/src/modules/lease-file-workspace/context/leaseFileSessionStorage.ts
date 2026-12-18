@@ -27,6 +27,10 @@ function parseSession(raw: string | null): LeaseFileSessionState | null {
           : "",
       intakeStepDone: Boolean(data.intakeStepDone),
       clearanceStepDone: Boolean(data.clearanceStepDone),
+      itemAttachments:
+        data.itemAttachments && typeof data.itemAttachments === "object"
+          ? data.itemAttachments
+          : {},
     };
   } catch {
     return null;

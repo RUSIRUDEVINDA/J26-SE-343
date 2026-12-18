@@ -1,12 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/shared/components/Button";
 import { useRouter } from "next/navigation";
 import { ActiveLeaseFileBar } from "./ActiveLeaseFileBar";
 import { WorkflowContinueBar } from "./WorkflowContinueBar";
 import { useLeaseFileWorkspace } from "../context/LeaseFileWorkspaceContext";
-import { nextWorkflowStep } from "../data/leaseWorkflow";
+import {
+  CHECKLIST_ATTACHMENT_ACCEPT,
+  nextWorkflowStep,
+  type ChecklistAttachmentMeta,
+} from "../data/leaseWorkflow";
 import {
   CHECKLIST_SECTION_TITLES,
   LOCATION_TABS,
@@ -15,12 +19,14 @@ import {
   type ChecklistItem,
   type LocationTabId,
 } from "../data/documentChecklists";
-import { DISTRICT_OPTIONS, DS_OPTIONS } from "../data/mockLeaseFiles";
+import { DISTRICT_OPTIONS, DS_OPTIONS } from "../data/leaseFileTypes";
+import { downloadChecklistAttachment } from "../services/leaseFileWorkspaceApi";
 import styles from "./RequiredDocumentsView.module.css";
 
 export function RequiredDocumentsView() {
   const router = useRouter();
   const {
+    selectedFileId,
     selectedRecord,
     purpose,
     apiPersistence,
@@ -30,6 +36,8 @@ export function RequiredDocumentsView() {
     intakeEssentialsComplete,
     completeIntakeAndContinue,
     isStepComplete,
+    attachChecklistDocument,
+    removeChecklistDocument,
   } = useLeaseFileWorkspace();
   const intakeItems = useMemo(
     () => getChecklistForPurpose(purpose),
@@ -66,10 +74,10 @@ export function RequiredDocumentsView() {
             Required documents
           </h2>
           <p className={styles.panelLead}>
-            Tick items received on the DS file.
+            Attach scanned copies, then tick items received on the DS file.
             {apiPersistence
-              ? " Changes sync to the server."
-              : " Saved in this browser only when the API is offline."}
+              ? " Checklist state and attachments are stored on the server for this actor session."
+              : " Connect the API to upload attachments and persist checklist state."}
           </p>
 
           <div className={styles.section}>
@@ -84,6 +92,13 @@ export function RequiredDocumentsView() {
                     item={item}
                     checked={accessChecked[item.id] ?? false}
                     onChange={(checked) => setAccessChecked(item.id, checked)}
+                    attachments={fileSession.itemAttachments[item.id] ?? []}
+                    fileId={selectedFileId}
+                    apiPersistence={apiPersistence}
+                    onAttach={(file) => attachChecklistDocument(item.id, file)}
+                    onRemoveAttachment={(attachment) =>
+                      removeChecklistDocument(item.id, attachment)
+                    }
                   />
                 </li>
               ))}
@@ -102,6 +117,13 @@ export function RequiredDocumentsView() {
                     checked={includeChecked[item.id] ?? false}
                     onChange={(checked) => setIncludeChecked(item.id, checked)}
                     showIndex={index + 1}
+                    attachments={fileSession.itemAttachments[item.id] ?? []}
+                    fileId={selectedFileId}
+                    apiPersistence={apiPersistence}
+                    onAttach={(file) => attachChecklistDocument(item.id, file)}
+                    onRemoveAttachment={(attachment) =>
+                      removeChecklistDocument(item.id, attachment)
+                    }
                   />
                 </li>
               ))}
@@ -181,46 +203,153 @@ export function RequiredDocumentsView() {
   );
 }
 
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) {
+    return `${bytes} B`;
+  }
+  if (bytes < 1024 * 1024) {
+    return `${(bytes / 1024).toFixed(1)} KB`;
+  }
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 function ChecklistRow({
   item,
   checked,
   onChange,
   index,
   showIndex,
+  attachments,
+  fileId,
+  apiPersistence,
+  onAttach,
+  onRemoveAttachment,
 }: {
   item: ChecklistItem;
   checked: boolean;
   onChange: (checked: boolean) => void;
   index?: number;
   showIndex?: number;
+  attachments: ChecklistAttachmentMeta[];
+  fileId: string | null;
+  apiPersistence: boolean;
+  onAttach: (file: File) => Promise<string | null>;
+  onRemoveAttachment: (attachment: ChecklistAttachmentMeta) => void;
 }) {
   const prefix = index ?? showIndex;
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [attachError, setAttachError] = useState<string | null>(null);
+  const [attachBusy, setAttachBusy] = useState(false);
+  const inputId = `attach-${item.id}`;
 
   return (
-    <label className={styles.checkRow}>
-      <input
-        type="checkbox"
-        className={styles.checkInput}
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-      />
-      <span className={styles.checkBody}>
-        <span className={styles.checkLabel}>
-          {prefix != null ? `${prefix}. ` : ""}
-          {item.label}
-        </span>
-        {item.essential || item.optional ? (
-          <span className={styles.checkMeta}>
-            {item.essential ? (
-              <span className={styles.badge}>Essential</span>
-            ) : null}
-            {item.optional ? (
-              <span className={styles.badgeOptional}>If applicable</span>
+    <div className={styles.checkRowWrap}>
+      <div className={styles.checkRow}>
+        <button
+          type="button"
+          className={styles.attachBtn}
+          aria-controls={inputId}
+          disabled={attachBusy}
+          onClick={() => {
+            setAttachError(null);
+            inputRef.current?.click();
+          }}
+        >
+          {attachBusy ? "Uploading…" : "Attach"}
+        </button>
+        <input
+          ref={inputRef}
+          id={inputId}
+          type="file"
+          className={styles.attachInput}
+          accept={CHECKLIST_ATTACHMENT_ACCEPT}
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            if (!file) {
+              return;
+            }
+            setAttachBusy(true);
+            void onAttach(file).then((err) => {
+              setAttachError(err);
+              setAttachBusy(false);
+            });
+          }}
+        />
+        <label className={styles.checkMain}>
+          <input
+            type="checkbox"
+            className={styles.checkInput}
+            checked={checked}
+            onChange={(e) => onChange(e.target.checked)}
+          />
+          <span className={styles.checkBody}>
+            <span className={styles.checkLabel}>
+              {prefix != null ? `${prefix}. ` : ""}
+              {item.label}
+            </span>
+            {item.essential || item.optional ? (
+              <span className={styles.checkMeta}>
+                {item.essential ? (
+                  <span className={styles.badge}>Essential</span>
+                ) : null}
+                {item.optional ? (
+                  <span className={styles.badgeOptional}>If applicable</span>
+                ) : null}
+              </span>
             ) : null}
           </span>
-        ) : null}
-      </span>
-    </label>
+        </label>
+      </div>
+      {attachError ? (
+        <p className={styles.attachError} role="alert">
+          {attachError}
+        </p>
+      ) : null}
+      {attachments.length > 0 ? (
+        <ul className={styles.attachList} aria-label={`Attachments for ${item.label}`}>
+          {attachments.map((file) => (
+            <li
+              key={file.attachmentId ?? file.fileName}
+              className={styles.attachItem}
+            >
+              <span className={styles.attachName} title={file.fileName}>
+                {file.fileName}
+              </span>
+              <span className={styles.attachSize}>{formatBytes(file.size)}</span>
+              {apiPersistence && fileId && file.attachmentId ? (
+                <button
+                  type="button"
+                  className={styles.attachDownload}
+                  onClick={() => {
+                    void downloadChecklistAttachment(
+                      fileId,
+                      file.attachmentId!,
+                    ).then((blob) => {
+                      const url = URL.createObjectURL(blob);
+                      const link = document.createElement("a");
+                      link.href = url;
+                      link.download = file.fileName;
+                      link.click();
+                      URL.revokeObjectURL(url);
+                    });
+                  }}
+                >
+                  Download
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className={styles.attachRemove}
+                onClick={() => onRemoveAttachment(file)}
+              >
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
   );
 }
 
