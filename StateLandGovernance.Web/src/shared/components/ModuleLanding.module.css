@@ -1,0 +1,170 @@
+.shell {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  max-width: 1120px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+.sectionHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.sectionHint {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--color-muted);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 1.1rem;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  background: #fff;
+  border: 1px solid var(--color-card-border);
+  border-radius: calc(var(--radius-card) - 4px);
+  padding: 1.2rem 1.25rem 1.15rem;
+  box-shadow: var(--shadow-soft);
+  text-decoration: none;
+  color: inherit;
+  transition:
+    border-color 0.18s ease,
+    box-shadow 0.18s ease,
+    transform 0.18s ease;
+}
+
+.card::before {
+  content: "";
+  display: block;
+  height: 3px;
+  border-radius: 999px;
+  margin-bottom: 1rem;
+  background: linear-gradient(90deg, #e8ddd9 0%, #f4eeec 100%);
+}
+
+.cardLand::before {
+  background: linear-gradient(90deg, #7a1512 0%, #b43b23 100%);
+}
+
+.cardFinance::before {
+  background: linear-gradient(90deg, #4a3d6b 0%, #6b5b95 100%);
+}
+
+.cardLease::before {
+  background: linear-gradient(90deg, #5c3d3a 0%, #8b3a32 100%);
+}
+
+.cardWorkflow::before {
+  background: linear-gradient(90deg, #2d4a5c 0%, #3d6b8a 100%);
+}
+
+.cardGovernance::before {
+  background: linear-gradient(90deg, #3d5c47 0%, #5a8f6a 100%);
+}
+
+.card:hover:not(.cardDisabled) {
+  border-color: #e0cfcb;
+  box-shadow: 0 12px 32px rgba(45, 27, 25, 0.08);
+  transform: translateY(-2px);
+}
+
+.cardTop {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.65rem;
+}
+
+.iconWrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 14px;
+  background: var(--color-nav-inactive);
+  color: var(--color-primary);
+  flex-shrink: 0;
+}
+
+.cardTitle {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.cardDescription {
+  margin: 0;
+  flex: 1;
+  font-size: 0.86rem;
+  line-height: 1.5;
+  color: var(--color-muted);
+}
+
+.chipRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.85rem;
+}
+
+.chip {
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  padding: 0.2rem 0.5rem;
+  border-radius: 999px;
+  background: var(--color-nav-inactive);
+  color: var(--color-muted);
+}
+
+.cardFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 1rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--color-card-border);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--color-primary);
+}
+
+.cardFooter span {
+  color: var(--color-muted);
+  font-weight: 500;
+}
+
+.arrow {
+  display: inline-flex;
+  transition: transform 0.18s ease;
+}
+
+.card:hover .arrow {
+  transform: translateX(3px);
+}
+
+.cardDisabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+  pointer-events: none;
+}
