@@ -27,6 +27,11 @@ export const component01NavItems: NavItem[] = [
     primary: true,
   },
   {
+    label: "Saved parcels",
+    href: `${LAND_INTELLIGENCE_BASE}/shortlist`,
+    icon: "★",
+  },
+  {
     label: "Parcel Intelligence",
     href: `${LAND_INTELLIGENCE_BASE}/parcels`,
     icon: "▤",
