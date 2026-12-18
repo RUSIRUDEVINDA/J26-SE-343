@@ -11,9 +11,10 @@ import {
   DISTRICT_OPTIONS,
   DS_OPTIONS,
   LEASE_FILE_PURPOSES,
+  type CreateLeaseFileInput,
   type LeaseFilePurpose,
-  type MockLeaseFileRecord,
-} from "../data/mockLeaseFiles";
+  type LeaseFileRecord,
+} from "../data/leaseFileTypes";
 import { WorkflowContinueBar } from "./WorkflowContinueBar";
 import styles from "./FileSearchView.module.css";
 
@@ -33,7 +34,28 @@ const emptyFilters = (): Filters => ({
   ds: "",
 });
 
-function matchesFilter(record: MockLeaseFileRecord, filters: Filters): boolean {
+function emptyCreateForm(): CreateLeaseFileInput {
+  const year = String(new Date().getUTCFullYear());
+  return {
+    name: "",
+    leadFileNo: "",
+    district: DISTRICT_OPTIONS[0],
+    divisionalSecretariat: DS_OPTIONS[DISTRICT_OPTIONS[0]][0] ?? "",
+    gnDivision: "",
+    idNo: "",
+    dsFileNo: "",
+    dsFileYear: year,
+    provFileNo: "",
+    provFileYear: year,
+    leadFileNoDetail: "",
+    leadFileYear: year,
+    purpose: "Residential",
+    requiresMinisterApproval: false,
+    kachcharyQualified: true,
+  };
+}
+
+function matchesFilter(record: LeaseFileRecord, filters: Filters): boolean {
   const id = filters.id.trim().toLowerCase();
   const name = filters.name.trim().toLowerCase();
   const lead = filters.leadFile.trim().toLowerCase();
@@ -64,11 +86,17 @@ export function FileSearchView() {
     procedureStage,
     leaseFiles,
     apiPersistence,
+    apiReachable,
     refreshLeaseFiles,
+    createLeaseFileRecord,
   } = useLeaseFileWorkspace();
 
   const [draftFilters, setDraftFilters] = useState<Filters>(emptyFilters);
   const [appliedFilters, setAppliedFilters] = useState<Filters>(emptyFilters);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createForm, setCreateForm] = useState<CreateLeaseFileInput>(emptyCreateForm);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [createBusy, setCreateBusy] = useState(false);
 
   const results = useMemo(() => {
     if (apiPersistence) {
@@ -93,20 +121,28 @@ export function FileSearchView() {
       ? DS_OPTIONS[draftFilters.district]
       : [];
 
+  const createDsChoices = DS_OPTIONS[createForm.district] ?? [];
+
   const stageLabel = procedureStage
     ? getProcedureStageLabel(procedureStage)
     : selected
       ? getProcedureStageLabel(selected.procedureStage)
       : "—";
 
+  const emptyListingMessage =
+    !apiPersistence || !apiReachable
+      ? "Start the API and refresh to load lease files from the database."
+      : results.length === 0
+        ? "No lease files yet. Use Create lease file below to open the first file."
+        : "No records match the filter.";
+
   return (
     <div className={styles.shell}>
       <p className={styles.previewNote} role="status">
-        Sample lease files aligned with published Divisional Secretariat and LCGD
-        long-term lease checklists.
-        {apiPersistence
-          ? " File and workflow data are saved on the server for this actor session."
-          : " Selection is kept in this browser session only when the API is unavailable."}{" "}
+        Search and open lease files stored in PostgreSQL for this workspace.
+        {apiPersistence && apiReachable
+          ? " File metadata, workflow, and checklist attachments are saved on the server for this actor session."
+          : " Connect the API (development: X-Lease-File-Workspace-Actor header) to create files and persist data."}{" "}
         Not legal advice.
       </p>
 
@@ -212,11 +248,12 @@ export function FileSearchView() {
                   const cleared = emptyFilters();
                   setDraftFilters(cleared);
                   setAppliedFilters(cleared);
+                  void refreshLeaseFiles({});
                 }}
               >
                 Clear
               </Button>
-              <Button type="submit" variant="primary">
+              <Button type="submit" variant="primary" disabled={!apiPersistence}>
                 Search
               </Button>
             </div>
@@ -244,7 +281,7 @@ export function FileSearchView() {
                 {results.length === 0 ? (
                   <tr>
                     <td colSpan={7}>
-                      <p className={styles.muted}>No records match the filter.</p>
+                      <p className={styles.muted}>{emptyListingMessage}</p>
                     </td>
                   </tr>
                 ) : (
@@ -282,12 +319,291 @@ export function FileSearchView() {
         </section>
       </div>
 
+      <section
+        className={styles.detailCard}
+        aria-labelledby="create-lease-file-title"
+      >
+        <div className={styles.createHeader}>
+          <h2 id="create-lease-file-title" className={styles.cardTitle}>
+            Create lease file
+          </h2>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => setCreateOpen((open) => !open)}
+            disabled={!apiPersistence}
+          >
+            {createOpen ? "Hide form" : "Show form"}
+          </Button>
+        </div>
+        {createOpen ? (
+          <form
+            className={styles.detailGrid}
+            onSubmit={async (event) => {
+              event.preventDefault();
+              setCreateError(null);
+              setCreateBusy(true);
+              const record = await createLeaseFileRecord(createForm);
+              setCreateBusy(false);
+              if (!record) {
+                setCreateError(
+                  "Could not create the file. Check required fields and that the API is running.",
+                );
+                return;
+              }
+              setPurposeOverride(null);
+              setCreateForm(emptyCreateForm());
+              setCreateOpen(false);
+            }}
+          >
+            <div className={`${styles.field} ${styles.span2}`}>
+              <label htmlFor="create-name">Applicant / entity name</label>
+              <input
+                id="create-name"
+                className={styles.input}
+                required
+                value={createForm.name}
+                onChange={(e) =>
+                  setCreateForm((f) => ({ ...f, name: e.target.value }))
+                }
+              />
+            </div>
+            <div className={styles.field}>
+              <label htmlFor="create-id-no">NIC / BRN</label>
+              <input
+                id="create-id-no"
+                className={styles.input}
+                required
+                value={createForm.idNo}
+                onChange={(e) =>
+                  setCreateForm((f) => ({ ...f, idNo: e.target.value }))
+                }
+              />
+            </div>
+            <div className={styles.field}>
+              <label htmlFor="create-lead">Lead file (display)</label>
+              <input
+                id="create-lead"
+                className={styles.input}
+                required
+                value={createForm.leadFileNo}
+                onChange={(e) =>
+                  setCreateForm((f) => ({ ...f, leadFileNo: e.target.value }))
+                }
+              />
+            </div>
+            <div className={styles.field}>
+              <label htmlFor="create-district">District</label>
+              <select
+                id="create-district"
+                className={styles.select}
+                required
+                value={createForm.district}
+                onChange={(e) => {
+                  const district = e.target.value;
+                  setCreateForm((f) => ({
+                    ...f,
+                    district,
+                    divisionalSecretariat: DS_OPTIONS[district]?.[0] ?? "",
+                  }));
+                }}
+              >
+                {DISTRICT_OPTIONS.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className={styles.field}>
+              <label htmlFor="create-ds">Divisional Secretariat</label>
+              <select
+                id="create-ds"
+                className={styles.select}
+                required
+                value={createForm.divisionalSecretariat}
+                onChange={(e) =>
+                  setCreateForm((f) => ({
+                    ...f,
+                    divisionalSecretariat: e.target.value,
+                  }))
+                }
+              >
+                {createDsChoices.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className={styles.field}>
+              <label htmlFor="create-gn">GN division</label>
+              <input
+                id="create-gn"
+                className={styles.input}
+                required
+                value={createForm.gnDivision}
+                onChange={(e) =>
+                  setCreateForm((f) => ({ ...f, gnDivision: e.target.value }))
+                }
+              />
+            </div>
+            <div className={styles.field}>
+              <label>DS file no / year</label>
+              <div className={styles.pairRow}>
+                <input
+                  className={styles.input}
+                  required
+                  aria-label="DS file number"
+                  value={createForm.dsFileNo}
+                  onChange={(e) =>
+                    setCreateForm((f) => ({ ...f, dsFileNo: e.target.value }))
+                  }
+                />
+                <input
+                  className={styles.input}
+                  required
+                  aria-label="DS file year"
+                  value={createForm.dsFileYear}
+                  onChange={(e) =>
+                    setCreateForm((f) => ({ ...f, dsFileYear: e.target.value }))
+                  }
+                />
+              </div>
+            </div>
+            <div className={styles.field}>
+              <label>Prov. file no / year</label>
+              <div className={styles.pairRow}>
+                <input
+                  className={styles.input}
+                  required
+                  aria-label="Provincial file number"
+                  value={createForm.provFileNo}
+                  onChange={(e) =>
+                    setCreateForm((f) => ({ ...f, provFileNo: e.target.value }))
+                  }
+                />
+                <input
+                  className={styles.input}
+                  required
+                  aria-label="Provincial file year"
+                  value={createForm.provFileYear}
+                  onChange={(e) =>
+                    setCreateForm((f) => ({
+                      ...f,
+                      provFileYear: e.target.value,
+                    }))
+                  }
+                />
+              </div>
+            </div>
+            <div className={styles.field}>
+              <label>Lead file no / year</label>
+              <div className={styles.pairRow}>
+                <input
+                  className={styles.input}
+                  required
+                  aria-label="Lead file number detail"
+                  value={createForm.leadFileNoDetail}
+                  onChange={(e) =>
+                    setCreateForm((f) => ({
+                      ...f,
+                      leadFileNoDetail: e.target.value,
+                    }))
+                  }
+                />
+                <input
+                  className={styles.input}
+                  required
+                  aria-label="Lead file year"
+                  value={createForm.leadFileYear}
+                  onChange={(e) =>
+                    setCreateForm((f) => ({
+                      ...f,
+                      leadFileYear: e.target.value,
+                    }))
+                  }
+                />
+              </div>
+            </div>
+            <div className={styles.field}>
+              <label htmlFor="create-purpose">Purpose</label>
+              <select
+                id="create-purpose"
+                className={styles.select}
+                value={createForm.purpose}
+                onChange={(e) =>
+                  setCreateForm((f) => ({
+                    ...f,
+                    purpose: e.target.value as LeaseFilePurpose,
+                  }))
+                }
+              >
+                {LEASE_FILE_PURPOSES.map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className={styles.field}>
+              <label className={styles.checkLabelInline}>
+                <input
+                  type="checkbox"
+                  checked={createForm.requiresMinisterApproval}
+                  onChange={(e) =>
+                    setCreateForm((f) => ({
+                      ...f,
+                      requiresMinisterApproval: e.target.checked,
+                    }))
+                  }
+                />
+                Requires minister approval
+              </label>
+            </div>
+            <div className={`${styles.field} ${styles.span2}`}>
+              <label className={styles.checkLabelInline}>
+                <input
+                  type="checkbox"
+                  checked={createForm.kachcharyQualified !== false}
+                  onChange={(e) =>
+                    setCreateForm((f) => ({
+                      ...f,
+                      kachcharyQualified: e.target.checked,
+                    }))
+                  }
+                />
+                Land Kachchary qualified (residential)
+              </label>
+            </div>
+            {createError ? (
+              <p className={styles.createError} role="alert">
+                {createError}
+              </p>
+            ) : null}
+            <div className={`${styles.searchActions} ${styles.span2}`}>
+              <Button type="submit" variant="primary" disabled={createBusy}>
+                {createBusy ? "Creating…" : "Create lease file"}
+              </Button>
+            </div>
+          </form>
+        ) : (
+          <p className={styles.muted}>
+            {apiPersistence
+              ? "Open the form to register a new lease file in the workspace database."
+              : "API persistence is off — start the backend to create files."}
+          </p>
+        )}
+      </section>
+
       <section className={styles.detailCard} aria-labelledby="file-detail-title">
         <h2 id="file-detail-title" className={styles.cardTitle}>
           File detail
         </h2>
         {!selected ? (
-          <p className={styles.muted}>Select a row from the listing.</p>
+          <p className={styles.muted}>
+            Select a row from the listing or create a lease file.
+          </p>
         ) : (
           <>
             <p className={styles.legalBasis}>
@@ -382,7 +698,7 @@ export function FileSearchView() {
                 </select>
                 <p className={styles.mutedSmall}>
                   Changing purpose updates required documents for this session;
-                  mock record purpose remains {selected.purpose}.
+                  stored file purpose remains {selected.purpose}.
                 </p>
               </div>
             </div>
