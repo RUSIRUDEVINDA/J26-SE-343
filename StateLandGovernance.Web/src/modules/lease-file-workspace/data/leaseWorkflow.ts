@@ -43,6 +43,19 @@ export const LEASE_WORKFLOW_STEPS: LeaseWorkflowStep[] = [
 
 export type DsRecommendation = "recommend" | "not" | "";
 
+export type ChecklistAttachmentMeta = {
+  attachmentId?: string;
+  fileName: string;
+  size: number;
+  mimeType: string;
+  attachedAt: string;
+};
+
+export const CHECKLIST_ATTACHMENT_ACCEPT =
+  ".pdf,.jpg,.jpeg,.png,.doc,.docx,application/pdf,image/*";
+
+export const MAX_CHECKLIST_ATTACHMENT_BYTES = 15 * 1024 * 1024;
+
 export type LeaseFileSessionState = {
   accessChecked: Record<string, boolean>;
   includeChecked: Record<string, boolean>;
@@ -50,6 +63,7 @@ export type LeaseFileSessionState = {
   /** User confirmed intake and moved to clearance step. */
   intakeStepDone: boolean;
   clearanceStepDone: boolean;
+  itemAttachments: Record<string, ChecklistAttachmentMeta[]>;
 };
 
 export const EMPTY_FILE_SESSION: LeaseFileSessionState = {
@@ -58,6 +72,7 @@ export const EMPTY_FILE_SESSION: LeaseFileSessionState = {
   dsRecommendation: "",
   intakeStepDone: false,
   clearanceStepDone: false,
+  itemAttachments: {},
 };
 
 export function sessionStorageKey(fileId: string): string {
