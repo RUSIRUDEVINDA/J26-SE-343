@@ -285,6 +285,7 @@ export async function apiPostFormData<T>(
   path: string,
   formData: FormData,
   init?: RequestInit,
+  authRole: LandIntelligenceApiAuthRole = "applicant",
 ): Promise<T> {
   const url = `${ensureBaseUrl()}${path.startsWith("/") ? path : `/${path}`}`;
 
@@ -296,13 +297,16 @@ export async function apiPostFormData<T>(
       async () => ({
         ...init,
         method: "POST",
-        headers: await mergeHeaders({
-          Accept: "application/json",
-          ...init?.headers,
-        }),
+        headers: await mergeHeaders(
+          {
+            Accept: "application/json",
+            ...init?.headers,
+          },
+          authRole,
+        ),
         body: formData,
       }),
-      "applicant",
+      authRole,
     );
   } catch (err) {
     if (err instanceof ApiClientError) {
