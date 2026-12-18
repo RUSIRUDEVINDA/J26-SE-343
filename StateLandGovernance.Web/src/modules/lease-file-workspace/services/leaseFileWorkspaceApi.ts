@@ -1,9 +1,22 @@
-import { apiGet, apiPut } from "@/lib/apiClient";
+import {
+  apiDelete,
+  apiDownloadBlob,
+  apiGet,
+  apiPost,
+  apiPostFormData,
+  apiPut,
+} from "@/lib/apiClient";
 import type { ClearanceSnapshots, ProcedureStageId } from "../data/leaseProcedure";
 import type {
+  CreateLeaseFileInput,
   LeaseFilePurpose,
-  MockLeaseFileRecord,
-} from "../data/mockLeaseFiles";
+  LeaseFileRecord,
+} from "../data/leaseFileTypes";
+import type {
+  ChecklistAttachmentMeta,
+  DsRecommendation,
+  LeaseFileSessionState,
+} from "../data/leaseWorkflow";
 
 const BASE = "/api/v1/lease-file-workspace";
 export const LEASE_FILE_ACTOR_HEADER = "X-Lease-File-Workspace-Actor";
@@ -50,6 +63,14 @@ type ApiDetail = {
   intakeCheckedIds: string[];
 };
 
+type ApiAttachmentMeta = {
+  id: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  uploadedUtc: string;
+};
+
 export type ApiWorkflow = {
   leaseFileId: string;
   actorId: string;
@@ -59,6 +80,7 @@ export type ApiWorkflow = {
   intakeStepDone: boolean;
   clearanceStepDone: boolean;
   purposeOverride: string | null;
+  itemAttachments: Record<string, ApiAttachmentMeta[]>;
   updatedUtc: string;
 };
 
@@ -77,6 +99,11 @@ function authRole() {
 
 function actorHeaders(): HeadersInit {
   return { [LEASE_FILE_ACTOR_HEADER]: ACTOR_ID };
+}
+
+export function attachmentDownloadPath(fileId: string, attachmentId: string): string {
+  const base = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "") ?? "http://localhost:5264";
+  return `${base}${BASE}/files/${encodeURIComponent(fileId)}/attachments/${encodeURIComponent(attachmentId)}`;
 }
 
 export async function fetchLeaseFileCapabilities(): Promise<ApiCapabilities | null> {
@@ -108,6 +135,17 @@ export async function searchLeaseFiles(query: {
   return apiGet<ApiSummary[]>(
     `${BASE}/files${qs ? `?${qs}` : ""}`,
     { cache: "no-store", headers: actorHeaders() },
+    authRole(),
+  );
+}
+
+export async function createLeaseFile(
+  body: CreateLeaseFileInput,
+): Promise<ApiDetail> {
+  return apiPost<ApiDetail>(
+    `${BASE}/files`,
+    body,
+    { headers: actorHeaders() },
     authRole(),
   );
 }
@@ -152,6 +190,43 @@ export async function putLeaseFileWorkflow(
   );
 }
 
+export async function uploadChecklistAttachment(
+  fileId: string,
+  itemId: string,
+  file: File,
+): Promise<ApiAttachmentMeta> {
+  const form = new FormData();
+  form.append("file", file);
+  return apiPostFormData<ApiAttachmentMeta>(
+    `${BASE}/files/${encodeURIComponent(fileId)}/checklist-items/${encodeURIComponent(itemId)}/attachments`,
+    form,
+    { headers: actorHeaders() },
+    authRole(),
+  );
+}
+
+export async function deleteChecklistAttachment(
+  fileId: string,
+  attachmentId: string,
+): Promise<void> {
+  await apiDelete(
+    `${BASE}/files/${encodeURIComponent(fileId)}/attachments/${encodeURIComponent(attachmentId)}`,
+    { headers: actorHeaders() },
+    authRole(),
+  );
+}
+
+export async function downloadChecklistAttachment(
+  fileId: string,
+  attachmentId: string,
+): Promise<Blob> {
+  return apiDownloadBlob(
+    `${BASE}/files/${encodeURIComponent(fileId)}/attachments/${encodeURIComponent(attachmentId)}`,
+    authRole(),
+    { headers: actorHeaders() },
+  );
+}
+
 function mapPurpose(value: string): LeaseFilePurpose {
   const allowed: LeaseFilePurpose[] = [
     "Residential",
@@ -193,7 +268,7 @@ function mapClearances(
   };
 }
 
-export function mapApiDetailToRecord(detail: ApiDetail): MockLeaseFileRecord {
+export function mapApiDetailToRecord(detail: ApiDetail): LeaseFileRecord {
   return {
     id: detail.id,
     name: detail.name,
@@ -219,7 +294,7 @@ export function mapApiDetailToRecord(detail: ApiDetail): MockLeaseFileRecord {
 
 export function mapSummaryToPartialRecord(
   summary: ApiSummary,
-): MockLeaseFileRecord {
+): LeaseFileRecord {
   return {
     id: summary.id,
     name: summary.name,
@@ -245,16 +320,35 @@ export function mapSummaryToPartialRecord(
   };
 }
 
-export function workflowToSessionState(workflow: ApiWorkflow) {
+function mapItemAttachments(
+  raw: Record<string, ApiAttachmentMeta[]>,
+): Record<string, ChecklistAttachmentMeta[]> {
+  const out: Record<string, ChecklistAttachmentMeta[]> = {};
+  for (const [itemId, list] of Object.entries(raw ?? {})) {
+    out[itemId] = list.map((a) => ({
+      attachmentId: a.id,
+      fileName: a.fileName,
+      size: a.sizeBytes,
+      mimeType: a.contentType,
+      attachedAt: a.uploadedUtc,
+    }));
+  }
+  return out;
+}
+
+export function workflowToSessionState(workflow: ApiWorkflow): LeaseFileSessionState {
+  let dsRecommendation: DsRecommendation = "";
+  if (workflow.dsRecommendation === "recommend") {
+    dsRecommendation = "recommend";
+  } else if (workflow.dsRecommendation === "not") {
+    dsRecommendation = "not";
+  }
   return {
     accessChecked: { ...workflow.accessChecked },
     includeChecked: { ...workflow.includeChecked },
-    dsRecommendation:
-      workflow.dsRecommendation === "recommend" ||
-      workflow.dsRecommendation === "not"
-        ? workflow.dsRecommendation
-        : ("" as const),
+    dsRecommendation,
     intakeStepDone: workflow.intakeStepDone,
     clearanceStepDone: workflow.clearanceStepDone,
+    itemAttachments: mapItemAttachments(workflow.itemAttachments ?? {}),
   };
 }

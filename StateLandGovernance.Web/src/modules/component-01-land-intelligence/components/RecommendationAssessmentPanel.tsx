@@ -1,12 +1,105 @@
 import { Button } from "@/shared/components/Button";
+import type { RecommendationSearchTransparencyResponse } from "../types/landIntelligence";
 import styles from "./RecommendationAssessmentPanel.module.css";
 
-export function RecommendationAssessmentPanel() {
+export type RecommendationAssessmentPanelProps = {
+  candidateCount?: number;
+  resultCount?: number;
+  transparency?: RecommendationSearchTransparencyResponse | null;
+};
+
+export function RecommendationAssessmentPanel({
+  candidateCount,
+  resultCount,
+  transparency,
+}: RecommendationAssessmentPanelProps = {}) {
+  const showCounts =
+    candidateCount !== undefined || resultCount !== undefined;
+  const hasTransparency =
+    transparency != null &&
+    (transparency.appliedFilters.length > 0 ||
+      transparency.filterStages.length > 0 ||
+      transparency.unavailableCriteria.length > 0 ||
+      transparency.candidateCountBeforeFilters > 0);
+
   return (
     <aside className={styles.panel} aria-labelledby="assessment-panel-title">
       <h2 id="assessment-panel-title" className={styles.title}>
         Scoring &amp; status
       </h2>
+
+      {showCounts ? (
+        <section className={styles.section} aria-label="Search pool summary">
+          <h3 className={styles.sectionTitle}>Search pool</h3>
+          <p className={styles.copy}>
+            {candidateCount != null ? (
+              <>
+                <strong>{candidateCount.toLocaleString("en-LK")}</strong> parcels
+                evaluated as candidates.
+              </>
+            ) : null}
+            {candidateCount != null && resultCount != null ? " " : null}
+            {resultCount != null ? (
+              <>
+                <strong>{resultCount.toLocaleString("en-LK")}</strong> shown in
+                this ranked list.
+              </>
+            ) : null}
+          </p>
+        </section>
+      ) : null}
+
+      {hasTransparency ? (
+        <section className={styles.section} aria-label="Filtering transparency">
+          <h3 className={styles.sectionTitle}>How results were narrowed</h3>
+          {transparency.candidateCountBeforeFilters > 0 ||
+          transparency.candidateCountAfterFilters > 0 ? (
+            <p className={styles.copy}>
+              Candidates: {transparency.candidateCountBeforeFilters.toLocaleString("en-LK")}{" "}
+              before filters →{" "}
+              {transparency.candidateCountAfterFilters.toLocaleString("en-LK")} after
+              filters.
+            </p>
+          ) : null}
+          {transparency.appliedFilters.length > 0 ? (
+            <>
+              <p className={styles.copy}>Applied filters:</p>
+              <ul className={styles.bullets}>
+                {transparency.appliedFilters.map((label) => (
+                  <li key={label}>{label}</li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+          {transparency.filterStages.length > 0 ? (
+            <ul className={styles.stages}>
+              {transparency.filterStages.map((stage) => (
+                <li key={stage.name}>
+                  <span className={styles.stageCount}>
+                    {stage.candidateCount.toLocaleString("en-LK")}
+                  </span>
+                  <span>
+                    <strong>{stage.name}</strong>
+                    {stage.description ? ` — ${stage.description}` : ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {transparency.unavailableCriteria.length > 0 ? (
+            <>
+              <p className={styles.copy}>Not assessed (missing data):</p>
+              <ul className={styles.bullets}>
+                {transparency.unavailableCriteria.map((item) => (
+                  <li key={item.key}>
+                    <strong>{item.key}</strong>: {item.reason}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+        </section>
+      ) : null}
 
       <section className={styles.section}>
         <h3 className={styles.sectionTitle}>Match score</h3>

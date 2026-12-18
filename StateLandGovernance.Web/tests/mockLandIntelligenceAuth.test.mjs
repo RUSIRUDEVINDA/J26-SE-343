@@ -21,6 +21,10 @@ test("validateMockCredentials accepts demo users case-insensitively", () => {
   const officer = validateMockCredentials("officer@gmail.com", "123456");
   assert.equal(officer?.role, "officer");
 
+  const authority = validateMockCredentials("authority@gmail.com", "123456");
+  assert.equal(authority?.role, "authority");
+  assert.equal(authority?.email, "authority@gmail.com");
+
   assert.equal(validateMockCredentials("ravindu@gmail.com", "wrong"), null);
   assert.equal(validateMockCredentials("unknown@test.com", "123456"), null);
 });
@@ -49,6 +53,14 @@ test("customer path allow-list", () => {
       "customer",
     ),
     true,
+  );
+  assert.equal(
+    isLandIntelligencePathAllowed("/land-intelligence/shortlist", "customer"),
+    true,
+  );
+  assert.equal(
+    isLandIntelligencePathAllowed("/land-intelligence/shortlist", "officer"),
+    false,
   );
   assert.equal(
     isLandIntelligencePathAllowed("/land-intelligence/parcels", "customer"),
@@ -109,10 +121,35 @@ test("officer path allow-list", () => {
   );
 });
 
-test("sidebar nav stays the full research-demo list for every role", () => {
-  assert.equal(landIntelligenceNavItemsForRole("customer").length, 9);
-  assert.equal(landIntelligenceNavItemsForRole("officer").length, 9);
-  assert.equal(landIntelligenceNavItemsForRole("authority").length, 9);
+function navHrefs(role) {
+  return landIntelligenceNavItemsForRole(role).map((item) => item.href);
+}
+
+test("sidebar nav is filtered per demo role", () => {
+  const customer = navHrefs("customer");
+  assert.ok(customer.includes("/land-intelligence/shortlist"));
+  assert.ok(customer.includes("/land-intelligence/find-suitable-land"));
+  assert.ok(customer.includes("/land-intelligence/my-requests"));
+  assert.ok(!customer.includes("/land-intelligence/parcels"));
+  assert.ok(
+    !customer.some((href) => href.includes("/officer/")),
+  );
+  assert.ok(
+    !customer.some((href) => href.includes("/authority/")),
+  );
+
+  const officer = navHrefs("officer");
+  assert.ok(officer.includes("/land-intelligence/parcels"));
+  assert.ok(
+    officer.some((href) => href.includes("/officer/lease-interest-queue")),
+  );
+  assert.ok(!officer.includes("/land-intelligence/my-requests"));
+  assert.ok(!officer.includes("/land-intelligence/shortlist"));
+
+  const authority = navHrefs("authority");
+  assert.deepEqual(authority, [
+    "/land-intelligence/authority/lease-interest-queue",
+  ]);
 });
 
 test("readMockLandIntelligenceSession caches the snapshot object", () => {

@@ -81,9 +81,35 @@ partial class LeaseFileWorkspaceDbContextModelSnapshot : ModelSnapshot
             b.Navigation("LeaseFile");
         });
 
+        modelBuilder.Entity("StateLandGovernance.LeaseFileWorkspace.Infrastructure.Persistence.Entities.LeaseFileChecklistAttachmentEntity", b =>
+        {
+            b.Property<Guid>("Id").HasColumnType("uuid");
+            b.Property<string>("ChecklistItemId").IsRequired().HasMaxLength(64).HasColumnType("character varying(64)");
+            b.Property<byte[]>("Content").IsRequired().HasColumnType("bytea");
+            b.Property<string>("ContentType").IsRequired().HasMaxLength(128).HasColumnType("character varying(128)");
+            b.Property<string>("FileName").IsRequired().HasMaxLength(256).HasColumnType("character varying(256)");
+            b.Property<string>("LeaseFileId").IsRequired().HasMaxLength(32).HasColumnType("character varying(32)");
+            b.Property<int>("SizeBytes").HasColumnType("integer");
+            b.Property<string>("UploadedByActorId").IsRequired().HasMaxLength(128).HasColumnType("character varying(128)");
+            b.Property<DateTimeOffset>("UploadedUtc").HasColumnType("timestamp with time zone");
+            b.HasKey("Id");
+            b.HasIndex("LeaseFileId", "ChecklistItemId");
+            b.ToTable("lease_file_checklist_attachments", "lease_file_workspace");
+        });
+
         modelBuilder.Entity("StateLandGovernance.LeaseFileWorkspace.Infrastructure.Persistence.Entities.LeaseFileEntity", b =>
         {
             b.Navigation("Clearances");
+        });
+
+        modelBuilder.Entity("StateLandGovernance.LeaseFileWorkspace.Infrastructure.Persistence.Entities.LeaseFileChecklistAttachmentEntity", b =>
+        {
+            b.HasOne("StateLandGovernance.LeaseFileWorkspace.Infrastructure.Persistence.Entities.LeaseFileEntity", "LeaseFile")
+                .WithMany()
+                .HasForeignKey("LeaseFileId")
+                .OnDelete(DeleteBehavior.Cascade)
+                .IsRequired();
+            b.Navigation("LeaseFile");
         });
     }
 }

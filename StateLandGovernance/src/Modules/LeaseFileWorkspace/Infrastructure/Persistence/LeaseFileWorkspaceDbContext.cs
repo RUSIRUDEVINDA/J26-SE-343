@@ -20,6 +20,9 @@ public sealed class LeaseFileWorkspaceDbContext : DbContext
     public DbSet<LeaseFileWorkflowSessionEntity> WorkflowSessions =>
         Set<LeaseFileWorkflowSessionEntity>();
 
+    public DbSet<LeaseFileChecklistAttachmentEntity> ChecklistAttachments =>
+        Set<LeaseFileChecklistAttachmentEntity>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(SchemaName);
@@ -60,6 +63,23 @@ public sealed class LeaseFileWorkspaceDbContext : DbContext
             entity.Property(e => e.IncludeCheckedJson).HasColumnType("jsonb");
             entity.Property(e => e.DsRecommendation).HasMaxLength(16);
             entity.Property(e => e.PurposeOverride).HasMaxLength(32);
+        });
+
+        modelBuilder.Entity<LeaseFileChecklistAttachmentEntity>(entity =>
+        {
+            entity.ToTable("lease_file_checklist_attachments");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.LeaseFileId).HasMaxLength(32);
+            entity.Property(e => e.ChecklistItemId).HasMaxLength(64);
+            entity.Property(e => e.FileName).HasMaxLength(256);
+            entity.Property(e => e.ContentType).HasMaxLength(128);
+            entity.Property(e => e.UploadedByActorId).HasMaxLength(128);
+            entity.Property(e => e.Content);
+            entity.HasIndex(e => new { e.LeaseFileId, e.ChecklistItemId });
+            entity.HasOne(e => e.LeaseFile)
+                .WithMany()
+                .HasForeignKey(e => e.LeaseFileId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

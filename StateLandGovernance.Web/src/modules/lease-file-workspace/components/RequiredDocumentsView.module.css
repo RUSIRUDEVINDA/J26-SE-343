@@ -66,13 +66,104 @@
   margin: 0;
 }
 
+.checkRowWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
 .checkRow {
   display: flex;
   align-items: flex-start;
-  gap: 0.55rem;
-  cursor: pointer;
+  gap: 0.5rem;
   font-size: 0.86rem;
   line-height: 1.4;
+}
+
+.checkMain {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.attachBtn {
+  flex-shrink: 0;
+  margin-top: 0.05rem;
+  padding: 0.2rem 0.5rem;
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 600;
+  border-radius: 6px;
+  border: 1px solid var(--color-card-border);
+  background: #f6f8fa;
+  color: var(--color-text, #1a1f24);
+  cursor: pointer;
+}
+
+.attachBtn:hover {
+  background: #eef2f6;
+}
+
+.attachInput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
+}
+
+.attachList {
+  margin: 0 0 0 4.25rem;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.attachItem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+  font-size: 0.78rem;
+  color: var(--color-muted);
+}
+
+.attachName {
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text, #1a1f24);
+}
+
+.attachSize {
+  font-size: 0.72rem;
+}
+
+.attachDownload,
+.attachRemove {
+  font: inherit;
+  font-size: 0.72rem;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-primary, #0b57d0);
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.attachError {
+  margin: 0 0 0 4.25rem;
+  font-size: 0.78rem;
+  color: #b3261e;
 }
 
 .checkInput {
