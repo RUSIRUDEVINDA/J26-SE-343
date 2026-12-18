@@ -29,6 +29,7 @@ public class WorkflowGovernanceDbContext : DbContext
     public DbSet<WorkflowPlanEntity> WorkflowPlans => Set<WorkflowPlanEntity>();
     public DbSet<WorkflowExecutionEntity> WorkflowExecutions => Set<WorkflowExecutionEntity>();
     public DbSet<InstitutionalRoutingConfigEntity> InstitutionalRoutingConfigs => Set<InstitutionalRoutingConfigEntity>();
+    public DbSet<EvaluationRunEntity> EvaluationRuns => Set<EvaluationRunEntity>();
 
     public DbSet<CaseAssignmentEntity> CaseAssignments => Set<CaseAssignmentEntity>();
     public DbSet<IntakeJurisdictionPolicyEntity> IntakeJurisdictionPolicies => Set<IntakeJurisdictionPolicyEntity>();
@@ -49,6 +50,8 @@ public class WorkflowGovernanceDbContext : DbContext
         if (ChangeTracker.Entries<CompletenessDefinitionEntity>().Any(x =>
             x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Completeness definitions are append-only. Publish a new version.");
+        if (ChangeTracker.Entries<EvaluationRunEntity>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
+            throw new InvalidOperationException("Evaluation runs are immutable. Create a new evaluation run.");
         return base.SaveChangesAsync(cancellationToken);
     }
 }

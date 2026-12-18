@@ -5,10 +5,24 @@ public sealed record RoutingPolicyDto(string Identifier, string Version, string 
     IReadOnlyDictionary<string, string> ApplicableFacts, IReadOnlyList<string> Institutions,
     bool RequiresCommissionerApproval, int StandardDays, int DivisionalDays, int CommissionerDays,
     string StandardCapability, string DivisionalCapability, string CommissionerCapability,
-    IReadOnlyList<string> RequiredEvidence, ProjectRoutingContext? ProjectRouting = null);
+    IReadOnlyList<string> RequiredEvidence, ProjectRoutingContext? ProjectRouting = null,
+    IReadOnlyDictionary<string, IReadOnlyList<string>>? FactValueAliases = null);
 public sealed record ProjectRoutingContext(string SourceReference, string Version, string SpatialVersion,
     bool IsDevelopmentMock, IReadOnlyList<string> Provinces,
-    IReadOnlyDictionary<string, string> SelectedDepartmentReasons, decimal CabinetThresholdAcres = 50m);
+    IReadOnlyDictionary<string, string> SelectedDepartmentReasons, decimal CabinetThresholdAcres = 50m,
+    DistrictLandUseRoutingDataset? DistrictLandUseDataset = null);
+public sealed record DistrictLandUseRoutingDataset(string SourceReference, string Version,
+    IReadOnlyList<DistrictLandUseRoutingRule> Districts,
+    IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>? LandUseInstitutionReasons = null,
+    IReadOnlyList<LocalAreaLandUseRoutingRule>? LocalAreas = null);
+public sealed record DistrictLandUseRoutingRule(string District, IReadOnlyList<string> DistrictAliases,
+    string Province, IReadOnlyDictionary<string, IReadOnlyList<string>> LandUseAliases,
+    IReadOnlyDictionary<string, string> ExternalInstitutionReasons);
+public sealed record LocalAreaLandUseRoutingRule(string LocalArea, IReadOnlyList<string> LocalAreaAliases,
+    string DsAreaName, IReadOnlyList<string> DsAreaAliases, string Province,
+    IReadOnlyDictionary<string, IReadOnlyList<string>> LandUseAliases,
+    IReadOnlyDictionary<string, string> ExternalInstitutionReasons,
+    bool IsDsFallback = false);
 public sealed record PlanStageDto(Guid Id, string Code, string Institution, string Capability,
     string Type, IReadOnlyList<Guid> Dependencies, int? TargetDays, string Explanation);
 public sealed record WorkflowPlanDto(Guid Id, int Revision, string Status, Guid SnapshotId,

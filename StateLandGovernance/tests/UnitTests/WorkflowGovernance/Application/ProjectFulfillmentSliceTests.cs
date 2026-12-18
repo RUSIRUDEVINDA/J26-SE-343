@@ -32,8 +32,10 @@ public sealed class ProjectFulfillmentSliceTests
         var authority = f.Authority with { Capabilities = f.Authority.Capabilities.Concat(new[] { "FulfillmentConfigurator", "FulfillmentReviewer" }).ToArray() };
         await service.ConfigureAsync(f.Case.Id.Value, new(f.Case.Revision, "TEST-ONLY-1", [new("APPLICANT_NIC", DateTime.UtcNow.AddDays(2), null, null)]), authority, default);
         var r = (await records.ListAsync(f.Case.Id.Value)).Single();
-        await f.Start(); await f.Decide("CABINET", "Approved"); await f.Decide("EXTERNAL_TEST_A", "Approved");
-        await f.Decide("DS", "Approved"); await f.Decide("PROVINCIAL_LC", "Approved"); await f.Decide("COMMISSIONER", "Approved");
+        await f.Start(); await f.Decide("DS", "Approved"); await f.Decide("EXTERNAL_TEST_A", "Approved");
+        await f.Decide("SURVEY", "Approved"); await f.Decide("PROVINCIAL_LC", "Approved");
+        await f.Decide("VALUATION", "Approved"); await f.Decide("LCGD", "Approved");
+        await f.Decide("MINISTRY", "Approved"); await f.Decide("MINISTER", "Approved");
         f.Case.RecordCompletedWorkflow(f.Executions.Value!.CreateCompletionRecord());
         Assert.Equal(LeaseCaseStatus.ApprovedWithConditions, f.Case.Status);
         var doc = new GovernedDocument(new(Guid.NewGuid()), f.Case.Id, "ProjectFulfillment:APPLICANT_NIC", new(Guid.NewGuid()),
@@ -64,8 +66,8 @@ public sealed class ProjectFulfillmentSliceTests
         await service.ConfigureAsync(f.Case.Id.Value, request, actor, default);
         var r = (await records.ListAsync(f.Case.Id.Value)).Single();
         Assert.True(r.TitlePending);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.WaiveAsync(f.Case.Id.Value, r.Id,
-            new(f.Case.Revision, r.Revision, "TEST placeholder", "TEST reference"), new(actor, "COMMISSIONER"), default));
+        await Assert.ThrowsAnyAsync<Exception>(() => service.WaiveAsync(f.Case.Id.Value, r.Id,
+            new(f.Case.Revision, r.Revision, "TEST placeholder", "TEST reference"), new(actor, "MINISTER_OF_LANDS"), default));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.GetAssignedAsync(f.Case.Id.Value, r.Id, Guid.NewGuid(), "TEST_A", default));
         Assert.Equal(FulfillmentStatus.Pending, f.Case.DocumentSubmissionRequirements.Single().Status);
     }

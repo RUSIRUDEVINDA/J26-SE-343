@@ -13,14 +13,18 @@ afterEach(() => {
 
 function setup(node = "development", hostname = "localhost", optIn = "true") {
   env.NODE_ENV = node; env.NEXT_PUBLIC_WORKFLOW_GOVERNANCE_DEV_AUTH = optIn;
+  const session = { accessToken: "TEST-only", expiresAtUtc: new Date(Date.now() + 60_000).toISOString(),
+    user: { username: "ds", displayName: "Test", role: "Officer", actorId: "33333333-3333-3333-3333-333333333333", caseId: "", reference: "", home: "/" } };
   Object.defineProperty(globalThis, "window", { configurable: true, writable: true, value: {
-    location: { hostname }, localStorage: { getItem: () => "33333333-3333-3333-3333-333333333333" },
+    location: { hostname }, localStorage: { getItem: () => JSON.stringify(session), removeItem: () => undefined },
   } });
 }
 
 test("C3 local officer headers require explicit Development opt-in", () => {
   setup();
-  assert.equal((workflowDevelopmentHeaders("officer")?.headers as Record<string, string>)["X-Actor-Role"], "Officer");
+  const headers = workflowDevelopmentHeaders("officer")?.headers as Record<string, string>;
+  assert.equal(headers["X-Actor-Role"], "Officer");
+  assert.equal(headers.Authorization, "Bearer TEST-only");
   assert.equal(workflowAuthRole("officer"), "none");
   setup("development", "localhost", "false"); assert.equal(workflowDevelopmentHeaders("officer"), undefined);
 });
@@ -33,8 +37,19 @@ test("A remote hostname cannot use the local Development header scheme", () => {
 });
 test("Applicant headers retain owner identity without officer authority", () => {
   setup();
+  const session = { accessToken: "TEST-only", expiresAtUtc: new Date(Date.now() + 60_000).toISOString(),
+    user: { username: "applicant", displayName: "Applicant", role: "Applicant", actorId: "44444444-4444-4444-4444-444444444444", caseId: "", reference: "", home: "/" } };
+  Object.defineProperty(globalThis.window, "localStorage", { configurable: true, value: { getItem: () => JSON.stringify(session), removeItem: () => undefined } });
   const headers = workflowDevelopmentHeaders("applicant")?.headers as Record<string, string>;
   assert.equal(headers["X-Actor-Role"], "Applicant");
-  assert.equal(headers["X-Actor-Id"], "33333333-3333-3333-3333-333333333333");
+  assert.equal(headers["X-Actor-Id"], "44444444-4444-4444-4444-444444444444");
   assert.equal(workflowDevelopmentHeaders("none"), undefined);
 });
+
+test("C3 development headers require a signed-in role-matching session", () => {
+  setup();
+  assert.equal(workflowDevelopmentHeaders("applicant"), undefined);
+  Object.defineProperty(globalThis.window, "localStorage", { configurable: true, value: { getItem: () => null, removeItem: () => undefined } });
+  assert.equal(workflowDevelopmentHeaders("officer"), undefined);
+});
+

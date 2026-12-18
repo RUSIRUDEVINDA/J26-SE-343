@@ -28,4 +28,5 @@ public interface IIntakeAssignmentDirectory
 {
     IntakeCoordinatorScope? Coordinator(Guid actorId);
     IReadOnlyList<EligibleCaseReviewer> Reviewers { get; }
+    EligibleCaseReviewer? DirectIntakeReviewer { get; }
 }

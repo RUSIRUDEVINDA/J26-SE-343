@@ -43,9 +43,18 @@ public sealed record ApplicantCorrectionNoticeDto(
     string RequiredAction,
     string? RequiredClassificationCode,
     string? RequiredSectionId,
+    string? FriendlyItemName,
+    string? Issue,
     string Instructions,
     DateTime RequestedAt,
     DateTime? DueDate,
     string Status,
+    string? ApplicantResponse,
+    Guid? AttachmentDocumentId,
+    Guid? AttachmentDocumentVersionId,
+    string? AttachmentFileName,
+    DateTime? SubmittedAt,
+    string? ReviewDecision,
+    string? ReviewReason,
     int Revision = 0
 );

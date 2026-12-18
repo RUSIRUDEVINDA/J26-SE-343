@@ -3,12 +3,33 @@ namespace StateLandGovernance.UnitTests.GovernanceIntelligence.Screening;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
 using StateLandGovernance.GovernanceIntelligence.Presentation.Controllers;
 using StateLandGovernance.GovernanceIntelligence.Infrastructure.Repositories;
 using StateLandGovernance.GovernanceIntelligence.Application.Screening.Fixtures;
 
 public sealed class ConsolidatedScreeningAuthorizationTests
 {
+    [Fact]
+    public void Controller_RequiresAuthenticatedAssignedCaseReviewerPolicy()
+    {
+        // The controller keeps its role gate; the assigned-case-reviewer policy is on each case-scoped screening read.
+        var classAttribute = Assert.Single(typeof(GovernanceIntelligenceController)
+            .GetCustomAttributes(typeof(AuthorizeAttribute), inherit: true)
+            .Cast<AuthorizeAttribute>());
+        Assert.Equal("Officer,ComplianceOfficer,LandOfficer", classAttribute.Roles);
+
+        foreach (var name in new[] { nameof(GovernanceIntelligenceController.GetScreeningAssessment),
+            nameof(GovernanceIntelligenceController.GetScreeningHistory),
+            nameof(GovernanceIntelligenceController.GetLatestScreeningForCase),
+            nameof(GovernanceIntelligenceController.GetScreeningHistoryForCase) })
+        {
+            var attribute = Assert.Single(typeof(GovernanceIntelligenceController).GetMethod(name)!
+                .GetCustomAttributes(typeof(AuthorizeAttribute), inherit: true).Cast<AuthorizeAttribute>());
+            Assert.Equal("GovernanceCaseReviewer", attribute.Policy);
+        }
+    }
+
     private static GovernanceIntelligenceController Controller(string caseId, string scenario)
     {
         var claims = new List<Claim> { new(ClaimTypes.NameIdentifier, Guid.NewGuid().ToString("D")), new(ClaimTypes.Role, "Officer"),
@@ -16,7 +37,7 @@ public sealed class ConsolidatedScreeningAuthorizationTests
             new("exp", DateTimeOffset.UtcNow.AddHours(scenario == "expired" ? -1 : 1).ToUnixTimeSeconds().ToString()) };
         if (scenario != "institution") claims.Add(new("capability", "CaseWorkspaceReviewer"));
         if (scenario == "institution") claims.Add(new("institution", "EXTERNAL_TEST"));
-        return new(null!, null!, null!, null!, null!, null!) { ControllerContext = new() { HttpContext = new DefaultHttpContext {
+        return new(null!, null!, null!) { ControllerContext = new() { HttpContext = new DefaultHttpContext {
             User = new(new ClaimsIdentity(claims, scenario == "anonymous" ? null : "EXPLICIT TEST ONLY")) } } };
     }
     [Theory]

@@ -59,3 +59,13 @@ powershell -File StateLandGovernance/tools/development/Start-LocalTestApi.ps1 -E
 Do not leave conflicting Screening values in the local JSON: its provider is loaded last and may override earlier environment settings. Preserve current reviewed settings rather than copying this example over them.
 
 The optional legacy research provisioner additionally expects operator-created `research`, `reviewtest`, and `reviewapplicant` local profiles for its fixed synthetic fixtures. They are deliberately absent from this minimal example; the provisioner does not create grants or a sign-in directory. Use the ordinary upload/assignment flow for new manual tests. No identity, assignment, fixture, review or result was installed by preparing these examples.
+
+## Provision the standalone C3 research configuration
+
+After PostgreSQL is running and `WORKFLOW_GOVERNANCE_CONNECTION` points to the local C3 database, publish the reviewed template, document requirements, and agriculture routing policy with one idempotent command:
+
+```powershell
+dotnet run --project StateLandGovernance/tools/ProjectWorkflowProvisioner -- --publish-user-project StateLandGovernance/docs/configuration/user-project-20261016/template.json StateLandGovernance/docs/configuration/user-project-20261016/routing-policy.json <development-provisioning-actor-uuid>
+```
+
+Re-running the command accepts the identical version and refuses a changed definition under the same version. It never provisions cases, reviews, snapshots, C4 assessments, or production authority. Publish a new configuration version for an intentional change.

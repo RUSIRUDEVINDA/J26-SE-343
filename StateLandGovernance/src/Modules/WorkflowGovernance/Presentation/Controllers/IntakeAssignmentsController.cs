@@ -7,7 +7,7 @@ using StateLandGovernance.WorkflowGovernance.Application.Commands;
 
 [ApiController, Authorize, Route("api/workflow-governance/intake-assignments")]
 public sealed class IntakeAssignmentsController(ICaseAssignmentStore store, CaseAssignmentService service,
-    IIntakeAssignmentDirectory directory) : ControllerBase
+    IIntakeAssignmentDirectory directory, ICorrectionRepository corrections) : ControllerBase
 {
     private Guid Actor => Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub"), out var id) ? id : Guid.Empty;
     [HttpGet("jurisdictions")]
@@ -20,9 +20,19 @@ public sealed class IntakeAssignmentsController(ICaseAssignmentStore store, Case
     public async Task<IActionResult> Applicant(CancellationToken ct)
     {
         if (!User.IsInRole("Applicant")) return StatusCode(403);
-        return Ok((await store.ListAsync(Actor, null, null, false, ct)).Select(x => new {
-            x.CaseId, x.ApplicationReference, x.Status, responsibleOffice = x.Assignment.OfficeCode,
-            assignmentStatus = CaseAssignmentService.IsActive(x.Assignment.Active, DateTimeOffset.UtcNow) ? "Officer assigned" : "Awaiting intake assignment" }));
+        var cases = await store.ListAsync(Actor, null, null, false, ct);
+        var result = new List<object>();
+        foreach (var item in cases)
+        {
+            var requests = (await corrections.ListAsync(item.CaseId, ct)).Where(x => x.Purpose == "Correction").ToList();
+            result.Add(new {
+                item.CaseId, item.ApplicationReference, item.Status, item.CreatedAt, responsibleOffice = item.Assignment.OfficeCode,
+                assignmentStatus = CaseAssignmentService.IsActive(item.Assignment.Active, DateTimeOffset.UtcNow) ? "Officer assigned" : "Awaiting intake assignment",
+                pendingCorrectionCount = requests.Count(x => x.Status is "Pending" or "ChangesRequested"),
+                submittedCorrectionCount = requests.Count(x => x.Status == "SubmittedAwaitingReview")
+            });
+        }
+        return Ok(result);
     }
     [HttpGet]
     public async Task<IActionResult> Queue(CancellationToken ct)

@@ -68,6 +68,14 @@ public sealed class PostgresGovernanceAuditRepository : IGovernanceAuditReposito
             .ToListAsync(cancellationToken);
     }
 
+    public Task<string?> GetCaseIdByAuditRecordIdAsync(
+        Guid auditRecordId, CancellationToken cancellationToken = default) =>
+        _dbContext.ComplianceEvaluations
+            .AsNoTracking()
+            .Where(evaluation => evaluation.AuditRecordId == auditRecordId)
+            .Select(evaluation => evaluation.CaseId)
+            .FirstOrDefaultAsync(cancellationToken);
+
     public async Task AddAsync(GovernanceAuditRecord record, CancellationToken cancellationToken = default)
     {
         if (record is null)

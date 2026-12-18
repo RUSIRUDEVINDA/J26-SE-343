@@ -70,6 +70,7 @@ public static class C4DevelopmentCaseFixtureProvider
             ObjectionReceivedFlag: false,
             FamilyOrInheritanceClaimFlag: true, // Potential family claim noted for review
             DocumentedPriorActivityFlag: true, // Previous temporary permit recorded
+            UnauthorizedConstructionFlag: false,
             ContemporaneousComplaints: new[]
             {
                 new ScreeningComplaintEvidenceDto(
@@ -142,6 +143,7 @@ public static class C4DevelopmentCaseFixtureProvider
             ObjectionReceivedFlag: false,
             FamilyOrInheritanceClaimFlag: false,
             DocumentedPriorActivityFlag: false,
+            UnauthorizedConstructionFlag: false,
             ContemporaneousComplaints: Array.Empty<ScreeningComplaintEvidenceDto>(),
             FinancialAssessmentReference: "C2-FEASIBILITY-REPORT-2025-102",
             SpatialEvidence: new C1ParcelEvidenceDto(
@@ -198,6 +200,7 @@ public static class C4DevelopmentCaseFixtureProvider
             ObjectionReceivedFlag: true, // Formal objection received
             FamilyOrInheritanceClaimFlag: false,
             DocumentedPriorActivityFlag: true,
+            UnauthorizedConstructionFlag: false,
             ContemporaneousComplaints: new[]
             {
                 new ScreeningComplaintEvidenceDto(

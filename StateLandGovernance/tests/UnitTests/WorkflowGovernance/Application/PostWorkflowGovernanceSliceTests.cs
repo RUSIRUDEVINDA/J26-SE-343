@@ -32,11 +32,9 @@ public sealed class PostWorkflowGovernanceSliceTests
     private static async Task<ProjectWorkflowExecutionSliceTests.Fixture> Completed()
     {
         var f = new ProjectWorkflowExecutionSliceTests.Fixture(); await f.Start();
-        await f.Decide("CABINET", "Approved"); await f.Decide("EXTERNAL_TEST_A", "Approved"); await f.Decide("DS", "Approved");
-        await f.Decide("PROVINCIAL_LC", "Rejected");
-        // The regional rejection is visible; it cannot itself stand in for the Commissioner's independent decision.
-        Assert.Null(f.Case.CompletedWorkflow);
-        await f.Decide("COMMISSIONER", "Approved");
+        await f.Decide("DS", "Approved"); await f.Decide("EXTERNAL_TEST_A", "Approved"); await f.Decide("SURVEY", "Approved");
+        await f.Decide("PROVINCIAL_LC", "Approved"); await f.Decide("VALUATION", "Approved"); await f.Decide("LCGD", "Approved");
+        await f.Decide("MINISTRY", "Approved"); await f.Decide("MINISTER", "Approved");
         f.Case.RecordCompletedWorkflow(f.Executions.Value!.CreateCompletionRecord());
         return f;
     }

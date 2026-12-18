@@ -1,9 +1,7 @@
 "use client";
-import { caseNextAction } from "@/modules/workflow-governance/services/caseNextAction";
 import { ProposalEvidenceViewer } from "@/modules/workflow-governance/components/ProposalEvidenceViewer";
 import { reviewFilters, matchesFactFilter, type ReviewFilter } from "@/modules/workflow-governance/services/reviewFilters";
 import { PostWorkflowGovernanceWorkspace } from "@/modules/workflow-governance/components/PostWorkflowGovernanceWorkspace";
-import { CompletenessNextActions } from "@/modules/workflow-governance/components/CompletenessNextActions";
 
 import { assessmentState } from "@/modules/workflow-governance/services/assessmentState";
 import React, { useEffect, useState, useId, useTransition } from "react";
@@ -26,9 +24,7 @@ import {
   addSupportingDocument,
   downloadCaseDocument,
   getCaseCompletenessSummary,
-  assessDocumentCompleteness,
   assessProposalContent,
-  createCorrectionRequest,
   reviewCorrection,
 } from "@/modules/workflow-governance/services/workflowGovernanceApi";
 import type {
@@ -40,13 +36,15 @@ import type {
   CaseCorrectionRequestDto,
 } from "@/modules/workflow-governance/types/caseManagement";
 import styles from "./CaseDetailPage.module.css";
-import { HumanEvidenceWorkspace } from "@/modules/workflow-governance/components/HumanEvidenceWorkspace";
 import { ProjectFulfillmentWorkspace } from "@/modules/workflow-governance/components/ProjectFulfillmentWorkspace";
 import { WorkflowExecutionWorkspace } from "@/modules/workflow-governance/components/WorkflowExecutionWorkspace";
 import { TemplateCompletenessReview } from "@/modules/workflow-governance/components/TemplateCompletenessReview";
 import { WorkflowPlanWorkspace } from "@/modules/workflow-governance/components/WorkflowPlanWorkspace";
 import { selectedProposalDocument } from "@/modules/workflow-governance/services/proposalWorkspaceSelection";
-import { ConsolidatedCaseScreening } from "@/modules/component-04/components/ConsolidatedCaseScreening";
+import { EvaluationWorkspace } from "@/modules/workflow-governance/components/EvaluationWorkspace";
+import { canOpenCaseReviewStep, caseReviewSteps, caseReviewStepState, caseReviewStepSummary, isActiveCaseReviewStep, isCaseReviewStep, isScreeningAcknowledgementCurrent, type CaseReviewProgress, type CaseReviewStep } from "@/modules/workflow-governance/services/caseReviewFlow";
+import { applicantCorrectionStatus, correctionPackageStatus } from "@/modules/workflow-governance/services/correctionUx";
+import { pp1MockGovernanceScreening, screeningStorageKey } from "@/modules/workflow-governance/services/mockGovernanceScreening";
 
 export default function CaseDetailPage() {
   const params = useParams();
@@ -57,10 +55,14 @@ export default function CaseDetailPage() {
   const [completenessSummary, setCompletenessSummary] = useState<CaseCompletenessSummaryResponse | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"facts" | "documents" | "completeness" | "screening" | "planning" | "execution" | "fulfillment" | "overview" | "governance">("overview");
-  useEffect(()=>{const open=(event:Event)=>{const view=(event as CustomEvent<string>).detail;if(view==="facts"||view==="completeness")setActiveTab(view);};window.addEventListener("open-case-view",open);return()=>window.removeEventListener("open-case-view",open);},[]);
-  useEffect(()=>{const view=new URLSearchParams(window.location.search).get("view");if(view==="facts"||view==="completeness")setActiveTab(view);},[caseId]);
-  const [selectedProposalId, setSelectedProposalId] = useState<string | undefined>();
+  const [activeTab, setActiveTab] = useState<CaseReviewStep | "documents" | "execution" | "fulfillment" | "governance" | "evaluation">("facts");
+  const [screeningAcknowledged, setScreeningAcknowledged] = useState(false);
+  useEffect(()=>{const open=(event:Event)=>{const eventDetail=(event as CustomEvent<string | { view: string; factCode?: string }>).detail;const view=typeof eventDetail === "string" ? eventDetail : eventDetail.view;if(isCaseReviewStep(view))setActiveTab(view);if(typeof eventDetail !== "string" && eventDetail.factCode){const field=detail?.fieldInventory.find(item=>item.factCode===eventDetail.factCode);if(field)setSelectedField(field);}};window.addEventListener("open-case-view",open);return()=>window.removeEventListener("open-case-view",open);},[detail]);
+  useEffect(()=>{const view=new URLSearchParams(window.location.search).get("view");if(isCaseReviewStep(view))setActiveTab(view);},[caseId]);
+  useEffect(() => {
+    setScreeningAcknowledged(window.localStorage.getItem(screeningStorageKey(caseId)) === "passed");
+  }, [caseId]);
+  const [selectedAnalysisRunId, setSelectedAnalysisRunId] = useState<string | undefined>();
 
   // Reanalysis and action states
   const [isActionInProgress, setIsActionInProgress] = useState<boolean>(false);
@@ -68,13 +70,6 @@ export default function CaseDetailPage() {
   const [actionSuccessMessage, setActionSuccessMessage] = useState<string | null>(null);
   const [actionErrorMessage, setActionErrorMessage] = useState<string | null>(null);
 
-  // Correction request modal state
-  const [showCorrectionModal, setShowCorrectionModal] = useState<boolean>(false);
-  const [correctionAction, setCorrectionAction] = useState<string>("UploadSupportingDocument");
-  const [correctionCode, setCorrectionCode] = useState<string>("SurveyPlan");
-  const [correctionSection, setCorrectionSection] = useState<string>("");
-  const [correctionInstructions, setCorrectionInstructions] = useState<string>("");
-  const [correctionDueDate, setCorrectionDueDate] = useState<string>("");
   const [reviewReasons, setReviewReasons] = useState<Record<string, string>>({});
 
   const handleReviewCorrection = async (request: CaseCorrectionRequestDto, accept: boolean) => {
@@ -82,8 +77,8 @@ export default function CaseDetailPage() {
     setActionErrorMessage(null);
     try {
       await reviewCorrection(caseId, request.id, accept, reviewReasons[request.id] || "", request.revision);
-      setCompletenessSummary(await getCaseCompletenessSummary(caseId, "officer"));
-      setActionSuccessMessage(accept ? "Submission accepted. Run both completeness checks to reassess." : "Further changes requested.");
+      await loadCaseData(true);
+      setActionSuccessMessage(accept ? "Submission accepted. Reassess the proposal to confirm the updated content." : "Further changes requested.");
     } catch (err: unknown) {
       setActionErrorMessage(err instanceof Error ? err.message : "Review failed.");
     } finally {
@@ -92,7 +87,7 @@ export default function CaseDetailPage() {
   };
 
   // Verification modal / inline state
-  const [factFilter,setFactFilter]=useState<ReviewFilter>("Needs review");
+  const [factFilter,setFactFilter]=useState<ReviewFilter>("All");
   const [saveAndNext,setSaveAndNext]=useState(false);
   const [selectedField, setSelectedField] = useState<CaseGovernedFieldRowDto | null>(null);
   const [decisionType, setDecisionType] = useState<"Confirm" | "Correct" | "MarkUnsupported">("Confirm");
@@ -126,12 +121,12 @@ export default function CaseDetailPage() {
     }
   };
 
-  const loadCaseData = async (proposalId = selectedProposalId, retainEditor = false) => {
+  const loadCaseData = async (retainEditor = false, analysisRunId = selectedAnalysisRunId) => {
     if (!retainEditor) { setIsLoading(true); setDetail(null); setCompletenessSummary(null); }
     setError(null);
     try {
       const [data, comp] = await Promise.all([
-        getCaseDetail(caseId, "officer", proposalId),
+        getCaseDetail(caseId, "officer", undefined, analysisRunId),
         getCaseCompletenessSummary(caseId, "officer"),
       ]);
       if (data.fieldInventory.length === 0) throw new Error("Officer access is required to load the Proposal fact inventory. Sign in with your assigned officer identity.");
@@ -151,28 +146,20 @@ export default function CaseDetailPage() {
     }
   }, [caseId]);
 
-  // Handle Check A: Required Supporting Documents Completeness
-  const handleRunDocCompleteness = async () => {
-    if (!caseId) return;
-    setIsActionInProgress(true);
-    setActionSuccessMessage(null);
-    setActionErrorMessage(null);
-    try {
-      const res = await assessDocumentCompleteness(caseId, "DOC-REQ-AGRI-V1", "1.0", "officer");
-      const summary = await getCaseCompletenessSummary(caseId, "officer");
-      setCompletenessSummary(summary);
-      setActionSuccessMessage(
-        `Check A (Supporting Documents) assessed: Outcome is ${res.outcome} (${res.requirements.length} configured requirements evaluated).`
-      );
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Failed to assess document completeness.";
-      setActionErrorMessage(msg);
-    } finally {
-      setIsActionInProgress(false);
-    }
-  };
+  // Refresh correction history whenever the officer opens this stage. Applicant
+  // responses can arrive while the case page remains open in another stage.
+  useEffect(() => {
+    if (activeTab !== "corrections" || !caseId) return;
+    let cancelled = false;
+    void getCaseCompletenessSummary(caseId, "officer").then((summary) => {
+      if (!cancelled) setCompletenessSummary(summary);
+    }).catch((err: unknown) => {
+      if (!cancelled) setActionErrorMessage(err instanceof Error ? err.message : "Unable to load correction history.");
+    });
+    return () => { cancelled = true; };
+  }, [activeTab, caseId]);
 
-  // Handle Check B: Required Proposal Content Completeness
+  // Assess the submitted proposal against its configured content template.
   const handleRunPropCompleteness = async () => {
     if (!caseId) return;
     setIsActionInProgress(true);
@@ -182,43 +169,9 @@ export default function CaseDetailPage() {
       const res = await assessProposalContent(caseId, "STD-PROP-2026-V1", "1.0", "officer", detail?.proposalSelection?.documentId);
       const summary = await getCaseCompletenessSummary(caseId, "officer");
       setCompletenessSummary(summary);
-      setActionSuccessMessage(
-        `Check B (Proposal Content) assessed: Outcome is ${res.outcome} (${res.satisfiedMandatory.length} mandatory sections satisfied).`
-      );
+      setActionSuccessMessage(`Proposal assessment updated: ${res.satisfiedMandatory.length} required sections satisfied.`);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to assess proposal content completeness.";
-      setActionErrorMessage(msg);
-    } finally {
-      setIsActionInProgress(false);
-    }
-  };
-
-  // Handle Officer creating administrative correction request
-  const handleCreateCorrection = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!caseId) return;
-    setIsActionInProgress(true);
-    setActionSuccessMessage(null);
-    setActionErrorMessage(null);
-    try {
-      await createCorrectionRequest(
-        caseId,
-        {
-          requiredAction: correctionAction,
-          requiredClassificationCode: correctionCode,
-          requiredSectionId: correctionSection || undefined,
-          officerInstructions: correctionInstructions,
-          dueDateUtc: correctionDueDate ? new Date(correctionDueDate).toISOString() : undefined,
-        },
-        "officer"
-      );
-      setShowCorrectionModal(false);
-      setCorrectionInstructions("");
-      const summary = await getCaseCompletenessSummary(caseId, "officer");
-      setCompletenessSummary(summary);
-      setActionSuccessMessage("Administrative correction request created and dispatched to applicant.");
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Failed to create correction request.";
       setActionErrorMessage(msg);
     } finally {
       setIsActionInProgress(false);
@@ -287,7 +240,7 @@ export default function CaseDetailPage() {
       setDecisionType("Confirm");
       setCorrectedValue("");
       setOfficerReason("");
-      await loadCaseData(selectedProposalId, true);
+      await loadCaseData(true);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to record verification.";
       setActionErrorMessage(msg);
@@ -386,7 +339,38 @@ export default function CaseDetailPage() {
   const unverifiedFacts = detail.fieldInventory.filter(
     (f) => f.extractedFactId && (f.status === "Extracted" || f.status === "Unavailable")
   );
-  const isSnapshotPublishable = unverifiedFacts.length === 0 && detail.fieldInventory.some((f) => f.status === "Confirmed" || f.status === "Corrected");
+  const isSnapshotPublishable = unverifiedFacts.length === 0 && detail.fieldInventory.some((f) => ["Confirmed", "Corrected"].includes(f.status));
+  const factsComplete = Boolean(proposalSnapshot);
+  const completenessComplete = Boolean(completenessSummary?.proposalContent
+    && completenessSummary.isProposalContentCurrent
+    && completenessSummary.proposalContent.outcome === "Complete"
+    && completenessSummary.proposalContent.missingMandatory.length === 0
+    && completenessSummary.proposalContent.reviewRequiredMandatory.length === 0);
+  const correctionRequests = completenessSummary?.activeCorrectionRequests ?? [];
+  const correctionsResolved = Boolean(completenessComplete
+    && (completenessSummary?.proposalContent?.missingMandatory.length ?? 0) === 0
+    && correctionRequests.every(request => request.status === "AcceptedAwaitingReassessment"));
+  const screeningPassed = isScreeningAcknowledgementCurrent(screeningAcknowledged, { factsComplete, completenessComplete, correctionsResolved, screeningPassed: false });
+  const reviewProgress: CaseReviewProgress = {
+    factsComplete,
+    completenessComplete,
+    correctionRequestsExist: correctionRequests.length > 0,
+    correctionsResolved,
+    screeningPassed,
+  };
+  const activeFlowStep: CaseReviewStep = isCaseReviewStep(activeTab) ? activeTab : "facts";
+  const planningAvailable = canOpenCaseReviewStep("planning", reviewProgress);
+  const applicantName = detail.fieldInventory.find(field => field.factCode === "applicant_name")?.preferredValue
+    || detail.fieldInventory.find(field => field.factCode === "applicant_name")?.candidateValue
+    || "Not recorded";
+  const projectTitle = detail.fieldInventory.find(field => field.factCode === "project_title")?.preferredValue
+    || detail.fieldInventory.find(field => field.factCode === "project_title")?.candidateValue
+    || detail.purpose || "Proposal under review";
+  const acknowledgeScreening = () => {
+    window.localStorage.setItem(screeningStorageKey(caseId), "passed");
+    setScreeningAcknowledged(true);
+    setActiveTab("planning");
+  };
 
   return (
     <PageLayout
@@ -398,19 +382,15 @@ export default function CaseDetailPage() {
           <div className={styles.breadcrumb}>
             <Link href="/workflow-governance/cases">← Back to Case Queue</Link>
           </div>
-          <h1 className={styles.caseTitle}>
-            Case {detail.applicationReference}
-          </h1>
+          <h1 className={styles.caseTitle}>Application {detail.applicationReference}</h1>
+          <strong className={styles.projectTitle}>{projectTitle}</strong>
           <div className={styles.caseMetaRow}>
-            <details><summary>Case identifier</summary>{detail.leaseCaseId}</details>
-            <span className={styles.metaItem}>
-              <strong>Revision:</strong> {detail.revision}
-            </span>
+            <span className={styles.metaItem}><strong>Applicant:</strong> {applicantName}</span>
             <span className={styles.metaItem}>
               <strong>Submitted:</strong> {new Date(detail.createdAt).toLocaleString()}
             </span>
             <span className={styles.metaItem}>
-              <strong>Jurisdiction:</strong> {detail.jurisdictionCode || "Not recorded"}
+              <strong>Location:</strong> {detail.jurisdictionCode || "Not recorded"}
             </span>
           </div>
         </div>
@@ -426,42 +406,15 @@ export default function CaseDetailPage() {
           >
             {detail.status}
           </StatusBadge>
-          {proposalSnapshot ? (
-            <StatusBadge tone="success">Snapshot Published</StatusBadge>
+          {factsComplete ? (
+            <StatusBadge tone="success">Verified Information Saved</StatusBadge>
           ) : (
-            <StatusBadge tone="warning">Pending Snapshot</StatusBadge>
+            <StatusBadge tone="warning">Verify Extracted Facts</StatusBadge>
           )}
         </div>
       </div>
 
-      <section aria-label="Proposal selection">
-        <h2>Proposal review source</h2>
-        <label htmlFor="proposal-document-selection">Proposal document</label>
-        <select id="proposal-document-selection" value={detail.proposalSelection?.documentId || ""} disabled={isActionInProgress}
-          onChange={e => { const id = e.target.value || undefined; setSelectedProposalId(id); setSelectedField(null); void loadCaseData(id); }}>
-          <option value="">Select a Proposal</option>
-          {detail.documents.filter(d => d.logicalCategory.toLowerCase() === "proposal").map(d =>
-            <option key={d.documentId} value={d.documentId}>{d.originalFileName}</option>)}
-        </select>
-        <details><summary>Technical source identifiers</summary><p>Document: {detail.proposalSelection?.documentId || "None"}<br />Version: {detail.proposalSelection?.versionId || "None"}<br />
-          Analysis: {detail.proposalSelection?.analysisId || "Not analyzed"}<br />Run: {detail.proposalSelection?.runId || "None"}</p></details>
-        {detail.proposalSelection?.notice && <p role="status">{detail.proposalSelection.notice}</p>}
-      </section>
-
-      {activeTab === "overview" && <section className={styles.guidedOverview} aria-label="Case overview">
-        <h2>Case overview</h2>
-        <p><strong>Current work:</strong> {caseNextAction(detail,completenessSummary,!!proposalSnapshot).stage}. <strong>Recorded case state:</strong> {detail.status}.</p>
-        <p><strong>Responsible role:</strong> assigned coordinating / DS officer; applicant responds to requested corrections.</p>
-        <p><strong>Outstanding next action:</strong> {caseNextAction(detail,completenessSummary,!!proposalSnapshot).text}</p>
-        <Button onClick={()=>setActiveTab(caseNextAction(detail,completenessSummary,!!proposalSnapshot).view)}>Continue</Button>
-        <p>No stage is completed by opening its screen. The actions below recheck current inputs and permission on the server.</p>
-      </section>}
-      {activeTab !== "overview" && <p className={styles.workspacePosition}><strong>{caseNextAction(detail,completenessSummary,!!proposalSnapshot).stage}</strong> · {caseNextAction(detail,completenessSummary,!!proposalSnapshot).text} <button onClick={()=>setActiveTab("overview")}>Case overview</button></p>}
-      {/* Notifications */}
-      {activeTab === "facts" && detail.fieldInventory.some(f => ["investment_amount", "investment_currency"].includes(f.factCode) && !["Confirmed", "Corrected"].includes(f.status)) && <p>
-        Investment amount/currency require reviewed source evidence. Use the human-evidence form only for a source-backed page and quote, or <button onClick={() => {
-          setCorrectionAction("ReviseProposal"); setCorrectionCode("Proposal"); setCorrectionSection("investment_and_funding"); setCorrectionInstructions("Please supply the proposed investment amount and currency with a clear source document/page. Do not infer these values from other financial figures."); setShowCorrectionModal(true);
-        }}>Request applicant investment evidence</button>. No value is filled automatically.</p>}
+      {detail.proposalSelection?.notice && <p role="status">{detail.proposalSelection.notice}</p>}
       {actionSuccessMessage && (
         <div className={styles.successBanner}>{actionSuccessMessage}</div>
       )}
@@ -469,36 +422,43 @@ export default function CaseDetailPage() {
         <div className={styles.errorBanner}>{actionErrorMessage}</div>
       )}
 
-      <nav className={styles.guidedStages} aria-label="Case workflow stages">
-        {([ ["overview","Overview"],["documents","1. Submission"],["facts","2. Verification & Completeness"],["screening","3. C4 Screening"],["planning","4. Department Approvals"],["fulfillment","5. Fulfillment & Handoff"] ] as const).map(([tab,label])=><button key={tab} className={`${styles.tabButton} ${(activeTab===tab || (tab==="facts"&&activeTab==="completeness") || (tab==="planning"&&activeTab==="execution")) ? styles.tabActive : ""}`} aria-current={activeTab===tab?"step":undefined} onClick={()=>setActiveTab(tab)}>{label}</button>)}
+      <div className={styles.caseFlowLayout}>
+      <nav className={styles.guidedStages} aria-label="Application review stages" aria-orientation="horizontal">
+        {caseReviewSteps.map((step, index) => {
+          const state = caseReviewStepState(step.id, activeFlowStep, reviewProgress);
+          const enabled = canOpenCaseReviewStep(step.id, reviewProgress);
+          return <button key={step.id} disabled={!enabled} className={`${styles.stepButton} ${styles[`step_${state}`]}`} aria-current={isActiveCaseReviewStep(activeFlowStep, step.id) ? "step" : undefined} onClick={() => enabled && setActiveTab(step.id)}>
+            <span className={styles.stepMarker}>{state === "completed" ? "✓" : state === "locked" ? "🔒" : index + 1}</span>
+            <span><strong>{step.label}</strong><small>{caseReviewStepSummary(step.id, reviewProgress, detail.fieldInventory.length)}</small></span>
+          </button>;
+        })}
       </nav>
-      <div className={styles.tabBar} aria-label="Workspace views">
-        {(["facts","completeness"].includes(activeTab)) && <>
-          <button className={styles.tabButton} aria-pressed={activeTab==="facts"} onClick={()=>setActiveTab("facts")}>17-Field Fact Verification ({detail.fieldInventory.length})</button>
-          <button className={styles.tabButton} aria-pressed={activeTab==="completeness"} onClick={()=>setActiveTab("completeness")}>Completeness & Corrections</button>
-        </>}
-        {(["planning","execution"].includes(activeTab)) && <>
-          <button className={styles.tabButton} onClick={()=>setActiveTab("planning")}>Plan preview & history</button>
-          <button className={styles.tabButton} onClick={()=>setActiveTab("execution")}>Institutional execution</button>
-        </>}
-        <button className={styles.tabButton} onClick={()=>setActiveTab("governance")}>Post-workflow governance & audit</button>
-      </div>
-      {["screening","planning","execution","fulfillment"].includes(activeTab) && <aside className={styles.stageHelp}>
-        <strong>Prerequisites:</strong> {activeTab==="screening" ? "Current reviewed snapshot, both completeness checks and explicit evidence/policy coverage." : activeTab==="planning"||activeTab==="execution" ? "Current nonblocking C4 screening and approved applicable routing; execution also requires an approved plan and institutional assignment." : "Completed institutional decisions, required documents and fulfilled conditions; handoff also needs a real downstream acknowledgement."}
-        <button onClick={()=>setActiveTab(activeTab==="screening"?"completeness":activeTab==="fulfillment"?"execution":"screening")}>Open prerequisite</button>
+      <main className={styles.stageContent}>
+      {activeTab === "planning" && <aside className={styles.stageHelp}>
+        <strong>{planningAvailable ? "Generated workflow" : "Governance screening must be completed before viewing the generated workflow."}</strong>
       </aside>}
-      {activeTab === "governance" && <PostWorkflowGovernanceWorkspace caseId={caseId} />}
-      {activeTab === "planning" && <WorkflowPlanWorkspace caseId={caseId} />}
+      {activeTab === "planning" && planningAvailable && <WorkflowPlanWorkspace caseId={caseId} />}
+      {activeTab === "screening" && !canOpenCaseReviewStep("screening", reviewProgress) && <aside className={styles.stageHelp}><strong>Resolve fact verification, completeness review, and outstanding corrections first.</strong></aside>}
+      {activeTab === "screening" && canOpenCaseReviewStep("screening", reviewProgress) && (
+        <section className={styles.screeningWorkspace}>
+          <header><h2>Governance Screening</h2><p>Review the screening results before continuing to workflow generation.</p></header>
+          <div className={styles.screeningResults}>
+            {pp1MockGovernanceScreening.results.map(result => <article key={result.id} className={styles.screeningCard}>
+              <span className={styles.screeningMarker} aria-hidden="true">✓</span>
+              <div className={styles.screeningStepContent}><div className={styles.screeningStepHeading}><h3>{result.label}</h3><StatusBadge tone="success">Passed &amp; Verified</StatusBadge></div>
+              <p>No issues identified.</p></div>
+            </article>)}
+          </div>
+          <div className={`${styles.screeningCard} ${styles.overallScreening}`}><span className={styles.screeningMarker} aria-hidden="true">✓</span><div className={styles.screeningStepContent}><h3>Overall Result</h3><strong>{pp1MockGovernanceScreening.overallResult}</strong><p>This application may proceed to workflow generation.</p></div></div>
+          <Button variant="primary" onClick={acknowledgeScreening}>Continue to Workflow</Button>
+        </section>
+      )}
       {activeTab === "execution" && <WorkflowExecutionWorkspace caseId={caseId} />}
       {activeTab === "fulfillment" && <ProjectFulfillmentWorkspace caseId={caseId} hidePostWorkflow />}
-      {/* TAB 1: 17-Field Fact Review */}
-      {activeTab === "screening" && <ConsolidatedCaseScreening caseId={caseId} snapshotId={proposalSnapshot?.snapshotId} />}
+      {/* 17-Field Fact Verification: retained as the canonical persisted review surface. */}
+      {activeTab === "evaluation" && <EvaluationWorkspace caseId={caseId} />}
       {activeTab === "facts" && (
         <div className={styles.tabContent}>
-          {detail.proposalSelection?.documentId && <HumanEvidenceWorkspace caseId={caseId}
-            documentId={detail.proposalSelection.documentId} caseRevision={detail.revision}
-            linkedSnapshotId={proposalSnapshot?.snapshotId} fields={detail.fieldInventory}
-            onLinked={() => void loadCaseData()} />}
           {(() => {
             const proposalDoc = selectedProposalDocument(detail);
             if (proposalDoc?.latestRunState === "Failed") {
@@ -513,18 +473,23 @@ export default function CaseDetailPage() {
 
           <div className={styles.reviewBanner}>
             <div>
-              <h3>Administrative Fact Verification & Grounding</h3>
+              <h3>Verify extracted facts</h3>
               <p>
-                Review candidate facts extracted by Document Intelligence against their source evidence.
-                Each candidate fact must be confirmed, corrected, or rejected before publishing an immutable snapshot.
+                Check each value against the proposal PDF. Confirm or correct supported facts, and send missing or unclear information for clarification.
               </p>
+              {!detail.canVerifyFacts && <small className={styles.reviewPermission}>Your current case access cannot record extracted-fact decisions. You can still open the proposal PDF.</small>}
+              {!detail.canPublishSnapshot && <small className={styles.reviewPermission}>A case- and document-assigned reviewer is required to publish this fact review.</small>}
             </div>
             <div className={styles.publishAction}>
-              {proposalSnapshot ? (
+              <Button variant="secondary" onClick={() => {
+                setFactFilter("Needs review");
+                document.getElementById("fact-inventory")?.scrollIntoView({ behavior: "smooth", block: "start" });
+              }}>Verify facts</Button>
+              {factsComplete ? (
                 <div className={styles.snapshotPublishedBox}>
-                  <strong>Snapshot Published:</strong> {proposalSnapshot.snapshotId.slice(0, 8)}…
+                  <strong>Verified facts saved</strong>
                   <br />
-                  <span>{proposalSnapshot.publishedFactCount} verified facts linked</span>
+                  <span>{proposalSnapshot?.publishedFactCount ?? 0} verified facts linked</span>
                 </div>
               ) : (
                 <Button
@@ -532,7 +497,7 @@ export default function CaseDetailPage() {
                   disabled={!detail.canPublishSnapshot || !isSnapshotPublishable || isActionInProgress}
                   onClick={handlePublishSnapshot}
                 >
-                  {isActionInProgress ? "Publishing..." : "Publish Immutable Snapshot"}
+                  {isActionInProgress ? "Publishing..." : "Publish verified facts"}
                 </Button>
               )}
             </div>
@@ -544,23 +509,32 @@ export default function CaseDetailPage() {
             </div>
           )}
 
-          <fieldset><legend>Fact inventory filter</legend>{reviewFilters.map(filter=><button type="button" key={filter} aria-pressed={factFilter===filter} onClick={()=>setFactFilter(filter)}>{filter}</button>)}</fieldset>
-          <p>{detail.fieldInventory.filter(f=>matchesFactFilter(f.status,factFilter)).length} of {detail.fieldInventory.length} fields shown. Reviewed means a persisted decision, including an unsupported finding. Missing candidates do not prove content is absent from the source.</p>
-          <div className={styles.factTableWrapper}>
+          <div className={styles.factFilters}><span>Filter facts</span><div role="group" aria-label="Filter facts">{reviewFilters.map(filter=><button type="button" key={filter} aria-pressed={factFilter===filter} onClick={()=>setFactFilter(filter)}>{filter}</button>)}</div></div>
+          <p>{detail.fieldInventory.filter(f=>matchesFactFilter(f.status,factFilter)).length} of {detail.fieldInventory.length} facts shown.</p>
+          <div className={styles.factTableWrapper} id="fact-inventory">
             <table className={styles.factTable}>
               <thead>
                 <tr>
-                  <th>Field Code & Name</th>
-                  <th>Extracted / Preferred Value</th>
+                  <th>Field</th>
+                  <th>Extracted value</th>
                   <th>Status</th>
-                  <th>Confidence & Evidence Grounding</th>
-                  <th>Officer Action</th>
+                  <th>Source evidence</th>
+                  <th>Review</th>
                 </tr>
               </thead>
               <tbody>
                 {detail.fieldInventory.filter(row=>matchesFactFilter(row.status,factFilter)).map((row) => {
                   const isExtracted = Boolean(row.extractedFactId);
-                  const isVerified = row.status === "Confirmed" || row.status === "Corrected" || row.status === "Rejected" || row.status === "Verified";
+                  const isVerified = ["Confirmed", "Corrected", "Rejected", "Unsupported", "Verified"].includes(row.status);
+                  const isInvestment = row.factCode === "investment_amount" || row.factCode === "investment_currency";
+                  const acceptedInvestmentCorrection = isInvestment && (completenessSummary?.activeCorrectionRequests ?? []).some(request => {
+                    if (request.status !== "AcceptedAwaitingReassessment" || request.requiredAction !== "ReviseProposal") return false;
+                    const identifiers = [request.requiredSectionId, request.friendlyItemName].filter(Boolean).map(value => value!.replace(/[^a-z0-9]/gi, "").toLowerCase());
+                    return identifiers.includes(row.factCode.replace(/[^a-z0-9]/gi, "").toLowerCase()) || identifiers.includes(row.displayName.replace(/[^a-z0-9]/gi, "").toLowerCase());
+                  });
+                  const isNoCandidate = row.status === "NoCandidate";
+                  const requiresInvestmentReview = isInvestment && !acceptedInvestmentCorrection && !["Confirmed", "Corrected", "Verified"].includes(row.status);
+                  const canRequestClarification = isNoCandidate || requiresInvestmentReview;
                   const proposalDoc = selectedProposalDocument(detail);
                   const isAnalysisFailed = proposalDoc?.latestRunState === "Failed";
                   const isAnalysisPending = proposalDoc?.latestRunState === "Running" || proposalDoc?.latestRunState === "Requested";
@@ -569,7 +543,6 @@ export default function CaseDetailPage() {
                     <tr key={row.factCode} className={styles.factTableRow}>
                       <td className={styles.factCodeCell}>
                         <div className={styles.factName}>{row.displayName}</div>
-                        <code className={styles.factCode}>{row.factCode}</code>
                       </td>
                       <td className={styles.factValueCell}>
                         {row.preferredValue ? (
@@ -603,7 +576,7 @@ export default function CaseDetailPage() {
                       <td>
                         <StatusBadge
                           tone={
-                            row.status === "Confirmed" || row.status === "Verified"
+                            acceptedInvestmentCorrection || row.status === "Confirmed" || row.status === "Verified"
                               ? "success"
                               : row.status === "Corrected"
                               ? "primary"
@@ -616,18 +589,21 @@ export default function CaseDetailPage() {
                               : "neutral"
                           }
                         >
-                          {row.status === "Ungrounded"
+                          {acceptedInvestmentCorrection ? "Resolved" : row.status === "Ungrounded"
                             ? "Ungrounded Candidate"
                             : row.status === "NoCandidate"
                             ? "No Candidate"
                             : row.status}
                         </StatusBadge>
+                        {requiresInvestmentReview && <p className={styles.investmentGuidance}>{row.factCode === "investment_amount" ? "Confirm the investment amount using the proposal, or request clarification from the applicant." : "Confirm the investment currency using the proposal, or request clarification from the applicant."}</p>}
+                        {isNoCandidate && <p className={styles.investmentGuidance}>No value was extracted. Open the PDF or request applicant clarification if the proposal is missing this information.</p>}
+                        {acceptedInvestmentCorrection && <p className={styles.investmentResolved}>Applicant correction accepted.</p>}
                       </td>
                       <td className={styles.groundingCell}>
                         {row.sourceKind === "HumanDocumentEvidence" && <p>Human document evidence (page {row.pageNumber}); no machine candidate or confidence is asserted.</p>}
                         {row.confidenceScore !== null && row.confidenceScore !== undefined ? (
                           <div className={styles.confidenceScore}>
-                            Confidence: {Math.round(row.confidenceScore * 100)}%
+                            Machine confidence: {Math.round(row.confidenceScore * 100)}%
                             {row.pageNumber ? ` (Page ${row.pageNumber})` : ""}
                           </div>
                         ) : null}
@@ -645,10 +621,11 @@ export default function CaseDetailPage() {
                         )}
                       </td>
                       <td className={styles.actionCell}>
+                        <div className={styles.factActions}>
                         {isExtracted && !proposalSnapshot && (
                           <Button
-                            variant="secondary"
-                            disabled={!detail.canVerifyFacts}
+                            variant="primary"
+                            disabled={!detail.canVerifyFacts || isVerified}
                             onClick={() => {
                               setSelectedField(row);
                               setDecisionType(row.status === "Corrected" ? "Correct" : "Confirm");
@@ -656,12 +633,20 @@ export default function CaseDetailPage() {
                               setOfficerReason(row.officerReason || "");
                             }}
                           >
-                            {isVerified ? "Change" : "Verify Fact"}
+                            {isVerified ? "Saved" : "Verify fact"}
                           </Button>
                         )}
-                        {proposalSnapshot && (isVerified || row.evidenceQuote) && (
+                        {!isExtracted && (!proposalSnapshot || !isVerified) && <Button variant="secondary" onClick={() => {
+                          setSelectedField(row);
+                          setDecisionType("Confirm");
+                          setCorrectedValue(row.preferredValue || row.candidateValue || "");
+                          setOfficerReason("");
+                        }}>Open PDF</Button>}
+                        {canRequestClarification && <Button variant="ghost" onClick={() => setActiveTab("completeness")}>Request clarification</Button>}
+                        {proposalSnapshot && isVerified && (
                           <><span className={styles.lockedText}>Locked in snapshot</span><button type="button" onClick={()=>setSelectedField(row)}>View reviewed source</button></>
                         )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -727,6 +712,10 @@ export default function CaseDetailPage() {
                           <strong>{doc.latestRunFailureCode || "ERROR"}:</strong> {doc.latestRunFailureDescription || "Analysis did not complete"}
                         </div>
                       )}
+                      <details><summary>{doc.analysisRunCount} analysis run{doc.analysisRunCount===1?"":"s"}</summary>
+                        {(doc.analysisRuns||[]).map(run=><div key={run.analysisRunId} style={{marginTop:".5rem"}}><strong>Run {run.runNumber}{run.isCurrent?" · Current":""}</strong><br/>{run.state} · {run.modelProvider} {run.modelName} {run.modelVersion}<br/>{run.completedAt?new Date(run.completedAt).toLocaleString():new Date(run.requestedAt).toLocaleString()}{run.failureDescription&&<><br/><span>{run.failureDescription}</span></>}<br/><button type="button" onClick={()=>{setSelectedAnalysisRunId(run.analysisRunId);void loadCaseData(false,run.analysisRunId);setActiveTab("facts")}}>Inspect persisted facts and evidence</button></div>)}
+                      </details>
+                      <details><summary>Version history</summary>{(doc.versions||[]).map(version=><div key={version.versionId} style={{marginTop:".5rem"}}><strong>v{version.versionNumber}{version.isActive?" · Active":""}</strong><br/>{version.originalFileName} · {version.state}<br/>{new Date(version.submittedAt).toLocaleString()}</div>)}</details>
                     </td>
                     <td>{doc.latestRunCandidatesCount} facts</td>
                     <td className={styles.actionCell}>
@@ -803,153 +792,34 @@ export default function CaseDetailPage() {
           <div className={styles.completenessContainer}>
             {/* Staleness Banner */}
             {completenessSummary &&
-              (assessmentState(completenessSummary.documentCompleteness, completenessSummary.isDocumentCompletenessCurrent) === "Stale" ||
-                assessmentState(completenessSummary.proposalContent, completenessSummary.isProposalContentCurrent) === "Stale") && (
+              assessmentState(completenessSummary.proposalContent, completenessSummary.isProposalContentCurrent) === "Stale" && (
                 <div className={styles.stalenessAlert}>
                   <div className={styles.stalenessText}>
                     <strong>Stale Assessment Detected</strong>
-                    Document versions or verified fact snapshots have evolved since the last evaluation. Re-run checks to verify current compliance.
+                    The submitted proposal has changed since it was assessed. Reassess it before continuing.
                   </div>
                   <div style={{ display: "flex", gap: "0.5rem" }}>
-                    {!completenessSummary.isDocumentCompletenessCurrent && (
-                      <Button
-                        variant="secondary"
-                        disabled={isActionInProgress}
-                        onClick={handleRunDocCompleteness}
-                      >
-                        Re-run Doc Check
-                      </Button>
-                    )}
                     {!completenessSummary.isProposalContentCurrent && (
                       <Button
                         variant="secondary"
                         disabled={isActionInProgress}
                         onClick={handleRunPropCompleteness}
                       >
-                        Re-run Proposal Check
+                        Reassess proposal
                       </Button>
                     )}
                   </div>
                 </div>
               )}
 
-            {completenessSummary && <CompletenessNextActions caseId={caseId} summary={completenessSummary} onChanged={() => void loadCaseData()}
-              onRequest={(section, instructions) => { setCorrectionAction("ReviseProposal"); setCorrectionCode("Proposal"); setCorrectionSection(section); setCorrectionInstructions(instructions); setShowCorrectionModal(true); }} />}
-            <TemplateCompletenessReview caseId={caseId} documentId={detail.proposalSelection?.documentId} versionId={detail.proposalSelection?.versionId} isConfirmed={completenessSummary?.proposalContent?.isConfirmed} assessmentId={completenessSummary?.proposalContent?.id} onChanged={() => void loadCaseData(selectedProposalId, true)} />
-            {/* Check A and Check B Columns */}
+            <TemplateCompletenessReview caseId={caseId} documentId={detail.proposalSelection?.documentId} versionId={detail.proposalSelection?.versionId} assessmentId={completenessSummary?.proposalContent?.id} corrections={completenessSummary?.activeCorrectionRequests ?? []} noCandidateFacts={detail.fieldInventory.filter((field) => field.status === "NoCandidate")} onChanged={async () => { await handleRunPropCompleteness(); await loadCaseData(true); }} />
+            {/* Proposal assessment */}
             <div className={styles.completenessColumns}>
-              {/* Check A: Required Supporting Documents */}
               <div className={styles.checkCard}>
                 <div className={styles.checkCardHeader}>
                   <div className={styles.checkTitleArea}>
-                    <h3>Check A: Supporting Documents</h3>
-                    <p>Evaluated against the configured document requirement set</p>
-                  </div>
-                  <div>
-                    {completenessSummary?.documentCompleteness ? (
-                      <StatusBadge
-                        tone={
-                          completenessSummary.documentCompleteness.outcome === "Complete" && completenessSummary.isDocumentCompletenessCurrent
-                            ? "success"
-                            : "warning"
-                        }
-                      >
-                        {completenessSummary.documentCompleteness.outcome}
-                      </StatusBadge>
-                    ) : (
-                      <StatusBadge tone="neutral">{completenessSummary?.documentRequirementsConfigured ? "Not assessed" : "Requirements not configured"}</StatusBadge>
-                    )}
-                  </div>
-                </div>
-
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                  <div className={styles.checkMetrics}>
-                    <div className={styles.metricItem}>
-                      <span>Requirements</span>
-                      <strong>{completenessSummary?.documentCompleteness?.requirements.length || 0}</strong>
-                    </div>
-                    <div className={styles.metricItem}>
-                      <span>Deficits</span>
-                      <strong style={{ color: (completenessSummary?.documentCompleteness?.missingRequirements.length || 0) > 0 ? "#b91c1c" : "#10b981" }}>
-                        {completenessSummary?.documentCompleteness?.missingRequirements.length || 0}
-                      </strong>
-                    </div>
-                  </div>
-                  <Button
-                    variant="secondary"
-                    disabled={isActionInProgress}
-                    onClick={handleRunDocCompleteness}
-                  >
-                    {isActionInProgress ? "Evaluating..." : "Run Document Check"}
-                  </Button>
-                </div>
-
-                {completenessSummary?.documentCompleteness?.missingRequirements &&
-                  completenessSummary.documentCompleteness.missingRequirements.length > 0 && (
-                    <div className={styles.explanationBox} style={{ background: "#fef2f2", borderColor: "#fecaca" }}>
-                      <strong style={{ color: "#991b1b" }}>Outstanding Document Deficits:</strong>
-                      <ul>
-                        {completenessSummary.documentCompleteness.missingRequirements.map((m) => (
-                          <li key={m.requirementId} style={{ color: "#991b1b" }}>
-                            <strong>{m.requiredClassificationCode}:</strong> {m.description} ({m.satisfiedCount}/{m.requiredCount} satisfied)
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-
-                <div className={styles.factTableWrapper}>
-                  <table className={styles.factTable}>
-                    <thead>
-                      <tr>
-                        <th>Required Document</th>
-                        <th>Criticality</th>
-                        <th>Status</th>
-                        <th>Description</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {completenessSummary?.documentCompleteness?.requirements.map((req) => {
-                        const isMissing = completenessSummary.documentCompleteness?.missingRequirements.some(
-                          (m) => m.requiredClassificationCode === req.requiredClassificationCode
-                        );
-                        return (
-                          <tr key={req.id}>
-                            <td>
-                              <strong>{req.requiredClassificationCode}</strong>
-                            </td>
-                            <td>
-                              <span style={{ fontSize: "0.75rem", fontWeight: 600, color: req.criticality === "Mandatory" ? "#b91c1c" : "#4b5563" }}>
-                                {req.criticality}
-                              </span>
-                            </td>
-                            <td>
-                              <StatusBadge tone={isMissing ? "danger" : "neutral"}>
-                                {req.applicability === "NotRequired" ? "Not applicable"
-                                  : req.applicability === "Undetermined" ? "Applicability unresolved"
-                                  : req.criticality === "Optional" ? "Optional"
-                                  : isMissing ? "Missing"
-                                  : completenessSummary.isDocumentCompletenessCurrent && completenessSummary.documentCompleteness?.outcome === "Complete"
-                                    ? "Satisfied" : "Needs review / reassessment"}
-                              </StatusBadge>
-                            </td>
-                            <td style={{ fontSize: "0.8rem", color: "#4b5563" }}>
-                              {req.description}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              {/* Check B: Required Proposal Content */}
-              <div className={styles.checkCard}>
-                <div className={styles.checkCardHeader}>
-                  <div className={styles.checkTitleArea}>
-                    <h3>Check B: Proposal Content</h3>
-                    <p>Evaluated against configured template <code>STD-PROP-2026-V1</code></p>
+                    <h3>Proposal content review</h3>
+                    <p>Review the information provided in the submitted proposal.</p>
                   </div>
                   <div>
                     {completenessSummary?.proposalContent ? (
@@ -970,10 +840,10 @@ export default function CaseDetailPage() {
                   </div>
                 </div>
 
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <div className={styles.assessmentActions}>
                   <div className={styles.checkMetrics}>
                     <div className={styles.metricItem}>
-                      <span>Satisfied</span>
+                      <span>Current resolved / satisfied</span>
                       <strong style={{ color: "#10b981" }}>
                         {completenessSummary?.proposalContent?.satisfiedMandatory.length || 0}
                       </strong>
@@ -996,7 +866,7 @@ export default function CaseDetailPage() {
                     disabled={isActionInProgress}
                     onClick={handleRunPropCompleteness}
                   >
-                    {isActionInProgress ? "Evaluating..." : "Run Proposal Check"}
+                    {isActionInProgress ? "Assessing..." : "Assess proposal"}
                   </Button>
                 </div>
 
@@ -1013,88 +883,24 @@ export default function CaseDetailPage() {
                     </div>
                   )}
 
-                <details><summary>All persisted template findings and configuration sources</summary>
-                <div className={styles.factTableWrapper}>
-                  <table className={styles.factTable}>
-                    <thead>
-                      <tr>
-                        <th>Section / Field</th>
-                        <th>Mandatory</th>
-                        <th>Assessment</th>
-                        <th>Configuration Source</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {/* Satisfied items */}
-                      {completenessSummary?.proposalContent?.satisfiedMandatory.map((item) => (
-                        <tr key={item.id}>
-                          <td>
-                            <strong>{item.displayName}</strong>
-                            <div style={{ fontSize: "0.75rem", color: "#6b7280" }}>{item.id}</div>
-                          </td>
-                          <td>Yes</td>
-                          <td>
-                            <StatusBadge tone="success">Satisfied</StatusBadge>
-                          </td>
-                          <td>
-                            <code>{item.authoritativeSourceReference}</code>
-                          </td>
-                        </tr>
-                      ))}
-                      {/* Review Required items */}
-                      {completenessSummary?.proposalContent?.reviewRequiredMandatory.map((item) => (
-                        <tr key={item.id}>
-                          <td>
-                            <strong>{item.displayName}</strong>
-                            <div style={{ fontSize: "0.75rem", color: "#6b7280" }}>{item.id}</div>
-                          </td>
-                          <td>Yes</td>
-                          <td>
-                            <StatusBadge tone="warning">Review Required</StatusBadge>
-                          </td>
-                          <td>
-                            <code>{item.authoritativeSourceReference}</code>
-                          </td>
-                        </tr>
-                      ))}
-                      {/* Missing items */}
-                      {completenessSummary?.proposalContent?.missingMandatory.map((item) => (
-                        <tr key={item.id}>
-                          <td>
-                            <strong>{item.displayName}</strong>
-                            <div style={{ fontSize: "0.75rem", color: "#6b7280" }}>{item.id}</div>
-                          </td>
-                          <td>Yes</td>
-                          <td>
-                            <StatusBadge tone="danger">Missing</StatusBadge>
-                          </td>
-                          <td>
-                            <code>{item.authoritativeSourceReference}</code>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                </details>
               </div>
             </div>
+          </div>
+        </div>
+      )}
 
-            {/* Administrative Corrections Flow Section */}
+      {activeTab === "corrections" && (
+        <div className={styles.tabContent}>
+          <div className={styles.completenessContainer}>
             <div>
               <div className={styles.correctionsHeader}>
                 <div>
-                  <h3>Administrative Correction Requests</h3>
+                  <h3>Applicant corrections</h3>
                   <p style={{ margin: "0.25rem 0 0 0", fontSize: "0.85rem", color: "var(--color-muted)" }}>
-                    Document and revision requests for the applicant.
+                    Track the correction package, applicant responses, and your review decisions.
                   </p>
+                  {completenessSummary?.activeCorrectionRequests?.length ? <p><strong>Package status:</strong> {correctionPackageStatus(completenessSummary.activeCorrectionRequests)}</p> : null}
                 </div>
-                <Button
-                  variant="primary"
-                  onClick={() => setShowCorrectionModal(true)}
-                >
-                  Request Applicant Correction
-                </Button>
               </div>
 
               <div style={{ marginTop: "1rem" }}>
@@ -1111,28 +917,25 @@ export default function CaseDetailPage() {
                         }`}
                       >
                         <div className={styles.correctionItemDetails}>
-                          <div className={styles.correctionActionTag}>
-                            {req.requiredAction}: {req.requiredClassificationCode || req.requiredSectionId || "Document"}
-                          </div>
-                          <div className={styles.correctionInstructions}>
-                            {req.officerInstructions}
-                          </div>
-                          <div className={styles.correctionMeta}>
-                            Created: {new Date(req.createdAtUtc).toLocaleDateString()}
-                            {req.dueDateUtc && ` | Due: ${new Date(req.dueDateUtc).toLocaleDateString()}`}
-                            {req.respondedAtUtc && ` | Responded: ${new Date(req.respondedAtUtc).toLocaleDateString()}`}
-                          </div>
-                        </div>
-                        <div>
-                          <StatusBadge tone={req.status === "AcceptedAwaitingReassessment" ? "neutral" : "warning"}>
-                            {req.status}
+                          <div className={styles.correctionTitleRow}><h4>{req.friendlyItemName || req.requiredSectionId || req.requiredClassificationCode || "Correction item"}</h4>
+                          <StatusBadge tone={req.status === "AcceptedAwaitingReassessment" ? "success" : "warning"}>
+                            {applicantCorrectionStatus(req.status)}
                           </StatusBadge>
+                          </div>
+                          <div className={styles.correctionFields}>
+                            {req.originalValue && <div><h5>Original information</h5><p>{req.originalValue}</p></div>}
+                            <div><h5>Why more information was requested</h5><p>{req.issue || "The required information was missing or unclear."}</p></div>
+                            <div><h5>Officer request</h5><p>{req.officerInstructions}</p></div>
+                            {req.applicantResponse && <div><h5>Applicant response</h5><p>{req.applicantResponse}</p></div>}
+                            {req.respondedAttachmentFileName && <div><h5>Supporting file</h5><p>{req.respondedAttachmentFileName}</p>{req.respondedDocumentId && req.respondedDocumentVersionId && <Button variant="secondary" onClick={() => void downloadCaseDocument(caseId, req.respondedDocumentId!, req.respondedDocumentVersionId!, req.respondedAttachmentFileName!, "officer")}>View attachment</Button>}</div>}
+                          </div>
+                          <div className={styles.correctionMeta}><strong>Requested:</strong> {new Date(req.createdAtUtc).toLocaleDateString()}{req.dueDateUtc && <> <span>·</span> <strong>Due:</strong> {new Date(req.dueDateUtc).toLocaleDateString()}</>}{req.respondedAtUtc && <> <span>·</span> <strong>Responded:</strong> {new Date(req.respondedAtUtc).toLocaleDateString()}</>}</div>
                           {req.status === "SubmittedAwaitingReview" && (
                             <div>
                               <input aria-label="Review reason" placeholder="Officer review reason" value={reviewReasons[req.id] || ""}
                                 onChange={(e) => setReviewReasons({ ...reviewReasons, [req.id]: e.target.value })} />
-                              <Button disabled={isActionInProgress || !reviewReasons[req.id]?.trim()} onClick={() => handleReviewCorrection(req, true)}>Accept submission</Button>
-                              <Button disabled={isActionInProgress || !reviewReasons[req.id]?.trim()} onClick={() => handleReviewCorrection(req, false)}>Request changes</Button>
+                              <Button disabled={isActionInProgress} onClick={() => handleReviewCorrection(req, true)}>Accept</Button>
+                              <Button disabled={isActionInProgress || !reviewReasons[req.id]?.trim()} onClick={() => handleReviewCorrection(req, false)}>Reject</Button>
                             </div>
                           )}
                         </div>
@@ -1141,7 +944,7 @@ export default function CaseDetailPage() {
                   </div>
                 ) : (
                   <div style={{ padding: "1.5rem", background: "#f8fafc", borderRadius: "8px", textAlign: "center", color: "#64748b", fontSize: "0.875rem" }}>
-                    No correction requests recorded. Completeness is assessed separately.
+                    No correction requests are recorded for this case.
                   </div>
                 )}
               </div>
@@ -1150,66 +953,24 @@ export default function CaseDetailPage() {
         </div>
       )}
 
-      {/* TAB 3: Screening & Governance Gates */}
-      {activeTab === "overview" && (
-        <div className={styles.tabContent}>
-          <div className={styles.gatesGrid}>
-            {/* Gate 1: Human Fact Verification */}
-            <div className={styles.gateCard}>
-              <h4>Gate 1: Fact Verification & Snapshot</h4>
-              <p>Ensures 100% human verification coverage over AI-extracted candidate facts.</p>
-              <div className={styles.gateStatus}>
-                {proposalSnapshot ? (
-                  <StatusBadge tone="success">Snapshot Linked</StatusBadge>
-                ) : (
-                  <StatusBadge tone="warning">Pending Verification</StatusBadge>
-                )}
-              </div>
-              <div className={styles.gateDetails}>
-                Snapshot: {proposalSnapshot ? "Published for the selected source" : "Not linked"}
-                <br />
-                Outcome: {proposalSnapshot?.snapshotOutcome || "Pending"}
-              </div>
-            </div>
-
-            {/* Gate 2: Component 4 Screening Orchestrator */}
-            <div className={styles.gateCard}>
-              <h4>Gate 2: Governance Screening Orchestrator</h4>
-              <p>Consolidated governance checks, conflict detection, and early governance screening.</p>
-              <div className={styles.gateStatus}>
-                <Button onClick={() => setActiveTab("screening")}>Check current screening readiness</Button>
-              </div>
-              <div className={styles.gateDetails}>
-                The C4 Screening tab checks completeness, exact verified snapshot, parcel context and evidence coverage. Missing inputs remain blocked; no screening clearance is assumed here.
-              </div>
-            </div>
-
-            {/* Gate 3: Workflow DAG Planning */}
-            <div className={styles.gateCard}>
-              <h4>Gate 3: Institutional Workflow Execution</h4>
-              <p>Deterministic workflow sequencing based on validated lease typology and regional regulations.</p>
-              <div className={styles.gateStatus}>
-                <Button onClick={()=>setActiveTab("planning")}>Check plan and department readiness</Button>
-              </div>
-              <div className={styles.gateDetails}>
-                Read the persisted plan and current prerequisites. No plan or activated request is inferred from this overview.
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      </main>
+      </div>
 
       {/* Verification Modal / Drawer */}
       {selectedField && (
         <div className={styles.modalBackdrop}>
-          <div className={`${styles.modalCard} ${styles.reviewDialog}`} role="dialog" aria-modal="true" aria-label="Fact source review">
-            <h3>Verify Fact: {selectedField.displayName}</h3>
-            <p className={styles.modalSub}>
-              Fact Code: <code>{selectedField.factCode}</code>
-            </p>
+          <section className={`${styles.modalCard} ${styles.reviewDialog}`} role="dialog" aria-modal="true" aria-labelledby="fact-review-title">
+            <header className={styles.reviewDialogHeader}>
+              <div>
+                <span className={styles.modalKicker}>{selectedField.extractedFactId ? "Fact verification" : "Proposal source"}</span>
+                <h3 id="fact-review-title">{selectedField.extractedFactId ? "Verify fact" : "Review source"}: {selectedField.displayName}</h3>
+                <p>Compare the proposal value with the original PDF page before recording a decision.</p>
+              </div>
+              <button type="button" className={styles.modalClose} aria-label="Close fact review" onClick={() => setSelectedField(null)}>×</button>
+            </header>
 
             <ProposalEvidenceViewer caseId={caseId} documentId={detail.proposalSelection?.documentId} versionId={detail.proposalSelection?.versionId} pageNumber={selectedField.pageNumber} />
-            {!proposalSnapshot ? <form onSubmit={handleVerifySubmit} className={styles.verifyForm}>
+            {selectedField.extractedFactId && !proposalSnapshot ? <form onSubmit={handleVerifySubmit} className={styles.verifyForm}>
               <label><input type="checkbox" checked={saveAndNext} onChange={e=>setSaveAndNext(e.target.checked)} /> Save & Next: open the next outstanding fact after this review is saved</label>
               <div className={styles.modalFieldGroup}>
                 <label>Extracted Candidate Value</label>
@@ -1304,105 +1065,18 @@ export default function CaseDetailPage() {
                   {isActionInProgress ? "Saving..." : "Save review"}
                 </Button>
               </div>
-            </form> : <div><p>This fact belongs to the published snapshot. Evidence viewing does not revise its review.</p><Button onClick={()=>setSelectedField(null)}>Close reviewed source</Button></div>}
-          </div>
+            </form> : !selectedField.extractedFactId ? <div className={styles.sourceReviewNote}>
+              <strong>{selectedField.status === "Ungrounded" ? "This candidate is not ready for fact confirmation." : "No extracted value is available to confirm."}</strong>
+              <p>{selectedField.status === "Ungrounded" ? "The value was not safely matched to source text, so it cannot be confirmed as an extracted fact. Check the PDF; if the information is missing or unclear, add it to the completeness correction package." : "Review the proposal PDF. If required information is absent or unclear, use Request clarification in the fact list."}</p>
+              <Button variant="secondary" onClick={() => setSelectedField(null)}>Close</Button>
+            </div> : <div className={styles.sourceReviewNote}>
+              <p>This fact belongs to the published snapshot. Evidence viewing does not revise its review.</p>
+              <Button variant="secondary" onClick={() => setSelectedField(null)}>Close reviewed source</Button>
+            </div>}
+          </section>
         </div>
       )}
 
-      {/* Administrative Correction Request Modal */}
-      {showCorrectionModal && (
-        <div className={styles.modalBackdrop}>
-          <div className={styles.modalCard}>
-            <h3>Create Administrative Correction Request</h3>
-            <p className={styles.modalSub}>
-              Administrative correction notice shown in the applicant tracking workspace.
-            </p>
-
-            <form onSubmit={handleCreateCorrection} className={styles.verifyForm}>
-              <div className={styles.modalFieldGroup}>
-                <label>Required Action</label>
-                <select
-                  value={correctionAction}
-                  onChange={(e) => setCorrectionAction(e.target.value)}
-                  className={styles.selectInput}
-                >
-                  <option value="UploadSupportingDocument">Upload Supporting Document</option>
-                  <option value="ReviseProposal">Revise Proposal Content / Section</option>
-                </select>
-              </div>
-
-              {correctionAction === "UploadSupportingDocument" ? (
-                <div className={styles.modalFieldGroup}>
-                  <label>Document Classification Code</label>
-                  <select
-                    value={correctionCode}
-                    onChange={(e) => setCorrectionCode(e.target.value)}
-                    className={styles.selectInput}
-                  >
-                    <option value="SurveyPlan">SurveyPlan — Licensed Cadastral Survey Plan</option>
-                    <option value="IdentityProof">IdentityProof — NIC, Passport, or Business Registration</option>
-                    <option value="TitleDeed">TitleDeed — Registered Deed / Ownership Extract</option>
-                    <option value="BusinessPlan">BusinessPlan — Agricultural / Business Feasibility</option>
-                    <option value="EnvironmentalClearance">EnvironmentalClearance — Environmental Assessment</option>
-                    <option value="ValuationReport">ValuationReport — Government Valuation</option>
-                  </select>
-                </div>
-              ) : (
-                <div className={styles.modalFieldGroup}>
-                  <label>Proposal Section ID</label>
-                  <input
-                    type="text"
-                    required
-                    value={correctionSection}
-                    onChange={(e) => setCorrectionSection(e.target.value)}
-                    className={styles.textInput}
-                    placeholder="e.g. land_location, expected_employment"
-                  />
-                </div>
-              )}
-
-              <div className={styles.modalFieldGroup}>
-                <label>Applicant-Facing Instructions *</label>
-                <textarea
-                  required
-                  value={correctionInstructions}
-                  onChange={(e) => setCorrectionInstructions(e.target.value)}
-                  className={styles.textareaInput}
-                  placeholder="Provide clear, authoritative instructions to the applicant explaining what document or revision is required."
-                  rows={3}
-                />
-              </div>
-
-              <div className={styles.modalFieldGroup}>
-                <label>Explicit due date</label>
-                <input
-                  type="date" required
-                  value={correctionDueDate}
-                  onChange={(e) => setCorrectionDueDate(e.target.value)}
-                  className={styles.textInput}
-                />
-              </div>
-
-              <div className={styles.modalActions}>
-                <Button
-                  variant="secondary"
-                  type="button"
-                  onClick={() => setShowCorrectionModal(false)}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  variant="primary"
-                  type="submit"
-                  disabled={isActionInProgress}
-                >
-                  {isActionInProgress ? "Creating..." : "Dispatch Correction Notice"}
-                </Button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
     </PageLayout>
   );
 }

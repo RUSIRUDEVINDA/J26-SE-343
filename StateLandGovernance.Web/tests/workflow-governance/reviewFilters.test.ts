@@ -1,6 +1,15 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {matchesFactFilter, matchesObservationFilter} from "../../src/modules/workflow-governance/services/reviewFilters";
+import {matchesFactFilter, matchesObservationFilter, reviewFilters} from "../../src/modules/workflow-governance/services/reviewFilters";
+import {readFileSync} from "node:fs";
+test("Completeness filter order begins with All and uses one selected control",()=>{
+ assert.deepEqual(reviewFilters,["All","Needs review","Missing","Reviewed"]);
+ const source=readFileSync(new URL("../../src/modules/workflow-governance/components/TemplateCompletenessReview.tsx",import.meta.url),"utf8");
+ assert.match(source,/useState<"All" \| "Needs review" \| "Missing" \| "Reviewed">\("All"\)/);
+ assert.match(source,/role="group" aria-label="Filter requirements"/);
+ assert.match(source,/aria-pressed=\{filter === option\}/);
+ assert.doesNotMatch(source,/<fieldset|<legend/);
+});
 test("Outstanding facts include absent candidates, but exclude persisted decisions",()=>{
  assert.equal(matchesFactFilter("NoCandidate","Needs review"),true);
  assert.equal(matchesFactFilter("Extracted","Needs review"),true);

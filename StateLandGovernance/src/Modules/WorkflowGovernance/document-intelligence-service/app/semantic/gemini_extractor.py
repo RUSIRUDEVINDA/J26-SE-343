@@ -72,14 +72,14 @@ FIELD-SPECIFIC SEMANTIC BOUNDARIES:
 - applicant_name: The individual person or entity applying for the lease (found in applicant details or header).
   CRITICAL: Do NOT extract government officers, recommending officials (e.g. Coconut Development Officer, Grama Niladhari, Divisional Secretary), or witnesses as the applicant.
 - applicant_type: 'Individual', 'Private Company', 'Public Company', 'Cooperative', or 'Government Institution'.
-- project_title: The explicit formal name of the proposed project (often on cover page or under project details).
+- project_title: The explicit formal name of the proposed project (often on cover page or under project details). "Project Name" and "Project Title" are equivalent labels for this field when the stated value is the same project designation.
   Do NOT extract administrative locations, officer titles, or document headings as the project title.
 - project_purpose: The stated objective, reason, or rationale for requesting the land (e.g. commercial coconut cultivation, dairy farming).
   Do NOT extract pure location names, district names, or officer designations as the purpose.
 - land_location: The specific local address, village, or land plot location (e.g. Grama Niladhari division, land name).
   Do NOT extract officer designations or applicant names as land location.
 - district: Canonical Sri Lankan administrative district (e.g. Puttalam, Kurunegala, Anuradhapura, Colombo). If inferred from DSD or locality, mark sourceType as 'Derived'.
-- divisional_secretariat_division: The Divisional Secretariat Division (DSD) under which the land falls (e.g. Mahakumbukkadawala, Anamaduwa).
+- divisional_secretariat_division: The Divisional Secretariat Division (DSD) under which the land falls (e.g. Mahakumbukkadawala, Anamaduwa). If the proposal explicitly labels a residential DS division as the proposal/applicant DS area, return it with that exact quote as a candidate; do not derive a DSD from an ordinary postal address or from a district name.
 - land_extent: The numerical extent of the requested land (e.g. 17).
 - land_extent_unit: Standardized unit: 'Acre', 'Hectare', or 'Rood'.
 - requested_lease_period: The duration for which the state land LEASE is requested.

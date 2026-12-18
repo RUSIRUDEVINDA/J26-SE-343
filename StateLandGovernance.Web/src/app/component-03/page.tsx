@@ -39,12 +39,6 @@ export default function Component03Page() {
           </p>
         </Link>
 
-        <Link href="/workflow-governance/ocr-demo" className="landingCard">
-          <h2>OCR Intelligence Lab</h2>
-          <p>
-            Interactive testing workbench for Sinhala/English OCR and Gemini semantic extraction.
-          </p>
-        </Link>
       </div>
     </PageLayout>
   );

@@ -16,6 +16,7 @@ class Settings(BaseSettings):
 
     environment: str = "development"
     tesseract_cmd: Optional[str] = None
+    tessdata_prefix: Optional[str] = None
     ocr_default_language: str = "sin"
     ocr_max_upload_mb: int = 25
     ocr_pdf_dpi: int = 300

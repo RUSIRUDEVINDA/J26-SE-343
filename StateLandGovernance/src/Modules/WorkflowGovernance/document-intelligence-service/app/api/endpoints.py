@@ -19,6 +19,7 @@ from app.models.schemas import (
     OCRResponse,
 )
 from app.ocr.engine import (
+    OCREmptyResultError,
     OCREngine,
     TesseractLanguageUnavailableError,
     TesseractNotAvailableError,
@@ -201,6 +202,12 @@ async def process_ocr(
             status_code=422,
             detail=str(ex),
         )
+    except OCREmptyResultError as ex:
+        logger.warning(f"[{request_id}] OCR produced no usable text: {ex}")
+        raise HTTPException(
+            status_code=422,
+            detail="OCR completed but no usable text was recognized in the scanned document.",
+        )
     except ValueError as ex:
         logger.warning(f"[{request_id}] Invalid input: {ex}")
         raise HTTPException(
@@ -302,6 +309,12 @@ async def process_analyze(
         raise HTTPException(
             status_code=422,
             detail=str(ex),
+        )
+    except OCREmptyResultError as ex:
+        logger.warning(f"[{request_id}] OCR produced no usable text: {ex}")
+        raise HTTPException(
+            status_code=422,
+            detail="OCR completed but no usable text was recognized in the scanned document.",
         )
     except ValueError as ex:
         logger.warning(f"[{request_id}] Invalid input: {ex}")

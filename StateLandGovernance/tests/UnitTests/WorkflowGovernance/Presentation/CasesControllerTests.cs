@@ -32,6 +32,16 @@ using Xunit;
 public sealed class CasesControllerTests
 {
     [Fact]
+    public async Task Officer_CannotRegisterApplicantIntake()
+    {
+        var officer = CreateController(Guid.NewGuid(), "Officer");
+        var result = await officer.RegisterCaseIntake(
+            CreateFormFile("proposal.pdf", "application/pdf", Encoding.UTF8.GetBytes("proposal")),
+            "OFFICER-MUST-NOT-SUBMIT");
+        Assert.Equal(403, Assert.IsType<ObjectResult>(result).StatusCode);
+    }
+
+    [Fact]
     public async Task RemoteDevelopmentCaller_CannotEstablishOfficerAuthorityWithHeaders()
     {
         var controller = CreateController(Guid.NewGuid(), "Officer");
@@ -78,17 +88,18 @@ public sealed class CasesControllerTests
     }
 
     [Fact]
-    public async Task ApplicantProgress_IndependentCommissionerApproval_DoesNotMislabelRegionalRecommendationAsCurrentBlock()
+    public async Task ApplicantProgress_CompletedMandatorySequence_HasNoCurrentBlock()
     {
         var f = new StateLandGovernance.UnitTests.WorkflowGovernance.Application.ProjectWorkflowExecutionSliceTests.Fixture();
-        await f.Start(); await f.Decide("CABINET", "Approved"); await f.Decide("EXTERNAL_TEST_A", "Approved");
-        await f.Decide("DS", "Approved"); await f.Decide("PROVINCIAL_LC", "Rejected"); await f.Decide("COMMISSIONER", "Approved");
+        await f.Start(); await f.Decide("DS", "Approved"); await f.Decide("EXTERNAL_TEST_A", "Approved"); await f.Decide("SURVEY", "Approved");
+        await f.Decide("PROVINCIAL_LC", "Approved"); await f.Decide("VALUATION", "Approved"); await f.Decide("LCGD", "Approved");
+        await f.Decide("MINISTRY", "Approved"); await f.Decide("MINISTER", "Approved");
         await _leaseCaseRepo.AddAsync(f.Case);
         var controller = CreateController(f.Actor, "Applicant");
         var response = Assert.IsType<OkObjectResult>(await controller.ApplicantWorkflowProgress(f.Case.Id.Value, f.Service, default));
         var payload = JsonSerializer.SerializeToElement(response.Value);
         Assert.Equal(0, payload.GetProperty("blockingRejections").GetArrayLength());
-        Assert.Equal(1, payload.GetProperty("reviewedRegionalNonRecommendations").GetArrayLength());
+        Assert.Equal(0, payload.GetProperty("reviewedRegionalNonRecommendations").GetArrayLength());
         Assert.DoesNotContain("TEST_INPUT", payload.GetRawText());
     }
 
@@ -184,26 +195,22 @@ public sealed class CasesControllerTests
         Assert.Equal(revision, fixture.Analysis.Revision);
     }
     [Fact]
-    public async Task ProposalWorkspace_ExplicitSelectionNeverFallsBackToDeedOrAnotherProposal()
+    public async Task ProposalWorkspace_AutomaticallyUsesLatestCaseBoundProposalAndRejectsManualSwitching()
     {
+        var applicant = CreateController(Guid.NewGuid(), "Applicant");
         var officer = CreateController(Guid.NewGuid(), "Officer");
-        var intake = Assert.IsType<RegisterCaseIntakeResponse>(Assert.IsType<OkObjectResult>(await officer.RegisterCaseIntake(
+        var intake = Assert.IsType<RegisterCaseIntakeResponse>(Assert.IsType<OkObjectResult>(await applicant.RegisterCaseIntake(
             CreateFormFile("proposal.pdf", "application/pdf", Encoding.UTF8.GetBytes("%PDF-test")), "TEST-PROPOSAL-SELECTION")).Value);
         var deed = Assert.IsType<GovernedDocumentDto>(Assert.IsType<OkObjectResult>(await officer.UploadSupportingDocument(intake.LeaseCaseId,
             CreateFormFile("deed.pdf", "application/pdf", Encoding.UTF8.GetBytes("%PDF-deed")), "Deed")).Value);
-        await officer.UploadSupportingDocument(intake.LeaseCaseId,
-            CreateFormFile("proposal-2.pdf", "application/pdf", Encoding.UTF8.GetBytes("%PDF-second")), "Proposal");
-        var ambiguous = Assert.IsType<CaseDetailResponse>(Assert.IsType<OkObjectResult>(await officer.GetCaseDetail(intake.LeaseCaseId)).Value);
-        Assert.Equal("SelectionRequired", ambiguous.ProposalSelection!.Status);
-        Assert.Null(ambiguous.ProposalSelection.DocumentId);
-        Assert.All(ambiguous.FieldInventory, f => Assert.Null(f.ExtractedFactId));
-        var selected = Assert.IsType<CaseDetailResponse>(Assert.IsType<OkObjectResult>(await officer.GetCaseDetail(intake.LeaseCaseId,
-            proposalDocumentId: intake.GovernedDocumentId)).Value);
-        Assert.Equal(intake.GovernedDocumentId, selected.ProposalSelection!.DocumentId);
-        Assert.Equal(intake.DocumentVersionId, selected.ProposalSelection.VersionId);
-        Assert.Equal(intake.DocumentAnalysisId, selected.ProposalSelection.AnalysisId);
-        Assert.False(selected.ProposalSelection.LinkedSnapshotMatchesSelection);
-        Assert.IsType<NotFoundObjectResult>(await officer.GetCaseDetail(intake.LeaseCaseId, proposalDocumentId: deed.Id));
+        var latest = Assert.IsType<GovernedDocumentDto>(Assert.IsType<OkObjectResult>(await officer.UploadSupportingDocument(intake.LeaseCaseId,
+            CreateFormFile("proposal-2.pdf", "application/pdf", Encoding.UTF8.GetBytes("%PDF-second")), "Proposal")).Value);
+        var selected = Assert.IsType<CaseDetailResponse>(Assert.IsType<OkObjectResult>(await officer.GetCaseDetail(intake.LeaseCaseId)).Value);
+        Assert.Equal(latest.Id, selected.ProposalSelection!.DocumentId);
+        Assert.Equal(latest.ActiveVersionId, selected.ProposalSelection.VersionId);
+        Assert.IsType<BadRequestObjectResult>(await officer.GetCaseDetail(intake.LeaseCaseId,
+            proposalDocumentId: intake.GovernedDocumentId));
+        Assert.IsType<BadRequestObjectResult>(await officer.GetCaseDetail(intake.LeaseCaseId, proposalDocumentId: deed.Id));
         Assert.Equal("Deed", (await _documentRepo.GetByIdAsync(new(deed.Id)))!.LogicalCategory);
     }
     [Fact]
@@ -220,8 +227,9 @@ public sealed class CasesControllerTests
     [Fact]
     public async Task VerificationAndSnapshot_RejectAnalysisFromAnotherCase()
     {
+        var applicant = CreateController(Guid.NewGuid(), "Applicant");
         var officer = CreateController(Guid.NewGuid(), "Officer");
-        async Task<RegisterCaseIntakeResponse> Intake(string reference) => Assert.IsType<RegisterCaseIntakeResponse>(Assert.IsType<OkObjectResult>(await officer.RegisterCaseIntake(
+        async Task<RegisterCaseIntakeResponse> Intake(string reference) => Assert.IsType<RegisterCaseIntakeResponse>(Assert.IsType<OkObjectResult>(await applicant.RegisterCaseIntake(
             CreateFormFile("test.pdf", "application/pdf", Encoding.UTF8.GetBytes("%PDF-test")), reference)).Value);
         var first = await Intake("TEST-REPAIR-CASE-A"); var second = await Intake("TEST-REPAIR-CASE-B");
         Assert.IsType<NotFoundResult>(await officer.VerifyCandidateFact(second.LeaseCaseId,
@@ -644,11 +652,12 @@ public sealed class CasesControllerTests
     {
         var applicantId = Guid.NewGuid();
         var officerId = Guid.NewGuid();
+        var applicant = CreateController(callerActorId: applicantId, role: "Applicant");
         var controller = CreateController(callerActorId: officerId, role: "ComplianceOfficer");
 
         // First register case
         var file = CreateFormFile("proposal.pdf", "application/pdf", Encoding.UTF8.GetBytes("sample proposal"));
-        var registerResult = await controller.RegisterCaseIntake(
+        var registerResult = await applicant.RegisterCaseIntake(
             file: file,
             applicationReference: "APP-ASSESS-DOC-001",
             purpose: "Land Lease for Agriculture",
@@ -751,6 +760,80 @@ public sealed class CasesControllerTests
         Assert.Equal("Complete", Assert.IsType<DocumentCompletenessAssessmentDto>(Assert.IsType<OkObjectResult>(reassessed).Value).Outcome);
     }
 
+    [Fact]
+    public async Task CorrectionBatch_PreservesCompletenessItems_AndSupportsAllResponseModes()
+    {
+        var applicantId = Guid.NewGuid();
+        var applicant = CreateController(applicantId, "Applicant");
+        var officer = CreateController(Guid.NewGuid(), "ComplianceOfficer");
+        var intake = Assert.IsType<RegisterCaseIntakeResponse>(Assert.IsType<OkObjectResult>(await applicant.RegisterCaseIntake(
+            CreateFormFile("proposal.pdf", "application/pdf", Encoding.UTF8.GetBytes("proposal")),
+            "APP-CORRECTION-MODES")).Value);
+        var due = DateTime.SpecifyKind(DateTime.UtcNow.AddDays(5), DateTimeKind.Utc);
+        var created = Assert.IsAssignableFrom<IEnumerable<CaseCorrectionRequestDto>>(Assert.IsType<OkObjectResult>(
+            await officer.CreateCorrectionBatch(intake.LeaseCaseId, new CreateCorrectionBatchApiRequest(new[]
+            {
+                new CreateCorrectionBatchItemApiRequest("expected_production", "Please provide annual production capacity.",
+                    "Expected production", "Expected annual production is missing.", null),
+                new CreateCorrectionBatchItemApiRequest("environmental_impact", "Please explain environmental impacts.",
+                    "Environmental impact", "Environmental impact information is missing.", "No grounded value")
+            }, due))).Value).ToList();
+        Assert.Equal(2, created.Count);
+        Assert.Equal("Expected production", created[0].FriendlyItemName);
+        Assert.Equal("expected_production", created[0].RequiredSectionId);
+
+        var tracking = Assert.IsType<ApplicantCaseTrackingDto>(Assert.IsType<OkObjectResult>(
+            await applicant.TrackApplication(intake.ApplicationReference)).Value);
+        Assert.Contains(tracking.CorrectionNotices, notice => notice.RequiredSectionId == "expected_production"
+            && notice.FriendlyItemName == "Expected production");
+
+        var empty = await applicant.RespondToCorrection(intake.LeaseCaseId, created[0].Id, null, null,
+            expectedRevision: created[0].Revision);
+        Assert.Contains("written response", Assert.IsType<BadRequestObjectResult>(empty).Value!.ToString(), StringComparison.OrdinalIgnoreCase);
+
+        var textOnly = Assert.IsType<CaseCorrectionRequestDto>(Assert.IsType<OkObjectResult>(
+            await applicant.RespondToCorrection(intake.LeaseCaseId, created[0].Id, null,
+                "Expected annual production is 12,000 units.", expectedRevision: created[0].Revision)).Value);
+        Assert.Equal("Expected annual production is 12,000 units.", textOnly.ApplicantResponse);
+        Assert.Null(textOnly.RespondedDocumentId);
+        var refreshedAfterText = Assert.IsType<ApplicantCaseTrackingDto>(Assert.IsType<OkObjectResult>(
+            await applicant.TrackApplication(intake.ApplicationReference)).Value);
+        Assert.Contains(refreshedAfterText.CorrectionNotices, notice => notice.RequestId == textOnly.Id
+            && notice.ApplicantResponse == "Expected annual production is 12,000 units."
+            && notice.Status == "SubmittedAwaitingReview");
+
+        var fileOnly = Assert.IsType<CaseCorrectionRequestDto>(Assert.IsType<OkObjectResult>(
+            await applicant.RespondToCorrection(intake.LeaseCaseId, created[1].Id,
+                CreateFormFile("impact.pdf", "application/pdf", Encoding.UTF8.GetBytes("impact")),
+                expectedRevision: created[1].Revision)).Value);
+        Assert.NotNull(fileOnly.RespondedDocumentId);
+        Assert.Equal("impact.pdf", fileOnly.RespondedAttachmentFileName);
+        Assert.Null(fileOnly.ApplicantResponse);
+        var refreshedAfterFile = Assert.IsType<ApplicantCaseTrackingDto>(Assert.IsType<OkObjectResult>(
+            await applicant.TrackApplication(intake.ApplicationReference)).Value);
+        Assert.Contains(refreshedAfterFile.CorrectionNotices, notice => notice.RequestId == fileOnly.Id
+            && notice.AttachmentFileName == "impact.pdf");
+
+        var rejectedWithoutReason = await officer.ReviewCorrection(intake.LeaseCaseId, textOnly.Id,
+            new ReviewCorrectionApiRequest(false, "", textOnly.Revision));
+        Assert.IsType<BadRequestObjectResult>(rejectedWithoutReason);
+        var accepted = Assert.IsType<CaseCorrectionRequestDto>(Assert.IsType<OkObjectResult>(
+            await officer.ReviewCorrection(intake.LeaseCaseId, textOnly.Id,
+                new ReviewCorrectionApiRequest(true, "", textOnly.Revision))).Value);
+        Assert.Equal("AcceptedAwaitingReassessment", accepted.Status);
+        var rejected = Assert.IsType<CaseCorrectionRequestDto>(Assert.IsType<OkObjectResult>(
+            await officer.ReviewCorrection(intake.LeaseCaseId, fileOnly.Id,
+                new ReviewCorrectionApiRequest(false, "The attachment does not address the requested item.", fileOnly.Revision))).Value);
+        Assert.Equal("ChangesRequested", rejected.Status);
+
+        var both = Assert.IsType<CaseCorrectionRequestDto>(Assert.IsType<OkObjectResult>(
+            await applicant.RespondToCorrection(intake.LeaseCaseId, rejected.Id,
+                CreateFormFile("impact-revised.png", "image/png", Encoding.UTF8.GetBytes("image")),
+                "The revised impact explanation is attached.", expectedRevision: rejected.Revision)).Value);
+        Assert.Equal("The revised impact explanation is attached.", both.ApplicantResponse);
+        Assert.Equal("impact-revised.png", both.RespondedAttachmentFileName);
+    }
+
     // Explicit unit-test fixture. This is not approved runtime configuration or statutory policy.
     private sealed class TestRequirementProvider : IDocumentRequirementProvider
     {
@@ -766,9 +849,10 @@ public sealed class CasesControllerTests
     public async Task Completeness_WithoutConfiguration_IsUnavailableAndNeverPassed()
     {
         _docRequirementProvider.Configured = false;
+        var applicant = CreateController(Guid.NewGuid(), "Applicant");
         var controller = CreateController(Guid.NewGuid(), "Officer");
         var intake = Assert.IsType<RegisterCaseIntakeResponse>(Assert.IsType<OkObjectResult>(
-            await controller.RegisterCaseIntake(CreateFormFile("proposal.pdf", "application/pdf", Encoding.UTF8.GetBytes("fixture")),
+            await applicant.RegisterCaseIntake(CreateFormFile("proposal.pdf", "application/pdf", Encoding.UTF8.GetBytes("fixture")),
                 "TEST-UNCONFIGURED")).Value);
         Assert.IsType<ConflictObjectResult>(await controller.AssessDocumentCompleteness(intake.LeaseCaseId));
         Assert.IsType<ConflictObjectResult>(await controller.AssessProposalContent(intake.LeaseCaseId));

@@ -1,0 +1,9 @@
+.viewer { display:grid; align-content:start; gap:.75rem; min-width:0; padding:1rem; border:1px solid #e8e0de; border-radius:12px; background:#fbf9f8; }
+.viewerHeader { display:flex; align-items:center; justify-content:space-between; gap:.75rem; }
+.viewerHeader strong { display:block; color:#2d2524; font-size:.9rem; }
+.viewerHeader p { margin:.2rem 0 0; color:#667085; font-size:.76rem; line-height:1.4; }
+.notice { margin:0; color:#667085; font-size:.8rem; line-height:1.45; }
+.error { margin:0; padding:.7rem .8rem; border:1px solid #f0c6c6; border-radius:8px; background:#fff5f5; color:#8c1d18; font-size:.82rem; }
+.newTab { justify-self:start; color:var(--color-primary,#8f0c0c); font-size:.8rem; font-weight:700; }
+.pdfFrame { width:100%; height:min(58vh,620px); min-height:360px; border:1px solid #d9d5d3; border-radius:8px; background:#fff; }
+@media(max-width:700px) { .viewerHeader { align-items:flex-start; flex-direction:column; } .pdfFrame { height:55vh; min-height:280px; } }

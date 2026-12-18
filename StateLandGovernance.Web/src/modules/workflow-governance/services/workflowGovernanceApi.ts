@@ -61,9 +61,11 @@ export async function listCases(
 export async function getCaseDetail(
   caseId: string,
     authRole: LandIntelligenceApiAuthRole = "officer",
-    proposalDocumentId?: string
+    proposalDocumentId?: string,
+    analysisRunId?: string
 ): Promise<CaseDetailResponse> {
-    const query = proposalDocumentId ? `?proposalDocumentId=${encodeURIComponent(proposalDocumentId)}` : "";
+    const params=new URLSearchParams(); if(proposalDocumentId)params.set("proposalDocumentId",proposalDocumentId);if(analysisRunId)params.set("analysisRunId",analysisRunId);
+    const query=params.size?`?${params.toString()}`:"";
     return await apiGet<CaseDetailResponse>(`${BASE_PATH}/${caseId}${query}`, workflowDevelopmentHeaders(authRole), workflowAuthRole(authRole));
 }
 
@@ -140,6 +142,19 @@ export async function getApplicantTracking(
     workflowDevelopmentHeaders(authRole),
     workflowAuthRole(authRole)
   );
+}
+
+export async function createProposalCorrectionBatch(caseId: string, items: { requiredSectionId: string; friendlyItemName: string; issue: string; originalValue?: string | null; officerInstructions: string }[], dueDateUtc: string): Promise<CaseCorrectionRequestDto[]> {
+  return await apiPost<CaseCorrectionRequestDto[]>(`${BASE_PATH}/${caseId}/corrections/batch`, { items, dueDateUtc }, workflowDevelopmentHeaders("officer"), workflowAuthRole("officer"));
+}
+
+export async function respondToCorrectionBatch(caseId: string, requestIds: string[], expectedRevisions: number[], file?: File | null, notes?: string): Promise<CaseCorrectionRequestDto[]> {
+  const form = new FormData();
+  requestIds.forEach(id => form.append("requestIds", id));
+  expectedRevisions.forEach(revision => form.append("expectedRevisions", String(revision)));
+  if (file) form.append("file", file);
+  if (notes?.trim()) form.append("applicantResponseNotes", notes.trim());
+  return await apiPostFormData<CaseCorrectionRequestDto[]>(`${BASE_PATH}/${caseId}/corrections/respond-batch`, form, workflowDevelopmentHeaders("applicant"), workflowAuthRole("applicant"));
 }
 
 /**

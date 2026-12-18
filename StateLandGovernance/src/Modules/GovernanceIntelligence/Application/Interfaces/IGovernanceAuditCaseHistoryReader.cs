@@ -7,6 +7,9 @@ namespace StateLandGovernance.GovernanceIntelligence.Application.Interfaces;
 
 public interface IGovernanceAuditCaseHistoryReader
 {
+    Task<string?> GetCaseIdByAuditRecordIdAsync(
+        Guid auditRecordId, CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<GovernanceAuditCaseHistoryDto>> GetByCaseIdAsync(
         string caseId, int limit, CancellationToken cancellationToken = default);
 }

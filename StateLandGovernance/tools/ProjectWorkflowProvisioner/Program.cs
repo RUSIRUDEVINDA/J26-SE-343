@@ -9,6 +9,20 @@ if (args.Length == 1 && args[0] == "--provision-development-screening") { await 
 
 if (args.Length == 1 && args[0] == "--provision-development-review") { await PortalResearchProvisioner.RunAsync(reviewFixture: true); return; }
 
+if (args.Length == 1 && args[0] == "--list-development-cases")
+{
+    EnvFileLoader.LoadFromRepositoryRoot();
+    var conn = Environment.GetEnvironmentVariable("WORKFLOW_GOVERNANCE_CONNECTION") ?? throw new InvalidOperationException("Missing C3 connection.");
+    var target = new Npgsql.NpgsqlConnectionStringBuilder(conn);
+    if (target.Host is not ("localhost" or "127.0.0.1") || target.Database != "state_land_governance")
+        throw new InvalidOperationException("Local development database only.");
+    await using var context = new WorkflowGovernanceDbContext(new DbContextOptionsBuilder<WorkflowGovernanceDbContext>().UseNpgsql(conn).Options);
+    var cases = await context.LeaseCases.AsNoTracking().OrderByDescending(x => x.CreatedAt)
+        .Select(x => new { x.Id, x.ApplicationReference, x.CreatedByActorId, x.Status, x.CreatedAt }).ToListAsync();
+    Console.WriteLine(JsonSerializer.Serialize(new { count = cases.Count, cases }));
+    return;
+}
+
 if (args.Length == 2 && args[0] == "--repair-intake-jurisdiction-projection")
 {
     EnvFileLoader.LoadFromRepositoryRoot();
@@ -19,6 +33,37 @@ if (args.Length == 2 && args[0] == "--repair-intake-jurisdiction-projection")
     var result = await new StateLandGovernance.WorkflowGovernance.Infrastructure.Repositories.PostgresCaseAssignmentStore(context)
         .RepairDeclaredJurisdictionAsync(Guid.Parse(args[1]));
     Console.WriteLine(JsonSerializer.Serialize(result)); return;
+}
+
+// Removes only unexecuted local-development preview revisions created while configuring a case.
+// This is deliberately unavailable for approved/executed plans or non-local databases.
+if (args.Length == 3 && args[0] == "--collapse-development-workflow-history")
+{
+    EnvFileLoader.LoadFromRepositoryRoot();
+    var conn = Environment.GetEnvironmentVariable("WORKFLOW_GOVERNANCE_CONNECTION") ?? throw new InvalidOperationException("Missing C3 connection.");
+    var target = new Npgsql.NpgsqlConnectionStringBuilder(conn);
+    if (target.Host is not ("localhost" or "127.0.0.1") || target.Database != "state_land_governance")
+        throw new InvalidOperationException("Local development only.");
+    var caseId = Guid.Parse(args[1]); var keepPlanId = Guid.Parse(args[2]);
+    await using var context = new WorkflowGovernanceDbContext(new DbContextOptionsBuilder<WorkflowGovernanceDbContext>().UseNpgsql(conn).Options);
+    var leaseCase = await context.LeaseCases.SingleAsync(x => x.Id == caseId);
+    var plans = await context.WorkflowPlans.Where(x => x.LeaseCaseId == caseId).ToListAsync();
+    var keep = plans.SingleOrDefault(x => x.Id == keepPlanId) ?? throw new InvalidOperationException("Keep plan was not found for the case.");
+    if (leaseCase.ActiveWorkflowPlanId != keepPlanId || keep.Status != "Draft" || keep.ApprovedAt is not null)
+        throw new InvalidOperationException("Only the active, unapproved draft may be retained.");
+    if (await context.WorkflowExecutions.AnyAsync(x => x.LeaseCaseId == caseId))
+        throw new InvalidOperationException("Workflow history cannot be collapsed after execution exists.");
+    if (plans.Any(x => x.Id != keepPlanId && (x.ApprovedAt is not null || x.Status is not ("Draft" or "Superseded"))))
+        throw new InvalidOperationException("Only unapproved draft/superseded previews may be removed.");
+    using var history = JsonDocument.Parse(leaseCase.WorkflowPlanHistoryJson);
+    var retained = history.RootElement.EnumerateArray()
+        .Where(x => x.GetRawText().Contains(keepPlanId.ToString("D"), StringComparison.OrdinalIgnoreCase)).ToList();
+    if (retained.Count != 1) throw new InvalidOperationException("Keep plan is absent or ambiguous in aggregate history.");
+    leaseCase.WorkflowPlanHistoryJson = "[" + retained[0].GetRawText() + "]";
+    context.WorkflowPlans.RemoveRange(plans.Where(x => x.Id != keepPlanId));
+    await context.SaveChangesAsync();
+    Console.WriteLine(JsonSerializer.Serialize(new { caseId, retainedPlanId = keepPlanId, removedPreviewCount = plans.Count - 1 }));
+    return;
 }
 
 // Explicit sourced jurisdiction publication, never a browser grant or a startup seed.
@@ -38,13 +83,15 @@ if (args.Length == 2 && args[0] == "--publish-intake-jurisdiction")
 }
 
 // Explicit trusted local provisioning command, never invoked at host startup or from a browser.
-if (args.Length != 3 || args[0] != "--publish-user-project" || !Guid.TryParse(args[2], out var publisher) || publisher == Guid.Empty)
-    throw new ArgumentException("Usage: --publish-user-project <reviewed-template-json> <actual-development-provisioning-actor-id>");
+if (args.Length != 4 || args[0] != "--publish-user-project" || !Guid.TryParse(args[3], out var publisher) || publisher == Guid.Empty)
+    throw new ArgumentException("Usage: --publish-user-project <reviewed-template-json> <reviewed-routing-policy-json> <actual-development-provisioning-actor-id>");
 EnvFileLoader.LoadFromRepositoryRoot();
 var connection = Environment.GetEnvironmentVariable("WORKFLOW_GOVERNANCE_CONNECTION") ?? throw new InvalidOperationException("Missing C3 connection.");
 var builder = new Npgsql.NpgsqlConnectionStringBuilder(connection);
-if (builder.Host is not ("localhost" or "127.0.0.1") || builder.Database != "state_land_governance")
-    throw new InvalidOperationException("This command is restricted to the intended local development database.");
+var isolatedProof = string.Equals(Environment.GetEnvironmentVariable("C3_PROVISIONING_ALLOW_ISOLATED_DB"), "true", StringComparison.OrdinalIgnoreCase)
+    && builder.Database.StartsWith("c3_", StringComparison.OrdinalIgnoreCase);
+if (builder.Host is not ("localhost" or "127.0.0.1") || (builder.Database != "state_land_governance" && !isolatedProof))
+    throw new InvalidOperationException("This command is restricted to the intended local development database or an explicitly enabled local c3_* isolated proof database.");
 var options = new DbContextOptionsBuilder<WorkflowGovernanceDbContext>().UseNpgsql(connection).Options;
 await using var db = new WorkflowGovernanceDbContext(options);
 using var json = JsonDocument.Parse(await File.ReadAllTextAsync(args[1]));
@@ -70,7 +117,24 @@ var docs = new[] { new DocumentRequirementSnapshot(new(new Guid("fa430000-0000-4
     "Proposal at intake, supplied user workflow/template. Other role-specific documents remain ongoing fulfillment requirements, not invented intake prerequisites.") };
 if (await new PostgresDocumentRequirementProvider(db).GetRequirementSetAsync(documentId, version) == null)
     await writer.PublishDocumentsAsync(documentId, version, template.AuthoritativeSourceReference, publisher, docs);
+var routingJson = await File.ReadAllTextAsync(args[2]);
+var routing = JsonSerializer.Deserialize<StateLandGovernance.WorkflowGovernance.Application.DTOs.RoutingPolicyDto>(
+    routingJson, new JsonSerializerOptions(JsonSerializerDefaults.Web))
+    ?? throw new InvalidOperationException("Reviewed routing policy is required.");
+routing = routing with { ApprovedByActorId = publisher };
+var routingStore = new PostgresWorkflowPlanningStore(db);
+var existingRouting = (await routingStore.GetPoliciesAsync(default))
+    .SingleOrDefault(p => p.Identifier == routing.Identifier && p.Version == routing.Version);
+if (existingRouting is null) await routingStore.PublishPolicyAsync(routing, default);
+else
+{
+    var jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+    var comparableExisting = JsonSerializer.Serialize(existingRouting with { ApprovedByActorId = publisher }, jsonOptions);
+    var comparableRequested = JsonSerializer.Serialize(routing, jsonOptions);
+    if (!string.Equals(comparableExisting, comparableRequested, StringComparison.Ordinal))
+        throw new InvalidOperationException("Existing routing policy version differs; publish a new version, never overwrite.");
+}
 Console.WriteLine(JsonSerializer.Serialize(new { authorizationKind = "UserSpecifiedProjectRequirements", templateId = id.Value,
     version, requirementCount = requirements.Length, definitionDigest = template.DefinitionDigest,
     provisioningActorId = publisher, documentRequirementSetId = documentId,
-    officialApprovalClaimed = false, runtimeSeedsInstalled = false }));
+    routingPolicy = new { routing.Identifier, routing.Version }, officialApprovalClaimed = false, runtimeSeedsInstalled = false }));

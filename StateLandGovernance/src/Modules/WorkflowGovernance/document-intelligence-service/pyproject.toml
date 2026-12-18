@@ -34,3 +34,6 @@ markers = [
     "integration: marks tests as requiring local Tesseract OCR installation (deselect with '-m \"not integration\"')",
     "live_qwen: marks tests as requiring local Ollama with qwen3:1.7b model (deselect with '-m \"not live_qwen\"')",
 ]
+
+[tool.setuptools.packages.find]
+include = ["app*"]

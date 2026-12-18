@@ -5,6 +5,7 @@ import pytest
 from PIL import Image
 import pytesseract
 from app.ocr.engine import (
+    OCREmptyResultError,
     OCREngine,
     TesseractLanguageUnavailableError,
     TesseractNotAvailableError,
@@ -35,6 +36,19 @@ def test_check_health_healthy(ocr_engine):
         assert health.tesseract_version == "5.3.4"
         assert "sin" in health.available_languages
         assert "eng" in health.available_languages
+        assert health.text_extraction_available is True
+        assert health.scanned_ocr_english_available is True
+        assert health.scanned_ocr_sinhala_available is True
+
+
+def test_check_health_degraded_when_sinhala_pack_missing(ocr_engine):
+    with patch("pytesseract.get_tesseract_version", return_value="5.4.0"), \
+         patch("pytesseract.get_languages", return_value=["eng", "osd"]):
+        health = ocr_engine.check_health()
+        assert health.status == "degraded"
+        assert health.text_extraction_available is True
+        assert health.scanned_ocr_english_available is True
+        assert health.scanned_ocr_sinhala_available is False
 
 
 def test_check_health_degraded(ocr_engine):
@@ -90,6 +104,14 @@ def test_extract_page_ocr_success(ocr_engine):
         assert "State Land Lease" in page_res.text
         assert page_res.character_count > 0
         assert page_res.confidence == 90.0  # Mean of (95, 90, 85)
+
+
+def test_extract_page_ocr_rejects_successful_empty_result(ocr_engine):
+    test_img = Image.new("RGB", (100, 100), color=(255, 255, 255))
+    with patch("pytesseract.image_to_string", return_value="  \n"), \
+         patch("pytesseract.image_to_data", return_value={"text": [], "conf": []}):
+        with pytest.raises(OCREmptyResultError, match="no usable text"):
+            ocr_engine.extract_page_ocr(test_img, 1, "eng", preprocess=False)
 
 
 def test_process_document_png(ocr_engine, synthetic_english_image_bytes):
@@ -160,7 +182,64 @@ def test_process_document_pdf(ocr_engine, synthetic_twopage_pdf_bytes):
         assert len(response.pages) == 2
         assert response.pages[0].page_number == 1
         assert response.pages[1].page_number == 2
-        assert response.total_character_count == 22
+        assert response.total_character_count > 0
+        assert "Application Reference" in response.pages[0].text
+        assert "Coordinates and Extent" in response.pages[1].text
+        mock_extract.assert_not_called()
+
+
+def test_text_pdf_does_not_require_tesseract_or_language_pack(ocr_engine, synthetic_twopage_pdf_bytes):
+    with patch.object(ocr_engine, "is_available", side_effect=AssertionError("Tesseract must not be queried")), \
+         patch.object(ocr_engine, "validate_language_availability", side_effect=AssertionError("Language packs must not be queried")):
+        response = ocr_engine.process_document(
+            file_bytes=synthetic_twopage_pdf_bytes,
+            media_type="application/pdf",
+            language_mode="sin+eng",
+        )
+    assert response.page_count == 2
+    assert response.total_character_count > 0
+
+
+def test_scanned_pdf_uses_tesseract_when_available(ocr_engine):
+    image = Image.new("RGB", (100, 100), color="white")
+    from app.models.schemas import OCRPageResult
+    extracted = OCRPageResult(
+        page_number=1, raw_text="Scanned proposal", clean_text="Scanned proposal",
+        text="Scanned proposal", character_count=16, confidence=91.0,
+    )
+    with patch("app.ocr.engine.PDFProcessor.extract_page_records", return_value=[(1, image, "")]), \
+         patch.object(ocr_engine, "is_available", return_value=True), \
+         patch.object(ocr_engine, "validate_language_availability") as validate, \
+         patch.object(ocr_engine, "extract_page_ocr", return_value=extracted) as extract:
+        response = ocr_engine.process_document(b"%PDF-scanned", "application/pdf", "eng")
+    validate.assert_called_once_with("eng")
+    extract.assert_called_once()
+    assert response.pages[0].page_number == 1
+    assert response.pages[0].text == "Scanned proposal"
+
+
+def test_scanner_watermark_text_layer_uses_tesseract(ocr_engine):
+    image = Image.new("RGB", (100, 100), color="white")
+    from app.models.schemas import OCRPageResult
+    extracted = OCRPageResult(
+        page_number=1, raw_text="Actual scanned proposal", clean_text="Actual scanned proposal",
+        text="Actual scanned proposal", character_count=23, confidence=89.0,
+    )
+    with patch("app.ocr.engine.PDFProcessor.extract_page_records", return_value=[(1, image, "CamScanner\n")]), \
+         patch.object(ocr_engine, "is_available", return_value=True), \
+         patch.object(ocr_engine, "validate_language_availability"), \
+         patch.object(ocr_engine, "extract_page_ocr", return_value=extracted) as extract:
+        response = ocr_engine.process_document(b"%PDF-watermarked", "application/pdf", "sin+eng")
+    extract.assert_called_once()
+    assert response.pages[0].text == "Actual scanned proposal"
+
+
+def test_scanned_pdf_without_tesseract_is_truthfully_unavailable(ocr_engine):
+    image = Image.new("RGB", (100, 100), color="white")
+    with patch("app.ocr.engine.PDFProcessor.extract_page_records", return_value=[(1, image, "")]), \
+         patch.object(ocr_engine, "is_available", return_value=False):
+        with pytest.raises(TesseractNotAvailableError, match="page 1"):
+            ocr_engine.process_document(b"%PDF-scanned", "application/pdf", "sin+eng")
 
 
 def test_process_document_corrupt_image(ocr_engine):

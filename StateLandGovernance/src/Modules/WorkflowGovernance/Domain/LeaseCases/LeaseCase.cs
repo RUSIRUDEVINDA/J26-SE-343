@@ -256,7 +256,11 @@ public sealed class LeaseCase
 
         var previous = _proposalContentAssessments
             .Where(a => a.SourceBinding.TemplateId.Equals(result.SourceBinding.TemplateId))
-            .OrderByDescending(a => a.SequenceNumber)
+            // A later machine rerun for the unchanged source must not displace an
+            // authorized human assessment. Source/template changes are already
+            // excluded by the predicates above.
+            .OrderByDescending(a => a.IsConfirmed)
+            .ThenByDescending(a => a.SequenceNumber)
             .FirstOrDefault();
 
         var nextSequence = checked(_proposalContentSequenceCounter + 1);

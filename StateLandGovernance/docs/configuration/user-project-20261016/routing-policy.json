@@ -1,0 +1,64 @@
+{
+  "identifier": "C3-PUTTALAM-LOCAL-AREA-ROUTING",
+  "version": "3.0",
+  "sourceReference": "User-supplied C3_Puttalam_Local_Areas_With_DS (1).xlsx and mandatory sequence supplied 2026-10-24; development routing configuration, not statutory or parcel-overlay clearance",
+  "effectiveFrom": "2026-10-24T00:00:00Z",
+  "effectiveUntil": null,
+  "applicableFacts": { "district": "*", "divisional_secretariat_division": "*", "land_location": "*", "proposed_land_use": "*" },
+  "institutions": ["DS", "SURVEY_DEPARTMENT", "PROVINCIAL_LC", "INTER_PROVINCIAL_LC", "VALUATION_DEPARTMENT", "LCGD", "MINISTRY_OF_LANDS", "MINISTER_OF_LANDS", "DEPARTMENT_OF_AGRICULTURE", "IRRIGATION_DEPARTMENT", "CENTRAL_ENVIRONMENTAL_AUTHORITY", "COAST_CONSERVATION_DEPARTMENT", "TOURISM_DEVELOPMENT_AUTHORITY", "URBAN_DEVELOPMENT_AUTHORITY", "LOCAL_AUTHORITY", "FOREST_DEPARTMENT", "WILDLIFE_CONSERVATION_DEPARTMENT", "DEPARTMENT_OF_ARCHAEOLOGY", "NATIONAL_AQUACULTURE_DEVELOPMENT_AUTHORITY"],
+  "requiresCommissionerApproval": true,
+  "standardDays": 14,
+  "divisionalDays": 10,
+  "commissionerDays": 7,
+  "standardCapability": "InstitutionalReviewer",
+  "divisionalCapability": "DivisionalSecretaryReviewer",
+  "commissionerCapability": "CommissionerReviewer",
+  "requiredEvidence": [
+    "Current verified fact snapshot including district, Divisional Secretariat division, land location and proposed land use",
+    "Current complete document assessment",
+    "Current confirmed complete proposal-content assessment",
+    "Forest, wildlife, archaeology and other parcel-overlay conditions require actual parcel or authoritative overlay evidence; locality names alone do not establish them"
+  ],
+  "projectRouting": {
+    "sourceReference": "User-supplied mandatory institutional sequence, 2026-10-24",
+    "version": "3.0",
+    "spatialVersion": "C3-PUTTALAM-LOCAL-AREAS-WITH-DS-2026-10-24",
+    "isDevelopmentMock": true,
+    "provinces": ["DATASET_RESOLVED"],
+    "selectedDepartmentReasons": {},
+    "cabinetThresholdAcres": 50,
+    "districtLandUseDataset": {
+      "sourceReference": "C3_Puttalam_Local_Areas_With_DS (1).xlsx",
+      "version": "development-source-2026-10-24",
+      "districts": [],
+      "landUseInstitutionReasons": {
+        "Agriculture": { "DEPARTMENT_OF_AGRICULTURE": "The verified proposal is agricultural." },
+        "Agro-commercial": { "DEPARTMENT_OF_AGRICULTURE": "The verified proposal is agro-commercial." },
+        "Livestock": { "DEPARTMENT_OF_AGRICULTURE": "The verified proposal is livestock-related." },
+        "Aquaculture": { "DEPARTMENT_OF_AGRICULTURE": "The verified proposal is aquaculture-related.", "CENTRAL_ENVIRONMENTAL_AUTHORITY": "Aquaculture requires environmental review under the supplied mapping." },
+        "Hotel/Resort": { "TOURISM_DEVELOPMENT_AUTHORITY": "The verified proposal is a hotel or resort." },
+        "Tourism": { "TOURISM_DEVELOPMENT_AUTHORITY": "The verified proposal is tourism-related." },
+        "Commercial": { "LOCAL_AUTHORITY": "The verified proposal is commercial.", "URBAN_DEVELOPMENT_AUTHORITY": "Commercial development requires planning review under the supplied mapping." },
+        "Residential": { "LOCAL_AUTHORITY": "The verified proposal is residential.", "URBAN_DEVELOPMENT_AUTHORITY": "Residential development requires planning review under the supplied mapping." },
+        "Mixed use": { "LOCAL_AUTHORITY": "The verified proposal is mixed use.", "URBAN_DEVELOPMENT_AUTHORITY": "Mixed-use development requires planning review under the supplied mapping." },
+        "Conservation/restoration": { "FOREST_DEPARTMENT": "The verified proposal is conservation or restoration work." }
+      },
+      "localAreas": [
+        { "localArea": "Puttalam", "localAreaAliases": ["පුත්තලම"], "dsAreaName": "Puttalam", "dsAreaAliases": ["පුත්තලම"], "province": "North Western", "isDsFallback": true, "landUseAliases": { "Agriculture": ["Agricultural", "Coconut cultivation", "කෘෂිකාර්මික", "පොල් වගාව"], "Commercial": ["Business"], "Residential": ["Housing"], "Mixed use": ["Mixed-use"], "Tourism": ["Hospitality"] }, "externalInstitutionReasons": {} },
+        { "localArea": "Kalpitiya", "localAreaAliases": ["කල්පිටිය"], "dsAreaName": "Kalpitiya", "dsAreaAliases": ["කල්පිටිය"], "province": "North Western", "isDsFallback": true, "landUseAliases": { "Agriculture": ["Agricultural"], "Aquaculture": ["Fish farming"], "Tourism": ["Hospitality"], "Hotel/Resort": ["Hotel", "Resort"], "Commercial": ["Business"] }, "externalInstitutionReasons": { "COAST_CONSERVATION_DEPARTMENT": "The local-area record explicitly identifies coastal, lagoon and setback context." } },
+        { "localArea": "Mahakumbukkadawala", "localAreaAliases": ["මහකුඹුක්කඩවල"], "dsAreaName": "Mahakumbukkadawala", "dsAreaAliases": ["මහකුඹුක්කඩවල"], "province": "North Western", "isDsFallback": true, "landUseAliases": { "Agriculture": ["Agricultural", "Coconut cultivation", "කෘෂිකාර්මික", "පොල් වගාව"], "Agro-commercial": ["Agro commercial"], "Livestock": ["Animal husbandry"], "Conservation/restoration": ["Conservation", "Restoration"] }, "externalInstitutionReasons": { "IRRIGATION_DEPARTMENT": "The DS-area record explicitly identifies irrigation and water-management context." } },
+        { "localArea": "Kiwula / Kiwulakele", "localAreaAliases": ["Kiwula", "Kiwulakele", "කිවුල", "කිවුලකැලේ"], "dsAreaName": "Mahakumbukkadawala", "dsAreaAliases": ["මහකුඹුක්කඩවල"], "province": "North Western", "landUseAliases": { "Agriculture": ["Agricultural", "Coconut cultivation", "Agriculture / Coconut Cultivation", "කෘෂිකාර්මික", "පොල් වගාව", "පොල්‌ වගාව"], "Agro-commercial": ["Agro commercial"], "Mixed use": ["Mixed-use"], "Commercial": ["Public infrastructure"] }, "externalInstitutionReasons": { "IRRIGATION_DEPARTMENT": "The Kiwula/Kiwulakele record explicitly identifies water-supply and irrigation context." } },
+        { "localArea": "Anamaduwa", "localAreaAliases": ["ආණමඩුව"], "dsAreaName": "Anamaduwa", "dsAreaAliases": ["ආණමඩුව"], "province": "North Western", "isDsFallback": true, "landUseAliases": { "Agriculture": ["Agricultural"], "Agro-commercial": ["Agro commercial"], "Livestock": ["Animal husbandry"] }, "externalInstitutionReasons": { "IRRIGATION_DEPARTMENT": "The local-area record explicitly identifies irrigation and tank context." } },
+        { "localArea": "Karuwalagaswewa", "localAreaAliases": ["කරුවලගස්වැව"], "dsAreaName": "Karuwalagaswewa", "dsAreaAliases": ["කරුවලගස්වැව"], "province": "North Western", "isDsFallback": true, "landUseAliases": { "Agriculture": ["Agricultural"], "Aquaculture": ["Fish farming"], "Livestock": ["Animal husbandry"], "Conservation/restoration": ["Conservation", "Restoration"] }, "externalInstitutionReasons": { "IRRIGATION_DEPARTMENT": "The local-area record explicitly identifies irrigation context." } },
+        { "localArea": "Wanathavilluwa", "localAreaAliases": ["වනාතවිල්ලුව"], "dsAreaName": "Wanathavilluwa", "dsAreaAliases": ["වනාතවිල්ලුව"], "province": "North Western", "isDsFallback": true, "landUseAliases": { "Agriculture": ["Agricultural", "Coconut", "Cashew"], "Conservation/restoration": ["Conservation", "Restoration"] }, "externalInstitutionReasons": { "IRRIGATION_DEPARTMENT": "The local-area record explicitly identifies irrigation context." } },
+        { "localArea": "Mundel / Mundalama", "localAreaAliases": ["Mundel", "Mundalama", "මුන්දලම"], "dsAreaName": "Mundel", "dsAreaAliases": ["Mundalama", "මුන්දලම"], "province": "North Western", "isDsFallback": true, "landUseAliases": { "Agriculture": ["Agricultural"], "Aquaculture": ["Fish farming"], "Conservation/restoration": ["Conservation", "Restoration"] }, "externalInstitutionReasons": { "CENTRAL_ENVIRONMENTAL_AUTHORITY": "The local-area record explicitly identifies lagoon, wetland, mangrove and salt-marsh context." } },
+        { "localArea": "Pallama", "localAreaAliases": ["පල්ලම"], "dsAreaName": "Pallama", "dsAreaAliases": ["පල්ලම"], "province": "North Western", "isDsFallback": true, "landUseAliases": { "Agriculture": ["Agricultural"], "Aquaculture": ["Fish farming"], "Agro-commercial": ["Agro commercial"] }, "externalInstitutionReasons": { "IRRIGATION_DEPARTMENT": "The local-area record explicitly identifies irrigation and minor-tank context." } },
+        { "localArea": "Arachchikattuwa", "localAreaAliases": ["ආරච්චිකට්ටුව"], "dsAreaName": "Arachchikattuwa", "dsAreaAliases": ["ආරච්චිකට්ටුව"], "province": "North Western", "isDsFallback": true, "landUseAliases": { "Agriculture": ["Agricultural", "Coconut"], "Aquaculture": ["Fish farming"], "Residential": ["Housing"] }, "externalInstitutionReasons": { "IRRIGATION_DEPARTMENT": "The local-area record explicitly identifies irrigation context." } },
+        { "localArea": "Chilaw", "localAreaAliases": ["හලාවත"], "dsAreaName": "Chilaw", "dsAreaAliases": ["හලාවත"], "province": "North Western", "isDsFallback": true, "landUseAliases": { "Agriculture": ["Agricultural", "Coconut"], "Commercial": ["Business"], "Tourism": ["Hospitality"], "Hotel/Resort": ["Hotel", "Resort"] }, "externalInstitutionReasons": { "COAST_CONSERVATION_DEPARTMENT": "The local-area record explicitly identifies coastal and setback context." } },
+        { "localArea": "Marawila / Mahawewa", "localAreaAliases": ["Marawila", "Mahawewa", "මාරවිල", "මහවැව"], "dsAreaName": "Mahawewa", "dsAreaAliases": ["Nattandiya", "මහවැව", "නාත්තන්ඩිය"], "province": "North Western", "isDsFallback": true, "landUseAliases": { "Agriculture": ["Agricultural", "Coconut"], "Commercial": ["Business"], "Residential": ["Housing"], "Tourism": ["Hospitality"], "Hotel/Resort": ["Hotel", "Resort"] }, "externalInstitutionReasons": { "COAST_CONSERVATION_DEPARTMENT": "The local-area record explicitly identifies coastal and setback context." } },
+        { "localArea": "Udappuwa", "localAreaAliases": ["උඩප්පුව"], "dsAreaName": "Mundel", "dsAreaAliases": ["Mundalama", "මුන්දලම"], "province": "North Western", "landUseAliases": { "Agriculture": ["Agricultural"], "Aquaculture": ["Fish farming"], "Tourism": ["Hospitality"] }, "externalInstitutionReasons": { "COAST_CONSERVATION_DEPARTMENT": "The locality record explicitly identifies beach, coastal-setback and lagoon-adjacent context." } },
+        { "localArea": "Kudawa", "localAreaAliases": ["කුඩාව"], "dsAreaName": "Kalpitiya", "dsAreaAliases": ["කල්පිටිය"], "province": "North Western", "landUseAliases": { "Aquaculture": ["Fish farming"], "Tourism": ["Hospitality"], "Hotel/Resort": ["Hotel", "Resort"] }, "externalInstitutionReasons": { "COAST_CONSERVATION_DEPARTMENT": "The locality record explicitly identifies beach, coastal-setback, marine and lagoon context." } }
+      ]
+    }
+  }
+}

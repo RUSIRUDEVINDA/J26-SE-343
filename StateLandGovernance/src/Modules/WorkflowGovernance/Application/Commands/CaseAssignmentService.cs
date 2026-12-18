@@ -5,7 +5,8 @@ using StateLandGovernance.WorkflowGovernance.Application.Interfaces;
 public sealed class CaseAssignmentService(ICaseAssignmentStore store, IIntakeAssignmentDirectory directory)
 {
     public static readonly string[] ProposalReviewCapabilities = ["CaseWorkspaceReviewer", "FactVerifier",
-        "FactSnapshotPublisher", "ProposalReviewer", "ClassificationReviewer", "HumanEvidenceReviewer"];
+        "FactSnapshotPublisher", "ProposalReviewer", "ClassificationReviewer", "HumanEvidenceReviewer",
+        "WorkflowPlanner"];
     public static IntakeJurisdictionPolicy? ResolveJurisdiction(IEnumerable<IntakeJurisdictionPolicy> policies,
         string? declaredJurisdiction, DateTimeOffset intakeTime)
     {
@@ -23,6 +24,35 @@ public sealed class CaseAssignmentService(ICaseAssignmentStore store, IIntakeAss
             throw new UnauthorizedAccessException("An active intake coordinator office assignment is required.");
         return scope;
     }
+    public async Task<CaseAssignmentState> AssignDirectAtIntakeAsync(Guid caseId, Guid documentId, CancellationToken ct)
+    {
+        var reviewer = directory.DirectIntakeReviewer
+            ?? throw new InvalidOperationException("A direct DS intake reviewer is not configured.");
+        var state = await store.EnsureAsync(caseId, ct);
+        var now = DateTimeOffset.UtcNow;
+        if (IsActive(state.Active, now)) return state;
+        if (state.OfficeCode != null && state.OfficeCode != reviewer.OfficeCode)
+            throw new InvalidOperationException("The configured direct reviewer does not belong to the responsible DS office.");
+        if (!await store.DocumentBelongsAsync(caseId, documentId, ct))
+            throw new ArgumentException("The proposal document does not belong to this case.");
+
+        var history = state.History.ToList();
+        if (state.Active is { } prior)
+            history.Add(prior with { RevokedAt = now, RevokedBy = Guid.Empty, RevocationReason = "Replaced by automatic DS intake routing." });
+        var grant = new CaseReviewerGrant(Guid.NewGuid(), reviewer.ActorId, reviewer.OfficeCode, documentId,
+            ProposalReviewCapabilities.ToArray(), Guid.Empty, "Automatically routed to the responsible DS reviewer at applicant intake.",
+            now, now, now.AddYears(1));
+        return await store.SaveAsync(state with { Revision = state.Revision + 1, OfficeCode = reviewer.OfficeCode,
+            RoutingState = "DirectDsIntake", Active = grant, History = history }, state.Revision, ct);
+    }
+    public async Task EnsureDirectAssignmentsForReviewerAsync(Guid actorId, CancellationToken ct)
+    {
+        var reviewer = directory.DirectIntakeReviewer;
+        if (reviewer == null || reviewer.ActorId != actorId) return;
+        var cases = await store.ListAsync(null, null, reviewer.OfficeCode, true, ct);
+        foreach (var item in cases.Where(x => !IsActive(x.Assignment.Active, DateTimeOffset.UtcNow) && x.DocumentIds.Length > 0))
+            await AssignDirectAtIntakeAsync(item.CaseId, item.DocumentIds[0], ct);
+    }
     public async Task<CaseAssignmentState> ChangeAsync(Guid coordinator, Guid caseId, int expectedRevision,
         Guid? reviewerId, string officeCode, Guid documentId, string reason, DateTimeOffset validUntil, CancellationToken ct)
     {
@@ -37,6 +67,8 @@ public sealed class CaseAssignmentService(ICaseAssignmentStore store, IIntakeAss
         CaseReviewerGrant? next = null;
         if (reviewerId != null)
         {
+            if (reviewerId == coordinator)
+                throw new UnauthorizedAccessException("A Senior DS officer must select a different eligible DS officer; self-assignment is not permitted.");
             if (!directory.Reviewers.Any(x => x.ActorId == reviewerId && x.OfficeCode == officeCode))
                 throw new UnauthorizedAccessException("Reviewer is not eligible for this office.");
             if (!await store.DocumentBelongsAsync(caseId, documentId, ct)) throw new ArgumentException("Select a document belonging to this case.");

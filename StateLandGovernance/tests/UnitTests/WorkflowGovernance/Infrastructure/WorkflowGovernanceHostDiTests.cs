@@ -407,6 +407,10 @@ public sealed class WorkflowGovernanceHostDiTests
 
     private sealed class StubAuditCaseHistoryReader : StateLandGovernance.GovernanceIntelligence.Application.Interfaces.IGovernanceAuditCaseHistoryReader
     {
+        public Task<string?> GetCaseIdByAuditRecordIdAsync(
+            Guid auditRecordId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<string?>(null);
+
         public Task<IReadOnlyList<StateLandGovernance.GovernanceIntelligence.Application.DTOs.GovernanceAuditCaseHistoryDto>> GetByCaseIdAsync(
             string caseId, int limit, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<StateLandGovernance.GovernanceIntelligence.Application.DTOs.GovernanceAuditCaseHistoryDto>>(

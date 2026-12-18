@@ -13,6 +13,34 @@
   text-decoration: underline;
 }
 
+.actionBanner {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 1rem;
+  margin: 0 0 1.25rem;
+  padding: 1rem 1.15rem;
+  border: 1px solid #d97706;
+  border-radius: 0.8rem;
+  background: #fff7e6;
+  color: #7c3600;
+  text-decoration: none;
+}
+
+.actionBanner:hover { background: #ffefcf; }
+
+.batchCorrection { margin: 1rem 0; padding: 1.1rem; border: 1px solid #d97706; border-radius: .8rem; background: #fffaf0; }
+.batchCorrection h4 { margin: 0; color: #7c3600; }
+.batchCorrection p { margin: .45rem 0; color: #6b4b2a; }
+.batchCorrection ul { margin: .75rem 0 1rem; padding-left: 1.25rem; }
+.batchCorrection li { margin: .35rem 0; }
+.batchCorrection label { display: block; font-weight: 700; font-size: .9rem; }
+.batchAwaiting { padding: .7rem .8rem; background: #eef7ff; border-radius: .5rem; color: #174a72; font-weight: 600; }
+
+@media (max-width: 680px) {
+  .actionBanner { grid-template-columns: 1fr; gap: 0.35rem; }
+}
+
 .trackingContainer {
   display: flex;
   flex-direction: column;
@@ -318,10 +346,21 @@
 }
 
 .notesInput {
-  flex: 2;
-  min-width: 250px;
+  width: 100%;
+  min-height: 110px;
+  box-sizing: border-box;
   padding: 0.5rem 0.75rem;
   border: 1px solid #d1d5db;
   border-radius: 6px;
   font-size: 0.85rem;
 }
+
+.respondForm label { display: flex; flex-direction: column; gap: .45rem; font-size: .9rem; font-weight: 700; }
+.responseHint { margin: 0; color: #64748b; font-size: .84rem; }
+.submitRow { display: flex; justify-content: flex-end; }
+.itemError { margin: 0; color: #991b1b; font-size: .85rem; font-weight: 600; }
+.rejectionReason { padding: .8rem; border-left: 3px solid #b91c1c; background: #fef2f2; color: #7f1d1d; }
+.rejectionReason p,.previousResponse p { margin: .3rem 0 0; }
+.previousResponse { padding: .8rem; border-radius: .5rem; background: #eef2f7; color: #334155; }
+.noticeInstructions span { display: block; margin-bottom: .35rem; font-size: .78rem; color: #64748b; text-transform: uppercase; letter-spacing: .04em; }
+.noticeInstructions p { margin: 0; font-weight: 500; }

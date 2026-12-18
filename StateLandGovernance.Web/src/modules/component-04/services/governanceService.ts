@@ -91,29 +91,6 @@ export interface GovernanceEvaluationRequest {
   input: Record<string, unknown>;
 }
 
-export interface GovernanceRiskIndicator {
-  indicatorId: string;
-  category: string;
-  severity: string;
-  subjectId: string;
-  evidenceSummary: string;
-  triggeredRule: string;
-  explanation: string;
-  recommendedAction: string;
-  scoreContribution: number;
-  involvedActors: string[];
-}
-
-export interface GovernanceRiskResponse {
-  subjectId: string;
-  overallRiskScore: number;
-  severity: string;
-  requiresHumanReview: boolean;
-  disclaimer: string;
-  triggeredIndicators: GovernanceRiskIndicator[];
-  evaluationTimestamp: string;
-}
-
 export interface GovernanceExplanationItem {
   itemId: string;
   sourceEngine: string;
@@ -143,55 +120,6 @@ export interface GovernanceExplanationResponse {
     status: string;
     outputHash: string | null;
   } | null;
-}
-
-export interface GovernanceConsensusResponse {
-  consensusEvaluationId: string;
-  subjectId: string;
-  outcome: string;
-  summaryExplanation: string;
-  recommendedAction: string;
-  totalExpectedInstitutions: number;
-  submittedCount: number;
-  participatingCount: number;
-  missingCount: number;
-  approvalCount: number;
-  rejectionCount: number;
-  conditionalApprovalCount: number;
-  abstentionCount: number;
-  pendingCount: number;
-  blockingInstitutionCount: number;
-  quorumSatisfied: boolean;
-  mandatoryInstitutionsSatisfied: boolean;
-  consensusThresholdSatisfied: boolean;
-  evaluationTimestamp: string;
-}
-
-export interface ConditionalVerificationStatus {
-  conditionId: string;
-  status: string;
-  failureReason: string;
-  notes: string;
-  isMandatory: boolean;
-  isSatisfied: boolean;
-}
-
-export interface ConditionalVerificationResponse {
-  verificationId: string;
-  subjectId: string;
-  outcome: string;
-  summaryExplanation: string;
-  recommendedAction: string;
-  totalConditionsCount: number;
-  mandatoryConditionsCount: number;
-  satisfiedMandatoryCount: number;
-  unsatisfiedMandatoryCount: number;
-  satisfiedOptionalCount: number;
-  pendingConditionsCount: number;
-  missingConditionsCount: number;
-  expiredConditionsCount: number;
-  conditionStatuses: ConditionalVerificationStatus[];
-  evaluationTimestamp: string;
 }
 
 export class GovernanceRequestTimeoutError extends Error {
@@ -256,19 +184,6 @@ function hasStringArray(value: unknown, field: string): value is Record<string, 
   return isObject(value) && Array.isArray(value[field]) && value[field].every(item => typeof item === "string");
 }
 
-function isRiskIndicator(value: unknown): value is GovernanceRiskIndicator {
-  return hasStringFields(value, ["indicatorId", "category", "severity", "subjectId", "evidenceSummary", "triggeredRule", "explanation", "recommendedAction"])
-    && typeof value.scoreContribution === "number" && Number.isFinite(value.scoreContribution)
-    && hasStringArray(value, "involvedActors");
-}
-
-function isGovernanceRiskResponse(value: unknown): value is GovernanceRiskResponse {
-  return hasStringFields(value, ["subjectId", "severity", "disclaimer", "evaluationTimestamp"])
-    && typeof value.overallRiskScore === "number" && Number.isFinite(value.overallRiskScore)
-    && typeof value.requiresHumanReview === "boolean"
-    && Array.isArray(value.triggeredIndicators) && value.triggeredIndicators.every(isRiskIndicator);
-}
-
 function isExplanationItem(value: unknown): value is GovernanceExplanationItem {
   return hasStringFields(value, ["itemId", "sourceEngine", "outcomeStatus", "severity", "reasonCode", "title", "plainLanguageExplanation", "recommendedAction"])
     && hasStringArray(value, "evidenceSummaries")
@@ -287,34 +202,6 @@ function isGovernanceExplanationResponse(value: unknown): value is GovernanceExp
     && typeof value.requiresHumanReview === "boolean"
     && Array.isArray(value.explanations) && value.explanations.every(isExplanationItem)
     && validEnhancement;
-}
-
-const consensusNumberFields = [
-  "totalExpectedInstitutions", "submittedCount", "participatingCount", "missingCount",
-  "approvalCount", "rejectionCount", "conditionalApprovalCount", "abstentionCount",
-  "pendingCount", "blockingInstitutionCount",
-];
-const consensusBooleanFields = ["quorumSatisfied", "mandatoryInstitutionsSatisfied", "consensusThresholdSatisfied"];
-function isGovernanceConsensusResponse(value: unknown): value is GovernanceConsensusResponse {
-  return hasStringFields(value, ["consensusEvaluationId", "subjectId", "outcome", "summaryExplanation", "recommendedAction", "evaluationTimestamp"])
-    && consensusNumberFields.every(field => typeof value[field] === "number" && Number.isInteger(value[field]))
-    && consensusBooleanFields.every(field => typeof value[field] === "boolean");
-}
-
-function isConditionalVerificationStatus(value: unknown): value is ConditionalVerificationStatus {
-  return hasStringFields(value, ["conditionId", "status", "failureReason", "notes"])
-    && typeof value.isMandatory === "boolean" && typeof value.isSatisfied === "boolean";
-}
-
-const conditionCountFields = [
-  "totalConditionsCount", "mandatoryConditionsCount", "satisfiedMandatoryCount",
-  "unsatisfiedMandatoryCount", "satisfiedOptionalCount", "pendingConditionsCount",
-  "missingConditionsCount", "expiredConditionsCount",
-];
-function isConditionalVerificationResponse(value: unknown): value is ConditionalVerificationResponse {
-  return hasStringFields(value, ["verificationId", "subjectId", "outcome", "summaryExplanation", "recommendedAction", "evaluationTimestamp"])
-    && conditionCountFields.every(field => typeof value[field] === "number" && Number.isInteger(value[field]))
-    && Array.isArray(value.conditionStatuses) && value.conditionStatuses.every(isConditionalVerificationStatus);
 }
 
 function isComplianceResponse(value: unknown): value is ComplianceEvaluationResponse {
@@ -368,20 +255,8 @@ async function evaluateStructured<T>(path: string, request: GovernanceEvaluation
   return response;
 }
 
-export function evaluateGovernanceRisk(request: GovernanceEvaluationRequest): Promise<GovernanceRiskResponse> {
-  return evaluateStructured("evaluate-risk", request, isGovernanceRiskResponse);
-}
-
 export function explainGovernance(request: GovernanceEvaluationRequest): Promise<GovernanceExplanationResponse> {
   return evaluateStructured("explain", request, isGovernanceExplanationResponse);
-}
-
-export function evaluateConsensus(request: GovernanceEvaluationRequest): Promise<GovernanceConsensusResponse> {
-  return evaluateStructured("evaluate-consensus", request, isGovernanceConsensusResponse);
-}
-
-export function verifyConditions(request: GovernanceEvaluationRequest): Promise<ConditionalVerificationResponse> {
-  return evaluateStructured("verify-conditions", request, isConditionalVerificationResponse);
 }
 
 export interface ComplaintClassificationResponse {

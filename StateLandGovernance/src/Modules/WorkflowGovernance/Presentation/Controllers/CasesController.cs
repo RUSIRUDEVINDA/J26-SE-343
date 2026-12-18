@@ -165,6 +165,12 @@ public sealed partial class CasesController : ControllerBase
         [FromForm] string? semanticProvider = "gemini",
         CancellationToken cancellationToken = default)
     {
+        if (IsOfficer())
+        {
+            return StatusCode(StatusCodes.Status403Forbidden,
+                new { error = "Only an authenticated applicant may submit a new lease application." });
+        }
+
         if (file == null || file.Length == 0)
         {
             return BadRequest(new { error = "Proposal PDF document file is required for intake." });
@@ -263,6 +269,12 @@ public sealed partial class CasesController : ControllerBase
 
         var governedDoc = await _registerDocHandler.HandleAsync(registerDocCmd, cancellationToken);
 
+        // New proposals go straight to the configured DS reviewer. There is no
+        // separate manual intake-assignment step in the applicant-to-DS flow.
+        var directAssignmentService = HttpContext.RequestServices?.GetService(typeof(CaseAssignmentService)) as CaseAssignmentService;
+        if (directAssignmentService != null)
+            await directAssignmentService.AssignDirectAtIntakeAsync(caseId, governedDoc.Id, cancellationToken);
+
         // Step 4: Request DocumentAnalysis run
         var requestAnalysisCmd = new RequestDocumentAnalysisCommand(
             GovernedDocumentId: governedDoc.Id,
@@ -343,6 +355,9 @@ public sealed partial class CasesController : ControllerBase
         var assignmentStore = HttpContext.RequestServices?.GetService(typeof(ICaseAssignmentStore)) as ICaseAssignmentStore;
         if (assignmentStore != null && User.Identity?.IsAuthenticated == true && !User.IsInRole("Applicant"))
         {
+            var directAssignmentService = HttpContext.RequestServices?.GetService(typeof(CaseAssignmentService)) as CaseAssignmentService;
+            if (directAssignmentService != null)
+                await directAssignmentService.EnsureDirectAssignmentsForReviewerAsync(ResolveActorId(), cancellationToken);
             var managed = await assignmentStore.ListAsync(null, ResolveActorId(), null, false, cancellationToken);
             var ids = managed.Select(x => x.CaseId).ToList();
             if (User.HasClaim("capability", "CaseWorkspaceReviewer") && Guid.TryParse(User.FindFirstValue("authority_case_id"), out var legacy) &&
@@ -391,7 +406,8 @@ public sealed partial class CasesController : ControllerBase
     public async Task<IActionResult> GetCaseDetail(
         Guid caseId,
         CancellationToken cancellationToken = default,
-        [FromQuery] Guid? proposalDocumentId = null)
+        [FromQuery] Guid? proposalDocumentId = null,
+        [FromQuery] Guid? analysisRunId = null)
     {
         LeaseCaseDto leaseCase;
         try
@@ -421,10 +437,17 @@ public sealed partial class CasesController : ControllerBase
         var docSummaries = new List<CaseDocumentSummaryDto>();
         DocumentAnalysisDto? proposalAnalysis = null;
         var proposals = docs.Where(d => d.LogicalCategory.Equals("Proposal", StringComparison.OrdinalIgnoreCase)).ToList();
-        var selectedProposal = proposalDocumentId.HasValue
-            ? proposals.SingleOrDefault(d => d.Id == proposalDocumentId.Value)
-            : proposals.Count == 1 ? proposals[0] : null;
-        if (proposalDocumentId.HasValue && selectedProposal is null) return NotFound(new { error = "The selected Proposal is not on this case." });
+        var currentSnapshot = leaseCase.CurrentVerifiedFactSnapshotId.HasValue && leaseCase.CurrentVerifiedFactSnapshotId.Value != Guid.Empty
+            ? await _getSnapshotHandler.HandleAsync(new GetCurrentVerifiedFactsForCaseQuery(leaseCase.Id), cancellationToken)
+            : null;
+        var domainCase = await _leaseCaseRepository.GetByIdAsync(new(caseId), cancellationToken);
+        var assessedProposalId = domainCase?.GetLatestRecordedProposalContentAssessment()?.SourceBinding.ProposalDocumentId.Value;
+        var selectedProposal = proposals.FirstOrDefault(d => currentSnapshot != null
+                && d.Id == currentSnapshot.GovernedDocumentId && d.ActiveVersionId == currentSnapshot.DocumentVersionId)
+            ?? proposals.FirstOrDefault(d => d.Id == assessedProposalId)
+            ?? proposals.OrderByDescending(d => d.ActiveVersion.SubmittedAt).FirstOrDefault();
+        if (proposalDocumentId.HasValue && proposalDocumentId != selectedProposal?.Id)
+            return BadRequest(new { error = "The case review uses its current case-bound Proposal; manual Proposal switching is not allowed." });
 
         foreach (var doc in docs)
         {
@@ -466,39 +489,41 @@ public sealed partial class CasesController : ControllerBase
                 LatestRunState: analysis?.ActiveRun?.State,
                 LatestRunCandidatesCount: analysis?.ActiveRun?.Result?.ExtractedCandidateFacts.Count ?? 0,
                 LatestRunFailureCode: analysis?.ActiveRun?.FailureCode,
-                LatestRunFailureDescription: analysis?.ActiveRun?.FailureDescription
+                LatestRunFailureDescription: analysis?.ActiveRun?.FailureDescription,
+                Versions: doc.Versions.OrderByDescending(v => v.VersionNumber).Select(v => new CaseDocumentVersionDto(
+                    v.Id, v.VersionNumber, v.OriginalFileName, v.SubmittedAt,
+                    v.Id == doc.ActiveVersionId ? "Active" : "Historical", v.Id == doc.ActiveVersionId)).ToList(),
+                AnalysisRuns: analysis?.Runs.OrderByDescending(r => r.RunNumber).Select(r => new CaseAnalysisRunDto(
+                    r.Id, r.RunNumber, analysis.DocumentVersionId, r.State, r.ModelProvider, r.ModelName, r.ModelVersion,
+                    r.RequestedAt, r.CompletedAt, r.FailureCode, r.FailureDescription,
+                    r.Result?.ExtractedCandidateFacts.Count ?? 0, r.Id == analysis.ActiveRun?.Id)).ToList()
             ));
         }
 
         // Build the 17-field inventory
-        var fieldRows = isOfficer ? await Build17FieldInventoryAsync(proposalAnalysis, cancellationToken)
+        var selectedRun = analysisRunId.HasValue ? proposalAnalysis?.Runs.SingleOrDefault(r => r.Id == analysisRunId.Value) : proposalAnalysis?.ActiveRun;
+        if (analysisRunId.HasValue && selectedRun is null) return NotFound(new { error = "The selected analysis run is not on the selected Proposal." });
+        var fieldRows = isOfficer ? await Build17FieldInventoryAsync(proposalAnalysis, selectedRun, cancellationToken)
             : Array.Empty<CaseGovernedFieldRowDto>();
 
         // Fetch published snapshot if present
         CaseVerifiedSnapshotSummaryDto? snapshotSummary = null;
         var linkedSnapshotMatchesProposal = false;
-        if (leaseCase.CurrentVerifiedFactSnapshotId.HasValue && leaseCase.CurrentVerifiedFactSnapshotId.Value != Guid.Empty)
+        if (currentSnapshot != null)
         {
-            var snap = await _getSnapshotHandler.HandleAsync(
-                new GetCurrentVerifiedFactsForCaseQuery(leaseCase.Id),
-                cancellationToken);
-
-            if (snap != null)
-            {
-                linkedSnapshotMatchesProposal = snap.GovernedDocumentId == selectedProposal?.Id
-                    && snap.DocumentVersionId == selectedProposal?.ActiveVersionId
-                    && snap.DocumentAnalysisId == proposalAnalysis?.Id && snap.AnalysisRunId == proposalAnalysis?.ActiveRun?.Id;
+                linkedSnapshotMatchesProposal = currentSnapshot.GovernedDocumentId == selectedProposal?.Id
+                    && currentSnapshot.DocumentVersionId == selectedProposal?.ActiveVersionId
+                    && currentSnapshot.DocumentAnalysisId == proposalAnalysis?.Id && currentSnapshot.AnalysisRunId == proposalAnalysis?.ActiveRun?.Id;
                 snapshotSummary = new CaseVerifiedSnapshotSummaryDto(
-                    SnapshotId: snap.Id,
-                    DocumentAnalysisId: snap.DocumentAnalysisId,
-                    SnapshotOutcome: snap.SnapshotOutcome,
-                    PublishedAt: snap.PublishedAt,
-                    PublishingActorId: snap.PublishingActorId,
-                    PublishedFactCount: snap.PublishedFactCount,
-                    ConfirmedFactCount: snap.ConfirmedFactCount,
-                    CorrectedFactCount: snap.CorrectedFactCount
+                    SnapshotId: currentSnapshot.Id,
+                    DocumentAnalysisId: currentSnapshot.DocumentAnalysisId,
+                    SnapshotOutcome: currentSnapshot.SnapshotOutcome,
+                    PublishedAt: currentSnapshot.PublishedAt,
+                    PublishingActorId: currentSnapshot.PublishingActorId,
+                    PublishedFactCount: currentSnapshot.PublishedFactCount,
+                    ConfirmedFactCount: currentSnapshot.ConfirmedFactCount,
+                    CorrectedFactCount: currentSnapshot.CorrectedFactCount
                 );
-            }
         }
 
         return Ok(new CaseDetailResponse(
@@ -516,14 +541,17 @@ public sealed partial class CasesController : ControllerBase
             Documents: docSummaries,
             Snapshot: snapshotSummary,
             FieldInventory: fieldRows,
+            Snapshots: proposalAnalysis?.VerifiedFactSnapshots.OrderByDescending(s => s.PublishedAt).Select(s => new CaseVerifiedSnapshotSummaryDto(
+                s.Id, s.DocumentAnalysisId, s.SnapshotOutcome, s.PublishedAt, s.PublishingActorId,
+                s.PublishedFactCount, s.ConfirmedFactCount, s.CorrectedFactCount)).ToList(),
             ProposalSelection: new(selectedProposal?.Id, selectedProposal?.ActiveVersionId, proposalAnalysis?.Id,
-                proposalAnalysis?.ActiveRun?.Id, proposalAnalysis?.ActiveRun?.Result?.Id,
-                selectedProposal is null ? proposals.Count > 1 ? "SelectionRequired" : "NoProposal" : proposalAnalysis?.ActiveRun?.State ?? "NotAnalyzed",
-                selectedProposal is null ? proposals.Count > 1 ? "Select the Proposal to review; no document is chosen automatically." : "Attach a new document with Proposal intake category. Existing documents and verification history remain unchanged."
+                selectedRun?.Id, selectedRun?.Result?.Id,
+                selectedProposal is null ? "NoProposal" : selectedRun?.State ?? "NotAnalyzed",
+                selectedProposal is null ? "Attach a Proposal document to continue."
                     : snapshotSummary is not null && !linkedSnapshotMatchesProposal ? "The linked case snapshot belongs to another document/version/run; its verification is not transferred to this Proposal." : null,
                 linkedSnapshotMatchesProposal),
-            CanVerifyFacts: selectedProposal != null && ExecutionAuthority(caseId, "FactVerifier") != null && User.HasClaim("authority_document_id", selectedProposal.Id.ToString("D")),
-            CanPublishSnapshot: selectedProposal != null && ExecutionAuthority(caseId, "FactSnapshotPublisher") != null && User.HasClaim("authority_document_id", selectedProposal.Id.ToString("D"))
+            CanVerifyFacts: selectedProposal != null && selectedRun?.Id == proposalAnalysis?.ActiveRun?.Id && ExecutionAuthority(caseId, "FactVerifier") != null && User.HasClaim("authority_document_id", selectedProposal.Id.ToString("D")),
+            CanPublishSnapshot: selectedProposal != null && selectedRun?.Id == proposalAnalysis?.ActiveRun?.Id && ExecutionAuthority(caseId, "FactSnapshotPublisher") != null && User.HasClaim("authority_document_id", selectedProposal.Id.ToString("D"))
         ));
     }
 
@@ -1235,6 +1263,11 @@ public sealed partial class CasesController : ControllerBase
         }
 
         var correctionRecords = (await _correctionRepository.ListAsync(caseId, cancellationToken)).Where(r => r.Purpose == "Correction").ToList();
+        if (propContent is not null)
+        {
+            var acceptedSections = AcceptedCorrectionResolution.SectionIds(correctionRecords);
+            propContent = AcceptedCorrectionResolution.Apply(propContent, acceptedSections);
+        }
         var activeCorrections = correctionRecords.Select(ToCorrectionDto).ToList();
         var documentRequirementsConfigured = await _documentRequirementProvider.GetRequirementSetAsync(
             docCompleteness?.RequirementSetIdentifier ?? "DOC-REQ-AGRI-V1",
@@ -1290,9 +1323,23 @@ public sealed partial class CasesController : ControllerBase
         if (request.DueDateUtc is null)
             return BadRequest(new { error = "An explicit officer-selected due date is required." });
         var record = await _corrections.CreateAsync(caseId, ResolveActorId(), request.RequiredAction,
-            classificationCode.Value, request.RequiredSectionId, request.OfficerInstructions,
+            classificationCode.Value, request.RequiredSectionId, request.FriendlyItemName, request.Issue,
+            request.OfficerInstructions,
             request.DueDateUtc.Value, cancellationToken);
         return Ok(ToCorrectionDto(record));
+    }
+
+    [HttpPost("{caseId:guid}/corrections/batch")]
+    public async Task<IActionResult> CreateCorrectionBatch(Guid caseId, [FromBody] CreateCorrectionBatchApiRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (!IsOfficer()) return StatusCode(StatusCodes.Status403Forbidden);
+        if (request.DueDateUtc is null) return BadRequest(new { error = "An explicit officer-selected due date is required." });
+        var records = await _corrections.CreateBatchAsync(caseId, ResolveActorId(),
+            request.Items.Select(item => (item.RequiredSectionId, item.FriendlyItemName ?? item.RequiredSectionId,
+                item.Issue ?? item.OfficerInstructions, item.OriginalValue, item.OfficerInstructions)).ToList(),
+            request.DueDateUtc.Value, cancellationToken);
+        return Ok(records.Select(ToCorrectionDto));
     }
 
     /// <summary>
@@ -1320,7 +1367,6 @@ public sealed partial class CasesController : ControllerBase
             return NotFound(new { error = $"Lease case '{caseId}' not found." });
         }
 
-        var isOfficer = IsOfficer();
         var actorId = ResolveActorId();
         if (domainCase.CreatedByActorId != actorId)
         {
@@ -1334,21 +1380,29 @@ public sealed partial class CasesController : ControllerBase
             return NotFound(new { error = $"Correction request '{requestId}' not found." });
         }
 
-        if (file == null || file.Length == 0)
-        {
-            return BadRequest(new { error = "A document file must be uploaded to satisfy the correction request." });
-        }
-
         var correction = await _correctionRepository.GetAsync(caseId, requestId, cancellationToken);
         if (correction is null) return NotFound(new { error = "Correction not found." });
         if (correction.Revision != expectedRevision || correction.Status == "AcceptedAwaitingReassessment")
             return Conflict(new { error = "Correction revision conflict or already reviewed. Reload before retrying." });
+        if ((file == null || file.Length == 0) && string.IsNullOrWhiteSpace(applicantResponseNotes))
+            return BadRequest(new { error = "Please provide a written response, an attachment, or both." });
+        if (file == null || file.Length == 0)
+        {
+            try
+            {
+                return Ok(ToCorrectionDto(await _corrections.SubmitTextAsync(caseId, requestId, actorId,
+                    applicantResponseNotes!, expectedRevision, cancellationToken)));
+            }
+            catch (InvalidOperationException ex) { return Conflict(new { error = ex.Message }); }
+            catch (ArgumentException ex) { return BadRequest(new { error = ex.Message }); }
+        }
+        if (!IsSupportedCorrectionAttachment(file))
+            return BadRequest(new { error = "Correction attachments must be PDF, PNG, JPG, or JPEG files." });
         var proposalCandidates = correction.RequiredAction == "ReviseProposal"
             ? (await _getDocsHandler.HandleAsync(new GetDocumentsByLeaseCaseIdQuery(caseId), cancellationToken))
                 .Where(d => string.Equals(d.LogicalCategory, "Proposal", StringComparison.OrdinalIgnoreCase)).ToList()
             : new List<GovernedDocumentDto>();
-        if (proposalCandidates.Count > 1) return Conflict(new { error = "Multiple Proposals exist; a document-bound correction is required before revision. No proposal was chosen automatically." });
-        var proposal = proposalCandidates.SingleOrDefault();
+        var proposal = SelectCaseBoundProposal(domainCase, proposalCandidates);
         if (correction.RequiredAction == "ReviseProposal" && proposal is null)
             return BadRequest(new { error = "The existing proposal document is required for revision." });
 
@@ -1398,6 +1452,72 @@ public sealed partial class CasesController : ControllerBase
         return Ok(ToCorrectionDto(record));
     }
 
+    [HttpPost("{caseId:guid}/corrections/respond-batch")]
+    [Consumes("multipart/form-data")]
+    public async Task<IActionResult> RespondToCorrectionBatch(Guid caseId, [FromForm] List<Guid> requestIds,
+        [FromForm] List<int> expectedRevisions, [FromForm] IFormFile? file, [FromForm] string? applicantResponseNotes = null,
+        CancellationToken cancellationToken = default)
+    {
+        var domainCase = await _leaseCaseRepository.GetByIdAsync(new StateLandGovernance.WorkflowGovernance.Domain.LeaseCases.LeaseCaseId(caseId), cancellationToken);
+        if (domainCase is null) return NotFound(new { error = $"Lease case '{caseId}' not found." });
+        var actorId = ResolveActorId();
+        if (IsOfficer() || domainCase.CreatedByActorId != actorId) return StatusCode(StatusCodes.Status403Forbidden);
+        if (requestIds.Count == 0 || requestIds.Count != expectedRevisions.Count) return BadRequest(new { error = "A correction response needs matching request identifiers and revisions." });
+        if ((file == null || file.Length == 0) && string.IsNullOrWhiteSpace(applicantResponseNotes))
+            return BadRequest(new { error = "Please provide a written response, an attachment, or both." });
+        if (file == null || file.Length == 0)
+        {
+            try
+            {
+                var textRecords = await _corrections.SubmitTextBatchAsync(caseId,
+                    requestIds.Zip(expectedRevisions, (id, revision) => (id, revision)).ToList(), actorId,
+                    applicantResponseNotes!, cancellationToken);
+                return Ok(textRecords.Select(ToCorrectionDto));
+            }
+            catch (InvalidOperationException ex) { return Conflict(new { error = ex.Message }); }
+            catch (ArgumentException ex) { return BadRequest(new { error = ex.Message }); }
+        }
+        if (!IsSupportedCorrectionAttachment(file))
+            return BadRequest(new { error = "Correction attachments must be PDF, PNG, JPG, or JPEG files." });
+        var proposals = (await _getDocsHandler.HandleAsync(new GetDocumentsByLeaseCaseIdQuery(caseId), cancellationToken))
+            .Where(d => string.Equals(d.LogicalCategory, "Proposal", StringComparison.OrdinalIgnoreCase)).ToList();
+        var proposal = SelectCaseBoundProposal(domainCase, proposals);
+        if (proposal is null) return BadRequest(new { error = "The existing case-bound Proposal document is required for revision." });
+        var versionId = Guid.NewGuid(); DocumentContentReceipt receipt;
+        using (var stream = file.OpenReadStream()) receipt = await _contentWriter.WriteAsync(stream, file.FileName, file.ContentType ?? "application/pdf", proposal.Id, versionId, cancellationToken);
+        var now = DateTime.UtcNow;
+        var authority = new VerifiedAuthorityContext(actorId, new[] { "DocumentSubmitter" }, "LeaseCase", domainCase.Id.Value.ToString("D"), now.AddMinutes(-5), now, now.AddHours(2));
+        var records = await _corrections.RegisterAndSubmitBatchAsync(caseId,
+            requestIds.Zip(expectedRevisions, (id, revision) => (id, revision)).ToList(), actorId,
+            () => _addVersionHandler.HandleAsync(new AddDocumentVersionCommand(proposal.Id, proposal.ActiveVersionId, receipt, actorId, authority, proposal.Revision, versionId), cancellationToken),
+            applicantResponseNotes, cancellationToken);
+
+        // A correction package is one revised proposal, not a set of unrelated uploads.  Start a
+        // fresh analysis for that new version so the officer's next assessment is based on the
+        // applicant's complete response rather than the superseded document.
+        try
+        {
+            var analysis = await _requestAnalysisHandler.HandleAsync(new RequestDocumentAnalysisCommand(
+                GovernedDocumentId: proposal.Id,
+                DocumentVersionId: versionId,
+                ModelProvider: "PythonFastApi",
+                ModelName: "gemini",
+                ModelVersion: "v1",
+                RequestedCapabilities: new[] { "Ocr", "SemanticExtraction" },
+                DocumentAnalysisId: Guid.NewGuid(),
+                AnalysisRunId: Guid.NewGuid()), cancellationToken);
+            await _executionService.ExecuteAsync(analysis.Id, analysis.ActiveRun!.Id, analysis.Revision,
+                languageHint: "sin+eng", semanticProvider: "gemini", cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            // The applicant response is safely recorded even when an external OCR dependency is
+            // temporarily unavailable. The normal analysis retry path can process this version.
+            _logger.LogWarning(ex, "Correction batch {CaseId} was received but its automatic analysis could not run.", caseId);
+        }
+        return Ok(records.Select(ToCorrectionDto));
+    }
+
     [HttpPost("{caseId:guid}/corrections/{requestId:guid}/review")]
     public async Task<IActionResult> ReviewCorrection(Guid caseId, Guid requestId,
         [FromBody] ReviewCorrectionApiRequest request, CancellationToken cancellationToken = default)
@@ -1418,7 +1538,30 @@ public sealed partial class CasesController : ControllerBase
         var submission = record.Submissions.LastOrDefault();
         return new(record.Id, record.LeaseCaseId, "Officer", record.CreatedAtUtc, record.DueDateUtc,
             record.Status, record.RequiredAction, record.ClassificationCode, record.SectionId,
-            record.Instructions, submission?.DocumentId, submission?.SubmittedAtUtc, record.Revision);
+            record.FriendlyItemName, record.Issue, record.OriginalValue, record.Instructions,
+            submission?.DocumentId == Guid.Empty ? null : submission?.DocumentId,
+            submission?.VersionId == Guid.Empty ? null : submission?.VersionId,
+            submission?.AttachmentFileName, submission?.Notes, submission?.SubmittedBy,
+            submission?.SubmittedAtUtc, submission?.ReviewedBy, submission?.ReviewedAtUtc,
+            submission?.Decision, submission?.ReviewReason, record.Revision);
+    }
+
+    private static bool IsSupportedCorrectionAttachment(IFormFile file)
+    {
+        var extension = Path.GetExtension(file.FileName);
+        return extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".png", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".jpg", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".jpeg", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static GovernedDocumentDto? SelectCaseBoundProposal(
+        StateLandGovernance.WorkflowGovernance.Domain.LeaseCases.LeaseCase leaseCase,
+        IReadOnlyList<GovernedDocumentDto> proposals)
+    {
+        var assessedId = leaseCase.GetLatestRecordedProposalContentAssessment()?.SourceBinding.ProposalDocumentId.Value;
+        return proposals.FirstOrDefault(p => p.Id == assessedId)
+            ?? proposals.OrderByDescending(p => p.ActiveVersion.SubmittedAt).FirstOrDefault();
     }
 
     private Guid ResolveActorId()
@@ -1486,25 +1629,26 @@ public sealed partial class CasesController : ControllerBase
 
     private async Task<IReadOnlyList<CaseGovernedFieldRowDto>> Build17FieldInventoryAsync(
         DocumentAnalysisDto? analysis,
+        AnalysisRunDto? selectedRun,
         CancellationToken cancellationToken)
     {
-        var extractedFacts = analysis?.ActiveRun?.Result?.ExtractedCandidateFacts
+        var extractedFacts = selectedRun?.Result?.ExtractedCandidateFacts
             ?? (IReadOnlyList<CandidateFactDto>)Array.Empty<CandidateFactDto>();
 
-        var verifications = analysis?.Verifications.Where(v => v.AnalysisRunId == analysis.ActiveRun?.Id).ToList()
+        var verifications = analysis?.Verifications.Where(v => v.AnalysisRunId == selectedRun?.Id).ToList()
             ?? (IReadOnlyList<HumanFactVerificationDto>)Array.Empty<HumanFactVerificationDto>();
 
-        var snapshotEntries = analysis?.VerifiedFactSnapshots.OrderBy(s => s.PublishedAt).LastOrDefault(s => s.AnalysisRunId == analysis.ActiveRun?.Id)?.Entries
+        var snapshotEntries = analysis?.VerifiedFactSnapshots.OrderBy(s => s.PublishedAt).LastOrDefault(s => s.AnalysisRunId == selectedRun?.Id)?.Entries
             ?? (IReadOnlyList<VerifiedFactEntryDto>)Array.Empty<VerifiedFactEntryDto>();
 
-        var activeRunState = analysis?.ActiveRun?.State;
+        var activeRunState = selectedRun?.State;
 
         SemanticArtifactPayload? rawArtifactPayload = null;
-        if (analysis?.ActiveRun != null && _artifactReader != null)
+        if (analysis != null && selectedRun != null && _artifactReader != null)
         {
             try
             {
-                var storageKey = $"analysis-artifacts/{analysis.DocumentVersionId:D}/{analysis.ActiveRun!.Id:D}/semantic-extraction.json";
+                var storageKey = $"analysis-artifacts/{analysis.DocumentVersionId:D}/{selectedRun.Id:D}/semantic-extraction.json";
                 var rawBytes = await _artifactReader.ReadAsync(storageKey, cancellationToken);
                 if (rawBytes.HasValue && rawBytes.Value.Length > 0)
                 {
@@ -1534,7 +1678,6 @@ public sealed partial class CasesController : ControllerBase
                 c => string.Equals(c.FieldCode, code, StringComparison.OrdinalIgnoreCase));
             var rawInventoryItem = rawArtifactPayload?.FieldInventory?.FirstOrDefault(
                 fi => string.Equals(fi.FieldCode, code, StringComparison.OrdinalIgnoreCase));
-
             string status;
             string? candidateVal = matchFact?.CandidateValue;
             string? preferredVal = null;
@@ -1568,7 +1711,7 @@ public sealed partial class CasesController : ControllerBase
             }
             else if (rawCandidate != null && !rawCandidate.IsEvidenceVerified)
             {
-                // Ungrounded Candidate: Extracted by LLM, but citation failed strict character-level match against OCR text
+                // Ungrounded Candidate — proposed by semantic model but citation verification failed
                 status = "Ungrounded";
                 candidateVal = rawCandidate.CanonicalValue;
                 preferredVal = rawCandidate.CanonicalValue;

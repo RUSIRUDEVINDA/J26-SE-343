@@ -30,7 +30,7 @@ public class GovernanceScreeningOrchestrationTests
             Province = "DEVELOPMENT_MOCK_PROVINCE_A", District = "DEVELOPMENT_MOCK_DISTRICT", DivisionalSecretariat = "DEVELOPMENT_MOCK_DS",
             ParcelId = "de4c0000-0000-4000-8000-000000000034", CadastralNumber = "DEVELOPMENT-MOCK-12A-001",
             VerifiedLegalDisputeFlag = false, UnauthorizedOccupationFlag = false, ObjectionReceivedFlag = false,
-            FamilyOrInheritanceClaimFlag = false, DocumentedPriorActivityFlag = false,
+            FamilyOrInheritanceClaimFlag = false, DocumentedPriorActivityFlag = false, UnauthorizedConstructionFlag = null /* no field survey supplied */,
             ContemporaneousComplaints = [], ConcurrentApplications = [], FinancialAssessmentReference = null,
             DocumentReferences = [new("SyntheticResearchProposal", "SYNTHETIC RESEARCH TEST ONLY", "SYNTHETIC_TEST_NOT_A_STORAGE_RECORD", 8, "investment_amount")],
             SpatialEvidence = original.SpatialEvidence! with {
@@ -47,8 +47,8 @@ public class GovernanceScreeningOrchestrationTests
         var result = await handler.HandleAsync(new(input));
         Assert.Equal(1, result.RegulatoryCheck.EvaluatedRulesCount);
         Assert.Equal(overlap ? "ConflictDetected" : "Clear", result.ConflictCheck.Status);
-        Assert.Equal(overlap ? "Blocked" : "Cleared", result.OverallStatus);
-        Assert.Equal("Clear", result.EarlyGovernanceCheck.Status);
+        Assert.Equal(overlap ? "Blocked" : "InsufficientInformation", result.OverallStatus);
+        Assert.Equal("InsufficientInformation", result.EarlyGovernanceCheck.Status);
         Assert.Equal(input.FullInputFingerprint, result.FullInputFingerprint);
         Assert.Single(await _consolidatedStore.GetHistoryByCaseIdAsync(input.CaseId));
     }
@@ -230,6 +230,10 @@ public class GovernanceScreeningOrchestrationTests
         Assert.NotNull(secondResult);
         Assert.Equal(firstResult.AssessmentId, secondResult.AssessmentId);
         Assert.Equal(firstResult.SnapshotSha256, secondResult.SnapshotSha256);
+        Assert.False(firstResult.WasReused);
+        Assert.True(secondResult.WasReused);
+        Assert.NotNull(firstResult.EarlyGovernanceCheck.Indicators);
+        Assert.Equal(7, firstResult.EarlyGovernanceCheck.Indicators!.Count);
 
         var history = await _consolidatedStore.GetHistoryByCaseIdAsync(fixture.CaseId, cancellationToken: CancellationToken.None);
         Assert.Single(history);

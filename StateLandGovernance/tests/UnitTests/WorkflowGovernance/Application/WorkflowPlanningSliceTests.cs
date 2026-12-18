@@ -3,9 +3,9 @@ using System.Text.Json;
 using StateLandGovernance.WorkflowGovernance.Application.Commands;
 using StateLandGovernance.WorkflowGovernance.Application.DTOs;
 using StateLandGovernance.WorkflowGovernance.Application.Interfaces;
-using StateLandGovernance.WorkflowGovernance.Domain.Screening;
 using StateLandGovernance.WorkflowGovernance.Domain.DocumentCompleteness;
 using StateLandGovernance.WorkflowGovernance.Domain.WorkflowPlanning;
+using StateLandGovernance.WorkflowGovernance.Domain.ProposalContent;
 using StateLandGovernance.WorkflowGovernance.Infrastructure.Repositories;
 using StateLandGovernance.WorkflowGovernance.Infrastructure.Persistence.Mappings;
 
@@ -18,44 +18,48 @@ public sealed class WorkflowPlanningSliceTests
         public readonly InMemoryLeaseCaseRepository Cases = new();
         public readonly InMemoryDocumentAnalysisRepository Analyses = new();
         public readonly InMemoryDocumentCompletenessAssessmentRepository Completeness = new();
+        public readonly InMemoryGovernedDocumentRepository Documents = new();
+        public readonly InMemoryCorrectionRepository Corrections = new();
         public readonly Store Storage = new();
-        public readonly Readiness Screening = new();
         public readonly UnitOfWork Unit = new();
         public readonly StateLandGovernance.WorkflowGovernance.Domain.LeaseCases.LeaseCase Case;
         public readonly WorkflowPlanningService Service;
         public VerifiedAuthorityContext Authority;
-        public Fixture()
+        public Fixture(bool proposalComplete = true)
         {
             var f = ScreeningOrchestrationTests.CreateCaseWithVerifiedSnapshot(actorId: Actor);
             Case = f.LeaseCase;
             Cases.AddAsync(Case).GetAwaiter().GetResult(); Analyses.AddAsync(f.Analysis).GetAwaiter().GetResult();
+            Documents.AddAsync(f.Document).GetAwaiter().GetResult();
             var now = DateTime.UtcNow;
-            Authority = new(Actor, ["WorkflowPlanner", "WorkflowPlanApprover", "WorkflowPlanSuperseder"], "LeaseCase", Case.Id.Value.ToString("D"), now.AddHours(-1), now, now.AddHours(1));
+            Authority = new(Actor, ["ProposalReviewer", "WorkflowPlanner", "WorkflowPlanApprover", "WorkflowPlanSuperseder"], "LeaseCase", Case.Id.Value.ToString("D"), now.AddHours(-1), now, now.AddHours(1));
             var documentBinding = new AssessedDocumentBinding(f.Document.Id, f.Document.ActiveVersionId, f.Document.Versions.First().Checksum);
             var classification = new ClassifiedDocument(new(Guid.NewGuid()), documentBinding, new("TEST"), new(1m),
                 DocumentClassificationStatus.Accepted, null, null, null, now);
             var assessment = new DocumentCompletenessAssessment(new(Guid.NewGuid()), Case.Id, "TEST-ONLY", "1",
                 [documentBinding], [classification], [], now);
             Completeness.AddAsync(assessment).GetAwaiter().GetResult();
-            Case.RecordScreeningResult(new(Guid.NewGuid(), Case.Id, f.Snapshot.Id.Value, ScreeningOutcome.Advisory, "TEST-ONLY", now));
-            var result = JsonSerializer.SerializeToElement(new { assessmentId = Case.LatestScreening!.Id, caseId = Case.Id.Value,
-                verifiedFactSnapshotId = f.Snapshot.Id.Value, overallStatus = "RequiresReview" });
-            Screening.Value = new(Case.Id.Value, Case.Revision, f.Snapshot.Id.Value, null, "Assessed", true, [],
-                new("c3-c4-v1", Case.Id.Value, f.Snapshot.Id.Value, null, "TEST-INPUT", "TEST-POLICY", result, "{}", "TEST-BINDING"));
+            var templateId = new ProposalTemplateId("TEST-TEMPLATE");
+            var requirement = new ProposalContentRequirement(new("TEST-CONTENT"), ProposalRequirementKind.Section,
+                "Test proposal content", true, templateId, "1", "TEST ONLY", 1);
+            var template = new ProposalTemplate(templateId, "1", "Test template", "TEST ONLY",
+                ProposalTemplateStatus.Active, [requirement]);
+            var source = new ProposalSourceBinding(Case.Id, f.Document.Id, f.Document.ActiveVersionId,
+                f.Document.Versions.Single().Checksum, templateId, "1", now);
+            var proposal = new ProposalContentCompletenessResult(new(Guid.NewGuid()), Case.Id, source,
+                template.CreateSnapshot(), proposalComplete ? ProposalContentCompletenessOutcome.Complete : ProposalContentCompletenessOutcome.Incomplete,
+                proposalComplete ? [requirement] : [], proposalComplete ? [] : [requirement], [], [], [], []);
+            Case.RecordProposalContentAssessment(proposal);
+            Case.ConfirmProposalContentAssessment(proposal.Id, Authority.ToDomain(), Actor, now, "TEST confirmation");
             Storage.Policies.Add(new("TEST-ONLY-ROUTING", "1", "TEST fixture — not approved runtime policy", Actor,
                 now.AddHours(-1), now.AddHours(1), new Dictionary<string,string> { ["SurveyPlan.PlanNumber"] = "SP-2026-9901" },
                 ["TEST_A", "TEST_B"], true, 10, 8, 5, "TestReviewer", "TestDS", "TestLC", ["TEST evidence"]));
-            Service = new(Cases, Analyses, Completeness, Storage, Screening, Unit, TimeProvider.System);
+            Service = new(Cases, Analyses, Documents, Storage, Unit, TimeProvider.System, Corrections);
         }
         public Task<WorkflowPlanningState> Generate(string? reason = null) => Service.GenerateAsync(Case.Id.Value,
             new(Case.CurrentVerifiedFactSnapshotId, Case.Revision, Case.ActiveWorkflowPlan?.Id.Value, Case.ActiveWorkflowPlan?.Revision, reason), Authority, default);
         public Task<WorkflowPlanningState> Approve(WorkflowPlanningState state) => Service.ApproveAsync(Case.Id.Value, state.ActivePlan!.Id,
             new(state.SnapshotId!.Value, state.CaseRevision, state.ActivePlan.Revision), Authority, default);
-    }
-    private sealed class Readiness : ICaseScreeningReadiness
-    {
-        public CaseScreeningState Value = null!;
-        public Task<CaseScreeningState> GetAsync(Guid id, Guid? snapshot, Guid? parcel, CancellationToken ct) => Task.FromResult(Value);
     }
     private sealed class UnitOfWork : IWorkflowGovernanceUnitOfWork
     {
@@ -92,22 +96,79 @@ public sealed class WorkflowPlanningSliceTests
             && p.Status == WorkflowPlanStatus.Superseded && p.ApprovedAt.HasValue && p.SupersessionReason!.Contains("TEST reason"));
     }
     [Fact]
+    public async Task C4Unavailable_C3PrerequisitesSatisfied_Generates_WhileIncompleteC3Blocks()
+    {
+        var ready = new Fixture();
+        var generated = await ready.Generate();
+        Assert.NotNull(generated.ActivePlan);
+        Assert.DoesNotContain("screening", generated.ActivePlan!.InputBindingsJson, StringComparison.OrdinalIgnoreCase);
+
+        var incomplete = new Fixture(proposalComplete: false);
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => incomplete.Generate());
+        Assert.Contains("proposal content completeness", error.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(incomplete.Storage.Plans);
+    }
+    [Fact]
+    public async Task OutstandingApplicantCorrection_BlocksWorkflowUntilAccepted()
+    {
+        var f = new Fixture();
+        var correction = new CorrectionRecord
+        {
+            Id = Guid.NewGuid(), LeaseCaseId = f.Case.Id.Value, RequestedBy = f.Actor,
+            CreatedAtUtc = DateTime.UtcNow, DueDateUtc = DateTime.UtcNow.AddDays(5),
+            RequiredAction = "ReviseProposal", ClassificationCode = "Proposal",
+            SectionId = "expected_production", FriendlyItemName = "Expected production",
+            Instructions = "Provide expected annual production.", Status = "Pending"
+        };
+        await f.Corrections.SaveAsync(correction);
+
+        var blocked = await Assert.ThrowsAsync<InvalidOperationException>(() => f.Generate());
+        Assert.Contains("applicant corrections are outstanding", blocked.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(f.Storage.Plans);
+
+        correction.Status = "AcceptedAwaitingReassessment";
+        correction.Revision++;
+        await f.Corrections.SaveAsync(correction);
+        Assert.NotNull((await f.Generate()).ActivePlan);
+    }
+    [Fact]
+    public async Task AcceptedCorrection_ResolvesMatchingMissingRequirementWithoutMutatingAssessment()
+    {
+        var f = new Fixture(proposalComplete: false);
+        var original = f.Case.GetLatestRecordedProposalContentAssessment()!;
+        var correction = new CorrectionRecord
+        {
+            Id = Guid.NewGuid(), LeaseCaseId = f.Case.Id.Value, RequestedBy = f.Actor,
+            CreatedAtUtc = DateTime.UtcNow, DueDateUtc = DateTime.UtcNow.AddDays(5),
+            RequiredAction = "ReviseProposal", ClassificationCode = "Proposal",
+            SectionId = "TEST-CONTENT", FriendlyItemName = "Test proposal content",
+            Instructions = "Provide the missing content.", Status = "AcceptedAwaitingReassessment"
+        };
+        await f.Corrections.SaveAsync(correction);
+
+        var generated = await f.Generate();
+
+        Assert.NotNull(generated.ActivePlan);
+        Assert.Single(original.MissingMandatory);
+        Assert.Equal(ProposalContentCompletenessOutcome.Incomplete, original.Outcome);
+        Assert.Contains("acceptedCorrectionSections", generated.ActivePlan!.InputBindingsJson);
+    }
+    [Fact]
     public async Task Fixture_ChangedInputBinding_RejectsApprovalAndRequiresRevision()
     {
         var f = new Fixture(); var draft = await f.Generate();
-        f.Screening.Value = f.Screening.Value with { LatestAssessment = f.Screening.Value.LatestAssessment! with { InputFingerprint = "CHANGED" } };
+        f.Storage.Policies[0] = f.Storage.Policies[0] with { StandardDays = 11 };
         await Assert.ThrowsAsync<InvalidOperationException>(() => f.Approve(draft));
         var state = await f.Service.GetAsync(f.Case.Id.Value, f.Authority, default);
         Assert.False(state.Ready); Assert.False(state.CanApprove); Assert.Equal(WorkflowPlanStatus.Draft, f.Case.ActiveWorkflowPlan!.Status);
         var revised = await f.Generate("TEST changed inputs"); Assert.NotEqual(draft.ActivePlan!.Binding, revised.ActivePlan!.Binding);
     }
     [Theory]
-    [InlineData("rules")][InlineData("screening")][InlineData("execution")][InlineData("authority")]
+    [InlineData("rules")][InlineData("execution")][InlineData("authority")]
     public async Task Fixture_MissingOrUnauthorizedInputs_DoNotGenerate(string condition)
     {
         var f = new Fixture();
         if (condition == "rules") f.Storage.Policies.Clear();
-        if (condition == "screening") f.Screening.Value = f.Screening.Value with { IsCurrent = false, MissingInputs = ["TEST stale assessment"] };
         if (condition == "execution") f.Storage.Execution = true;
         if (condition == "authority") f.Authority = f.Authority with { Capabilities = ["FactVerifier"] };
         await Assert.ThrowsAnyAsync<Exception>(() => f.Generate()); Assert.Empty(f.Storage.Plans); Assert.Equal(0, f.Unit.Commits);
@@ -129,7 +190,8 @@ public sealed class WorkflowPlanningSliceTests
         var copy = PersistenceJsonSerializer.Deserialize<WorkflowPlan>(json)!;
         Assert.Equal(plan.Status, copy.Status); Assert.Equal(plan.Revision, copy.Revision); Assert.Equal(plan.ApprovedAt, copy.ApprovedAt);
         Assert.Equal(plan.RuleSetReference, copy.RuleSetReference);
-        Assert.Contains("TEST-POLICY", approved.ActivePlan!.InputBindingsJson);
+        Assert.Contains("proposalCompleteness", approved.ActivePlan!.InputBindingsJson);
+        Assert.DoesNotContain("screening", approved.ActivePlan.InputBindingsJson, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(plan.Stages.Select(s => s.StageCode), copy.Stages.Select(s => s.StageCode)); Assert.Empty(copy.DomainEvents);
         var other = WorkflowPlanningService.BuildPlan(f.Case.Id.Value, approved.SnapshotId!.Value, plan.DocumentCompletenessAssessmentId.Value,
             f.Storage.Policies.Single(), approved.ActivePlan!.Binding, DateTime.UtcNow);

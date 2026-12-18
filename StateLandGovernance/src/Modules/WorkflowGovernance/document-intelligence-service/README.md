@@ -35,6 +35,8 @@ This microservice provides an isolated, deterministic OCR extraction pipeline fo
      - Download and run the Windows installer (e.g., from [UB-Mannheim/tesseract](https://github.com/UB-Mannheim/tesseract/wiki)).
      - Ensure the **Sinhala** language pack (`sin.traineddata`) is selected during installation or downloaded into the `tessdata` directory.
      - Add the installation folder to system `PATH` or configure `TESSERACT_CMD` in `.env`.
+     - The UB-Mannheim Windows package is a machine-wide installer and may require an Administrator PowerShell:
+       `winget install --id UB-Mannheim.TesseractOCR --exact --accept-package-agreements --accept-source-agreements`
    - **Linux (Ubuntu/Debian)**:
      ```bash
      sudo apt-get update
@@ -60,6 +62,7 @@ If Tesseract is not on your system `PATH`, configure `TESSERACT_CMD`:
 ```ini
 # Windows Example
 TESSERACT_CMD=C:\Program Files\Tesseract-OCR\tesseract.exe
+TESSDATA_PREFIX=.tessdata-local
 
 # Linux Example
 TESSERACT_CMD=/usr/bin/tesseract
@@ -72,12 +75,22 @@ LOG_LEVEL=INFO
 
 ### C. Install Dependencies
 ```bash
-pip install -e .
+python -m venv .venv
+# Windows PowerShell
+.venv\Scripts\python.exe -m pip install --upgrade pip
+.venv\Scripts\python.exe -m pip install -e .
+# Linux/macOS
+# .venv/bin/python -m pip install --upgrade pip
+# .venv/bin/python -m pip install -e .
 ```
-Or install directly:
-```bash
-pip install -r pyproject.toml
-```
+
+Always invoke the project-local interpreter (`.venv\Scripts\python.exe` on Windows or `.venv/bin/python` on Linux/macOS). Do not use an application-bundled Python such as the MySQL Workbench runtime.
+
+Tesseract 5.x is supported. Before starting the service, run `tesseract --version` and `tesseract --list-langs`; the configured `sin+eng` mode requires both `sin` and `eng`. If discovery through `PATH` is unavailable, set `TESSERACT_CMD` in the untracked local `.env`. Never commit a machine-specific absolute executable path.
+
+If the Windows installer cannot add `sin.traineddata` under Program Files, place the official `eng`, `osd`, and `sin` traineddata files in an ignored local directory and set `TESSDATA_PREFIX` to that directory. Relative paths resolve from the document-intelligence service root.
+
+After installing Tesseract or changing `TESSERACT_CMD`/`TESSDATA_PREFIX`, restart the document-intelligence service. The `/health` response reports native text extraction separately from English and Sinhala scanned-OCR capability. A text-layer PDF remains processable when Tesseract is absent; an image-only page never returns a successful empty OCR result.
 
 ---
 
@@ -85,7 +98,7 @@ pip install -r pyproject.toml
 
 Start the FastAPI HTTP service using Uvicorn:
 ```bash
-uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
 Interactive OpenAPI documentation is available at:

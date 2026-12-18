@@ -15,7 +15,8 @@ public sealed class ProjectWorkflowExecutionSliceTests
     // All successful authority, spatial and policy values below are synthetic test fixtures, never runtime configuration.
     public static RoutingPolicyDto Policy(Guid actor, params string[] provinces) => new("TEST_PROJECT", "1", "EXPLICIT TEST ONLY", actor,
         DateTime.UtcNow.AddHours(-1), DateTime.UtcNow.AddDays(1), new Dictionary<string,string> { ["TEST"] = "TEST" },
-        ["TEST_A", "TEST_B"], true, 1, 1, 1, "DepartmentReviewer", "DSReviewer", "CommissionerReviewer", [],
+        ["DS", "SURVEY_DEPARTMENT", "PROVINCIAL_LC", "INTER_PROVINCIAL_LC", "VALUATION_DEPARTMENT", "LCGD", "MINISTRY_OF_LANDS", "MINISTER_OF_LANDS", "TEST_A", "TEST_B"],
+        true, 1, 1, 1, "DepartmentReviewer", "DSReviewer", "CommissionerReviewer", [],
         new("USER WORKFLOW TEST FIXTURE", "1", "MOCK_SPATIAL_TEST_V1", true, provinces, new Dictionary<string,string> { ["TEST_A"] = "Explicit test-selected department" }));
     public static Dictionary<string,string> Facts(string value, string unit) => new() { ["land_extent"] = value, ["land_extent_unit"] = unit };
 
@@ -27,13 +28,13 @@ public sealed class ProjectWorkflowExecutionSliceTests
     [InlineData("20.234282113", "ha", true)]
     [InlineData("200", "roods", false)]
     [InlineData("8000", "perches", false)]
-    public void ProjectGraph_CabinetThreshold_UsesExactNormalizedExtent(string value, string unit, bool cabinet)
+    public void ProjectGraph_MandatorySequence_DoesNotInventCabinet(string value, string unit, bool _)
     {
         var stages = ProjectWorkflowGraph.Build(Policy(Guid.NewGuid(), "TEST_P1"), "TEST", Facts(value, unit));
-        Assert.Equal(cabinet, stages.Any(s => s.StageCode.Value == "CABINET"));
+        Assert.DoesNotContain(stages, s => s.StageCode.Value == "CABINET");
         Assert.Single(stages.Where(s => s.StageCode.Value == "DS"));
         Assert.DoesNotContain(stages, s => s.InstitutionCode.Value == "TEST_B");
-        Assert.Equal("COMMISSIONER", stages.Single(s => s.IsFinalDecision).StageCode.Value);
+        Assert.Equal("MINISTER", stages.Single(s => s.IsFinalDecision).StageCode.Value);
     }
     [Fact]
     public void ProjectGraph_MultipleProvinces_UsesInterProvincialWithoutBorderInference()
@@ -42,14 +43,99 @@ public sealed class ProjectWorkflowExecutionSliceTests
         Assert.Contains(stages, s => s.StageCode.Value == "INTER_PROVINCIAL_LC");
         Assert.DoesNotContain(stages, s => s.StageCode.Value == "PROVINCIAL_LC");
     }
+    [Fact]
+    public void ProjectGraph_DatasetAliases_SelectExternalReviewsAndMandatoryOrder()
+    {
+        var dataset = new DistrictLandUseRoutingDataset("TEST_XLSX", "1", [
+            new("Puttalam", ["පුත්තලම"], "North Western",
+                new Dictionary<string, IReadOnlyList<string>> { ["Agriculture"] = ["පොල් වගාව"] },
+                new Dictionary<string, string> { ["TEST_A"] = "TEST coastal signal" })]);
+        var policy = Policy(Guid.NewGuid(), "PLACEHOLDER") with
+        {
+            ProjectRouting = Policy(Guid.NewGuid(), "PLACEHOLDER").ProjectRouting! with { DistrictLandUseDataset = dataset }
+        };
+        var stages = ProjectWorkflowGraph.Build(policy, "TEST", new Dictionary<string, string>
+            { ["district"] = "පුත්තලම", ["proposed_land_use"] = "පොල් වගාව" });
+
+        Assert.Equal(["DS", "EXTERNAL_TEST_A", "SURVEY", "PROVINCIAL_LC", "VALUATION", "LCGD", "MINISTRY", "MINISTER"],
+            stages.Select(stage => stage.StageCode.Value).ToArray());
+        Assert.Equal("MINISTER_OF_LANDS", stages.Single(stage => stage.IsFinalDecision).InstitutionCode.Value);
+    }
+
+    [Fact]
+    public void ProjectGraph_LocalAreaDataset_UsesKiwulaAndDoesNotInferUnrelatedPuttalamAgencies()
+    {
+        var dataset = new DistrictLandUseRoutingDataset("C3_Puttalam_Local_Areas_With_DS (1).xlsx", "TEST", [],
+            new Dictionary<string, IReadOnlyDictionary<string, string>>
+            {
+                ["Agriculture"] = new Dictionary<string, string> { ["TEST_A"] = "Agriculture review" }
+            },
+            [new("Kiwula / Kiwulakele", ["කිවුල"], "Mahakumbukkadawala", ["මහකුඹුක්කඩවල"], "North Western",
+                new Dictionary<string, IReadOnlyList<string>> { ["Agriculture"] = ["පොල් වගාව"] },
+                new Dictionary<string, string> { ["TEST_B"] = "Irrigation context" })]);
+        var basePolicy = Policy(Guid.NewGuid(), "PLACEHOLDER");
+        var policy = basePolicy with { ProjectRouting = basePolicy.ProjectRouting! with { DistrictLandUseDataset = dataset } };
+
+        var stages = ProjectWorkflowGraph.Build(policy, "TEST", new Dictionary<string, string>
+        {
+            ["district"] = "පුත්තලම",
+            ["divisional_secretariat_division"] = "මහකුඹුක්කඩවල",
+            ["land_location"] = "614/F කිවුල අංක 01",
+            ["proposed_land_use"] = "පොල් වගාව"
+        });
+
+        Assert.Equal(["DS", "EXTERNAL_TEST_A", "EXTERNAL_TEST_B", "SURVEY", "PROVINCIAL_LC", "VALUATION", "LCGD", "MINISTRY", "MINISTER"],
+            stages.Select(stage => stage.StageCode.Value).ToArray());
+        Assert.All(stages.Where(stage => stage.StageCode.Value.StartsWith("EXTERNAL_")),
+            stage => Assert.Contains("local area=Kiwula / Kiwulakele", stage.ReasonDescription));
+    }
+
+    [Fact]
+    public void ProjectGraph_OutsideLocalAreaCoverage_UsesMandatoryRouteAndOnlyGlobalLandUseAgency()
+    {
+        var dataset = new DistrictLandUseRoutingDataset("PUTTALAM_ONLY.xlsx", "TEST", [],
+            new Dictionary<string, IReadOnlyDictionary<string, string>>
+            {
+                ["Agriculture"] = new Dictionary<string, string> { ["TEST_A"] = "Agriculture review" }
+            },
+            [new("Puttalam", [], "Puttalam", [], "North Western",
+                new Dictionary<string, IReadOnlyList<string>> { ["Agriculture"] = ["Coconut cultivation"] },
+                new Dictionary<string, string> { ["TEST_B"] = "Puttalam overlay review" }, true)]);
+        var basePolicy = Policy(Guid.NewGuid(), "PLACEHOLDER");
+        var policy = basePolicy with { ProjectRouting = basePolicy.ProjectRouting! with { DistrictLandUseDataset = dataset } };
+
+        var stages = ProjectWorkflowGraph.Build(policy, "TEST", new Dictionary<string, string>
+        {
+            ["district"] = "Kurunegala",
+            ["divisional_secretariat_division"] = "Galgamuwa Divisional Secretariat Division",
+            ["land_location"] = "Maha Galgamuwa",
+            ["proposed_land_use"] = "Coconut cultivation with pineapple and banana intercropping"
+        });
+
+        Assert.Equal(["DS", "EXTERNAL_TEST_A", "SURVEY", "PROVINCIAL_LC", "VALUATION", "LCGD", "MINISTRY", "MINISTER"],
+            stages.Select(stage => stage.StageCode.Value).ToArray());
+        Assert.DoesNotContain(stages, stage => stage.InstitutionCode.Value == "TEST_B");
+        Assert.Contains("Galgamuwa Divisional Secretariat Division", stages.Single(stage => stage.StageCode.Value == "DS").ReasonDescription);
+        Assert.Contains("outside the local overlay coverage", stages.Single(stage => stage.InstitutionCode.Value == "TEST_A").ReasonDescription);
+    }
+
+    [Fact]
+    public void RoutingPolicyApplicability_WildcardsRequireFactsButDoNotRewriteThem()
+    {
+        var policy = Policy(Guid.NewGuid(), "TEST_P1") with
+        { ApplicableFacts = new Dictionary<string, string> { ["district"] = "*", ["proposed_land_use"] = "*" } };
+        Assert.True(RoutingPolicyApplicability.Matches(policy,
+            new Dictionary<string, string> { ["district"] = "පුත්තලම", ["proposed_land_use"] = "පොල් වගාව" }));
+        Assert.False(RoutingPolicyApplicability.Matches(policy,
+            new Dictionary<string, string> { ["district"] = "පුත්තලම" }));
+    }
     [Theory]
-    [InlineData("province")][InlineData("selection")][InlineData("extent")]
+    [InlineData("province")][InlineData("selection")]
     public void ProjectGraph_UnresolvedInputs_Block(string missing)
     {
         var p = Policy(Guid.NewGuid(), "TEST_P1"); var facts = Facts("17", "acres");
         if (missing == "province") p = p with { ProjectRouting = p.ProjectRouting! with { Provinces = [] } };
         if (missing == "selection") p = p with { ProjectRouting = p.ProjectRouting! with { SelectedDepartmentReasons = new Dictionary<string,string> { ["UNKNOWN"] = "Unconfigured" } } };
-        if (missing == "extent") facts.Clear();
         Assert.Throws<InvalidOperationException>(() => ProjectWorkflowGraph.Build(p, "TEST", facts));
     }
 
@@ -71,7 +157,9 @@ public sealed class ProjectWorkflowExecutionSliceTests
             Cases.AddAsync(Case).GetAwaiter().GetResult();
             var now = DateTime.UtcNow;
             Authority = new(Actor, ["WorkflowExecutor", "WorkflowPlanApprover", "WorkflowPlanSuperseder", "WorkflowPlanner",
-                "CabinetReviewer", "DepartmentReviewer", "DSReviewer", "ProvincialReviewer", "CommissionerReviewer", "WorkflowDecisionReviser", "DocumentSubmitter"],
+                "DepartmentReviewer", "DSReviewer", "SurveyReviewer", "ProvincialReviewer", "ValuationReviewer",
+                "LandCommissionerGeneralReviewer", "MinistryReviewer", "MinisterReviewer", "CommissionerReviewer",
+                "WorkflowDecisionReviser", "DocumentSubmitter"],
                 "LeaseCase", Case.Id.Value.ToString("D"), now.AddHours(-1), now.AddSeconds(-1), now.AddHours(1));
             var policy = Policy(Actor, "TEST_P1"); Plans.Policies.Add(policy);
             var plan = WorkflowPlanningService.BuildPlan(Case.Id.Value, f.Snapshot.Id.Value, Guid.NewGuid(), policy, "TEST", now, Facts("51", "acres"));
@@ -150,23 +238,23 @@ public sealed class ProjectWorkflowExecutionSliceTests
     [Fact]
     public async Task Execution_RejectionWithoutReason_CannotUseDocumentReferencesAsItsReason()
     {
-        var f = new Fixture(); await f.Start(); var stage = f.Stage("CABINET");
-        await f.Service.StageStartAsync(f.Case.Id.Value, stage.Definition.StageId.Value, f.Executions.Value!.Revision, f.ActorFor("CABINET"), default);
+        var f = new Fixture(); await f.Start(); var stage = f.Stage("DS");
+        await f.Service.StageStartAsync(f.Case.Id.Value, stage.Definition.StageId.Value, f.Executions.Value!.Revision, f.ActorFor("DS"), default);
         var doc = new GovernedDocument(new(Guid.NewGuid()), f.Case.Id,
             WorkflowExecutionService.DocumentCategory(f.Executions.Value!.Id.Value, stage.Definition.StageId.Value),
             new(Guid.NewGuid()), new("SHA-256", new string('a',64)), new("TEST_ONLY/rejection.pdf"), "TEST_ONLY.pdf", "application/pdf", 1,
             f.Actor, DateTime.UtcNow, f.Authority.ToDomain());
         await f.Documents.AddAsync(doc);
         await Assert.ThrowsAsync<InvalidOperationException>(() => f.Service.DecideAsync(f.Case.Id.Value, stage.Definition.StageId.Value,
-            new(f.Executions.Value.Revision, "Rejected", " ", [], [new(doc.Id.Value, doc.ActiveVersionId.Value)]), f.ActorFor("CABINET"), default));
-        Assert.Null(f.Stage("CABINET").Decision);
+            new(f.Executions.Value.Revision, "Rejected", " ", [], [new(doc.Id.Value, doc.ActiveVersionId.Value)]), f.ActorFor("DS"), default));
+        Assert.Null(f.Stage("DS").Decision);
     }
 
     [Fact]
     public async Task Execution_DecisionWithSupersededEvidenceVersion_IsRejected()
     {
-        var f = new Fixture(); await f.Start(); var e = f.Executions.Value!; var stage = f.Stage("CABINET");
-        await f.Service.StageStartAsync(f.Case.Id.Value, stage.Definition.StageId.Value, e.Revision, f.ActorFor("CABINET"), default);
+        var f = new Fixture(); await f.Start(); var e = f.Executions.Value!; var stage = f.Stage("DS");
+        await f.Service.StageStartAsync(f.Case.Id.Value, stage.Definition.StageId.Value, e.Revision, f.ActorFor("DS"), default);
         var doc = new GovernedDocument(new(Guid.NewGuid()), f.Case.Id, WorkflowExecutionService.DocumentCategory(e.Id.Value, stage.Definition.StageId.Value),
             new(Guid.NewGuid()), new("SHA-256", new string('a',64)), new("TEST_ONLY/old.pdf"), "TEST_ONLY_old.pdf", "application/pdf", 10,
             f.Actor, DateTime.UtcNow, f.Authority.ToDomain());
@@ -175,26 +263,26 @@ public sealed class ProjectWorkflowExecutionSliceTests
             f.Actor, DateTime.UtcNow, f.Authority.ToDomain());
         await f.Documents.AddAsync(doc);
         await Assert.ThrowsAsync<InvalidOperationException>(() => f.Service.DecideAsync(f.Case.Id.Value, stage.Definition.StageId.Value,
-            new(f.Executions.Value!.Revision, "Approved", "TEST ONLY", [], [new(doc.Id.Value, old.Value)]), f.ActorFor("CABINET"), default));
-        Assert.Null(f.Stage("CABINET").Decision); Assert.Equal(2, doc.Versions.Count);
+            new(f.Executions.Value!.Revision, "Approved", "TEST ONLY", [], [new(doc.Id.Value, old.Value)]), f.ActorFor("DS"), default));
+        Assert.Null(f.Stage("DS").Decision); Assert.Equal(2, doc.Versions.Count);
     }
 
     [Fact]
     public async Task Execution_ExternalRejection_BlocksDsAndReportsCommissioner()
     {
-        var f = new Fixture(); await f.Start(); await f.Decide("CABINET", "Approved"); await f.Decide("EXTERNAL_TEST_A", "Rejected");
-        Assert.Equal(WorkflowStageExecutionStatus.Blocked, f.Stage("DS").Status);
-        await Assert.ThrowsAnyAsync<Exception>(() => f.Service.StageStartAsync(f.Case.Id.Value, f.Stage("DS").Definition.StageId.Value,
-            f.Executions.Value!.Revision, f.ActorFor("DS"), default));
+        var f = new Fixture(); await f.Start(); await f.Decide("DS", "Approved"); await f.Decide("EXTERNAL_TEST_A", "Rejected");
+        Assert.Equal(WorkflowStageExecutionStatus.Blocked, f.Stage("SURVEY").Status);
+        await Assert.ThrowsAnyAsync<Exception>(() => f.Service.StageStartAsync(f.Case.Id.Value, f.Stage("SURVEY").Definition.StageId.Value,
+            f.Executions.Value!.Revision, f.ActorFor("SURVEY_DEPARTMENT"), default));
         Assert.Contains(f.Case.Id.Value, await f.Service.RejectedCasesAsync(default));
         await f.Decide("EXTERNAL_TEST_A", "ApprovedWithConditions", true);
-        Assert.Equal(WorkflowStageExecutionStatus.Ready, f.Stage("DS").Status);
+        Assert.Equal(WorkflowStageExecutionStatus.Ready, f.Stage("SURVEY").Status);
         Assert.Single(f.Stage("EXTERNAL_TEST_A").DecisionHistory);
     }
     [Fact]
     public async Task Execution_DsAddition_PreviewApprovalAdoptionPreservesDecisions()
     {
-        var f = new Fixture(); await f.Start(); await f.Decide("CABINET", "Approved"); await f.Decide("EXTERNAL_TEST_A", "Approved");
+        var f = new Fixture(); await f.Start(); await f.Decide("DS", "Approved"); await f.Decide("EXTERNAL_TEST_A", "Approved");
         var oldDecision = f.Stage("EXTERNAL_TEST_A").Decision!.Id;
         await f.Service.AddDepartmentAsync(f.Case.Id.Value, new(f.Executions.Value!.Revision, f.Case.Revision, "TEST_B", "Explicit DS fixture request"), f.ActorFor("DS"), default);
         Assert.Equal(WorkflowPlanStatus.Draft, f.Case.ActiveWorkflowPlan!.Status);
@@ -203,9 +291,9 @@ public sealed class ProjectWorkflowExecutionSliceTests
             f.Case.ActiveWorkflowPlan.Revision, f.Executions.Value.Revision, f.Authority, default);
         Assert.Equal(oldDecision, f.Stage("EXTERNAL_TEST_A").Decision!.Id);
         Assert.Single(f.Executions.Value!.PlanHistory);
-        Assert.Equal(WorkflowStageExecutionStatus.Blocked, f.Stage("DS").Status);
+        Assert.Equal(WorkflowStageExecutionStatus.Blocked, f.Stage("SURVEY").Status);
         await f.Decide("EXTERNAL_TEST_B", "Approved");
-        Assert.Equal(WorkflowStageExecutionStatus.Ready, f.Stage("DS").Status);
+        Assert.Equal(WorkflowStageExecutionStatus.Ready, f.Stage("SURVEY").Status);
     }
     [Theory]
     [InlineData("stale")][InlineData("permission")][InlineData("revision")]

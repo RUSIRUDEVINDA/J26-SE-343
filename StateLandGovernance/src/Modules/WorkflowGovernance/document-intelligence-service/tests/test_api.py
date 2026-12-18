@@ -20,6 +20,9 @@ def test_health_endpoint_healthy():
         tesseract_available=True,
         tesseract_version="5.3.4",
         available_languages=["eng", "sin", "osd"],
+        text_extraction_available=True,
+        scanned_ocr_english_available=True,
+        scanned_ocr_sinhala_available=True,
     )
     with patch("app.api.endpoints.ocr_engine.check_health", return_value=mock_health):
         response = client.get("/health")
@@ -29,6 +32,8 @@ def test_health_endpoint_healthy():
         assert data["tesseract_available"] is True
         assert data["tesseract_version"] == "5.3.4"
         assert "sin" in data["available_languages"]
+        assert data["text_extraction_available"] is True
+        assert data["scanned_ocr_english_available"] is True
 
 
 def test_health_endpoint_degraded():
