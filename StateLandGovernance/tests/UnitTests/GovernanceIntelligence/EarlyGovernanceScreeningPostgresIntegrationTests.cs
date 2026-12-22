@@ -18,6 +18,7 @@ using Xunit;
 namespace StateLandGovernance.UnitTests.GovernanceIntelligence;
 
 [Trait("Category", "PostgresIntegration")]
+[Collection("Component4Postgres")]
 public class EarlyGovernanceScreeningPostgresIntegrationTests
 {
     private const string PrecedingMigration = "20260825141654_GovernanceIntelligence_RemoveLegacyComplianceChildTables";
@@ -61,6 +62,58 @@ public class EarlyGovernanceScreeningPostgresIntegrationTests
         });
 
         return new GovernanceIntelligenceDbContext(optionsBuilder.Options);
+    }
+
+    /// <summary>
+    /// A database of this class's own, created from the configured server and dropped afterwards.
+    /// The migration-sequence tests below step to a specific migration and assert that a table is
+    /// absent beforehand, which only holds when they start from an empty schema. Other PostgreSQL
+    /// test classes migrate the shared configured database to the latest version, and several
+    /// Component 4 migrations are deliberately forward-only (their Down throws to preserve officer
+    /// dispositions), so a shared database can never be stepped back to an earlier migration.
+    /// </summary>
+    private sealed class IsolatedDatabase : IAsyncDisposable
+    {
+        private readonly string _adminConnection;
+        private readonly string _databaseName;
+        public string ConnectionString { get; }
+
+        private IsolatedDatabase(string adminConnection, string databaseName, string connectionString)
+        {
+            _adminConnection = adminConnection;
+            _databaseName = databaseName;
+            ConnectionString = connectionString;
+        }
+
+        public static async Task<IsolatedDatabase> CreateAsync()
+        {
+            var builder = new NpgsqlConnectionStringBuilder(GetValidatedTestConnectionString());
+            var databaseName = $"{ExpectedDatabasePrefix}seq_{Guid.NewGuid():N}";
+            builder.Database = "postgres";
+            var adminConnection = builder.ConnectionString;
+            builder.Database = databaseName;
+            var connectionString = builder.ConnectionString;
+
+            await using (var admin = new NpgsqlConnection(adminConnection))
+            {
+                await admin.OpenAsync();
+                await using var create = new NpgsqlCommand($"CREATE DATABASE \"{databaseName}\"", admin);
+                await create.ExecuteNonQueryAsync();
+            }
+
+            return new IsolatedDatabase(adminConnection, databaseName, connectionString);
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            // Only ever drops the database this instance created itself (prefix + guid).
+            if (!_databaseName.StartsWith(ExpectedDatabasePrefix, StringComparison.Ordinal)) return;
+            NpgsqlConnection.ClearAllPools();
+            await using var admin = new NpgsqlConnection(_adminConnection);
+            await admin.OpenAsync();
+            await using var drop = new NpgsqlCommand($"DROP DATABASE IF EXISTS \"{_databaseName}\" WITH (FORCE)", admin);
+            await drop.ExecuteNonQueryAsync();
+        }
     }
 
     private static EarlyGovernanceScreeningResultDto CreateSampleResult(
@@ -120,7 +173,8 @@ public class EarlyGovernanceScreeningPostgresIntegrationTests
     [Fact]
     public async Task RunCompletePostgresIntegrationVerificationAsync()
     {
-        var connectionString = GetValidatedTestConnectionString();
+        await using var isolated = await IsolatedDatabase.CreateAsync();
+        var connectionString = isolated.ConnectionString;
 
         // -------------------------------------------------------------
         // Step 1: Apply migrations through preceding migration & verify table is absent
@@ -378,7 +432,8 @@ public class EarlyGovernanceScreeningPostgresIntegrationTests
     [Fact]
     public async Task ReferralIntent_MigrationsAtomicPersistenceHistoryAndRetryState_AreVerifiedOnPostgres()
     {
-        var connectionString = GetValidatedTestConnectionString();
+        await using var isolated = await IsolatedDatabase.CreateAsync();
+        var connectionString = isolated.ConnectionString;
         using (var migrationContext = CreateDbContext(connectionString))
         {
             await migrationContext.Database.MigrateAsync();

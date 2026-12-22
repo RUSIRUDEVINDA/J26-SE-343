@@ -81,6 +81,9 @@ export async function load(url, context, nextLoad) {
     const filePath = fileURLToPath(url);
     const sourceCode = fs.readFileSync(filePath, "utf-8");
     const transpiled = ts.transpileModule(sourceCode, {
+      // Without this, transpileModule names the input "module.tsx" whenever jsx is set,
+      // so .ts files are parsed as JSX and generic arrows like <T>(x) => ... break.
+      fileName: filePath,
       compilerOptions: {
         module: ts.ModuleKind.ESNext,
         target: ts.ScriptTarget.ES2022,
