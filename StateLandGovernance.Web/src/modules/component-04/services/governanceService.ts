@@ -1,8 +1,22 @@
 import type { GovernanceDashboardData } from "../types/governance";
 import { ApiClientError, apiGet, apiPost } from "../../../lib/apiClient";
+import { readDevelopmentSession } from "../../../lib/developmentSession";
 import { MOCK_GOVERNANCE_DASHBOARD_DATA } from "./mockGovernanceData";
 
 const governanceApiBasePath = "/api/governance-intelligence";
+
+/**
+ * GovernanceIntelligenceController authorizes every action at class level
+ * (Authorize(Roles="Officer,ComplianceOfficer,LandOfficer"), no AllowAnonymous), and Component 4
+ * authorizes on the portal session rather than the Land Intelligence roles apiClient resolves. So
+ * the auth role stays "none" and the portal bearer is supplied here; apiClient merges init last, so
+ * this header is the one sent. Going through apiClient keeps ApiClientError and its status, which
+ * the message mapping below and getDashboard's 404 branch both depend on.
+ */
+function authHeaders(): Record<string, string> {
+  const session = readDevelopmentSession();
+  return session ? { Authorization: `Bearer ${session.accessToken}` } : {};
+}
 const evaluationTimeoutMs = 15_000;
 
 export interface ComplianceEvaluationRequest {
@@ -155,7 +169,7 @@ async function postEvaluation<T>(path: string, payload: unknown): Promise<T> {
   const controller = new AbortController();
   const timeout = globalThis.setTimeout(() => controller.abort(), evaluationTimeoutMs);
   try {
-    return await apiPost<T>(path, payload, { signal: controller.signal }, "none");
+    return await apiPost<T>(path, payload, { signal: controller.signal, headers: authHeaders() }, "none");
   } catch (error) {
     if (controller.signal.aborted) throw new GovernanceRequestTimeoutError();
     throw error;
@@ -576,7 +590,7 @@ function isHistory(value: unknown): value is PersistedHistoryItem[] {
 }
 
 async function getHistory(path: string, caseId: string, limit = 100): Promise<PersistedHistoryItem[]> {
-  const response = await apiGet<unknown>(`${governanceApiBasePath}/${path}/${encodeURIComponent(caseId)}?limit=${limit}`, undefined, "none");
+  const response = await apiGet<unknown>(`${governanceApiBasePath}/${path}/${encodeURIComponent(caseId)}?limit=${limit}`, { headers: authHeaders() }, "none");
   if (!isHistory(response)) throw new GovernanceMalformedResponseError();
   return response;
 }
@@ -588,13 +602,13 @@ export const getLeaseTimingHistoryByCase = (caseId: string, limit = 100) => getH
 export const getReferralHistoryByCase = (caseId: string, limit = 100) => getHistory("referrals/history/cases", caseId, limit);
 
 export async function getWorkflowProjectionJourney(caseId: string): Promise<WorkflowProjectionJourney> {
-  const response = await apiGet<unknown>(`${governanceApiBasePath}/workflow-projections/cases/${encodeURIComponent(caseId)}`, undefined, "none");
+  const response = await apiGet<unknown>(`${governanceApiBasePath}/workflow-projections/cases/${encodeURIComponent(caseId)}`, { headers: authHeaders() }, "none");
   if (!isWorkflowProjectionJourney(response) || response.caseId!==caseId) throw new GovernanceMalformedResponseError();
   return response;
 }
 
 export async function getPersistedWorkflowAnomalyHistory(caseId: string): Promise<PersistedWorkflowAnomalyAssessment[]> {
-  const response = await apiGet<unknown>(`${governanceApiBasePath}/workflow-anomalies/history/cases/${encodeURIComponent(caseId)}?limit=100`, undefined, "none");
+  const response = await apiGet<unknown>(`${governanceApiBasePath}/workflow-anomalies/history/cases/${encodeURIComponent(caseId)}?limit=100`, { headers: authHeaders() }, "none");
   if (!Array.isArray(response) || !response.every(isPersistedWorkflowAnomalyAssessment) || response.some(x=>x.caseId!==caseId)) {
     throw new GovernanceMalformedResponseError();
   }
@@ -660,7 +674,7 @@ export async function screenEarlyGovernance(request: {
 }
 
 export async function getAuditReceipt(auditRecordId: string): Promise<AuditVerificationReceiptResponse> {
-  const response = await apiGet<unknown>(`${governanceApiBasePath}/audits/${auditRecordId}/receipt`, undefined, "none");
+  const response = await apiGet<unknown>(`${governanceApiBasePath}/audits/${auditRecordId}/receipt`, { headers: authHeaders() }, "none");
   if (!isAuditVerificationReceiptResponse(response)) throw new GovernanceMalformedResponseError();
   return response;
 }
@@ -718,7 +732,7 @@ function isGovernanceDashboardData(value: unknown): value is GovernanceDashboard
 export class LiveGovernanceService implements IGovernanceService {
   async getDashboard(): Promise<GovernanceDashboardData> {
     try {
-      const response = await apiGet<unknown>(`${governanceApiBasePath}/dashboard`, undefined, "none");
+      const response = await apiGet<unknown>(`${governanceApiBasePath}/dashboard`, { headers: authHeaders() }, "none");
       if (!isGovernanceDashboardData(response)) throw new GovernanceMalformedResponseError();
       return response;
     } catch (error) {
