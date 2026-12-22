@@ -12,6 +12,14 @@ export function validateRegulatoryDraft(input:RegulatoryInput,version:string,sou
  visit(input);return errors;
 }
 function storageKey(){const session=readDevelopmentSession();if(!session)throw new Error("Sign in as an officer.");return "regulatory-pending:"+session.user.actorId;}
+
+/**
+ * Component 4 endpoints authorize on the portal session, while apiClient's auth roles resolve Land
+ * Intelligence tokens, so the role stays "none" and the portal bearer is supplied here. apiClient
+ * merges init last, so this header is the one sent. Keeping apiClient preserves ApiClientError and
+ * its status, which findRegulatorySubmission and isCorrectableRegulatoryError depend on.
+ */
+function authHeaders():Record<string,string>{const session=readDevelopmentSession();return session?{Authorization:`Bearer ${session.accessToken}`}:{};}
 export function workflowPendingKey(actor:string,early:string|null|undefined){return `regulatory-pending:${actor}:early:${encodeURIComponent(early??"unbound")}`;}
 export function savePending(request:RegulatoryRequest,earlyScope?:string){const actor=readDevelopmentSession()?.user.actorId;if(!actor)throw new Error("Sign in as an officer.");sessionStorage.setItem(earlyScope===undefined?storageKey():workflowPendingKey(actor,earlyScope),JSON.stringify(request));}
 export function pendingRequest(early?:string|null):RegulatoryRequest|null{
@@ -31,10 +39,10 @@ export function requireActiveRegulatoryBinding(value:RegulatoryReport,earlyReque
  if(!earlyRequestId||value.provenance?.earlyRequestId!==earlyRequestId)throw new Error("Saved Regulatory evaluation does not belong to the exact active Early request. Retain the pending submission key and reconcile it separately.");
  return value;
 }
-export const runRegulatory=async(request:RegulatoryRequest)=>{storageKey();const value=await apiPost<RegulatoryRun>("/api/governance-intelligence/evaluate-compliance",request,undefined,"none");requireSavedRegulatoryReport(value?.report);if(typeof value.reused!=="boolean")throw new Error("Submission disposition is missing; check saved submission.");return value;};
-export async function findRegulatorySubmission(key:string){storageKey();try{return requireSavedRegulatoryReport(await apiGet<RegulatoryReport>(`/api/governance-intelligence/regulatory-assessments/submissions/${encodeURIComponent(key)}`,{cache:"no-store"},"none"));}catch(e){if(e instanceof ApiClientError&&e.status===404)return null;throw e;}}
+export const runRegulatory=async(request:RegulatoryRequest)=>{storageKey();const value=await apiPost<RegulatoryRun>("/api/governance-intelligence/evaluate-compliance",request,{headers:authHeaders()},"none");requireSavedRegulatoryReport(value?.report);if(typeof value.reused!=="boolean")throw new Error("Submission disposition is missing; check saved submission.");return value;};
+export async function findRegulatorySubmission(key:string){storageKey();try{return requireSavedRegulatoryReport(await apiGet<RegulatoryReport>(`/api/governance-intelligence/regulatory-assessments/submissions/${encodeURIComponent(key)}`,{cache:"no-store",headers:authHeaders()},"none"));}catch(e){if(e instanceof ApiClientError&&e.status===404)return null;throw e;}}
 
-export async function regulatorySubmissionEnabled(){storageKey();const value=await apiGet<{enabled?:boolean;schemaVersion?:string}>("/api/governance-intelligence/regulatory-assessments/capabilities",{cache:"no-store"},"none");return value?.enabled===true&&value.schemaVersion==="c4-regulatory-input/1";}
+export async function regulatorySubmissionEnabled(){storageKey();const value=await apiGet<{enabled?:boolean;schemaVersion?:string}>("/api/governance-intelligence/regulatory-assessments/capabilities",{cache:"no-store",headers:authHeaders()},"none");return value?.enabled===true&&value.schemaVersion==="c4-regulatory-input/1";}
 
 export function isCorrectableRegulatoryError(error:unknown){return error instanceof ApiClientError&&(error.status===400||error.status===403);}
 export function regulatorySubmissionKey(previous:RegulatoryRequest|null){return previous?.submissionKey??crypto.randomUUID();}

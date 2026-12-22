@@ -16,6 +16,7 @@ using Xunit;
 
 namespace StateLandGovernance.UnitTests.GovernanceIntelligence;
 
+[Collection("Component4Postgres")]
 public sealed class Phase3APersistenceFoundationTests
 {
     private const string ConnectionEnvVar = "COMPONENT4_TEST_POSTGRES_CONNECTION";

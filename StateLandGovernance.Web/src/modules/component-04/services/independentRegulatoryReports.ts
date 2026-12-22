@@ -30,8 +30,12 @@ export function regulatoryError(error:unknown){
 }
 async function read<T>(path:string,signal?:AbortSignal):Promise<T>{
  // Existing portal session only. Never mint a Component1 arbitrary-profile token as a fallback.
- if(!readDevelopmentSession())throw new ApiClientError({status:401,title:"Sign in required",detail:"Sign in to continue."});
- return apiGet<T>(path,{signal,cache:"no-store"},"none");
+ // The role stays "none" so apiClient resolves no Component 1 token, and the portal session's own
+ // bearer is supplied here; apiClient merges init last, so this header is the one sent.
+ const session=readDevelopmentSession();
+ if(!session)throw new ApiClientError({status:401,title:"Sign in required",detail:"Sign in to continue."});
+ const headers:Record<string,string>={Authorization:`Bearer ${session.accessToken}`};
+ return apiGet<T>(path,{signal,cache:"no-store",headers},"none");
 }
 export const listRegulatoryReports=(signal?:AbortSignal)=>read<RegulatorySummary[]>("/api/governance-intelligence/regulatory-assessments?limit=100",signal);
 export async function getRegulatoryReport(id:string,signal?:AbortSignal){
