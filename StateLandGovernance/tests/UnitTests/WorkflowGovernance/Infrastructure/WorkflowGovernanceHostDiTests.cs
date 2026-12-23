@@ -312,6 +312,7 @@ public sealed class WorkflowGovernanceHostDiTests
         services.AddSingleton<IRegulatoryComplianceEngine, RegulatoryComplianceEngine>();
         services.AddSingleton<IRegulatoryRuleProvider, InMemoryRegulatoryRuleProvider>();
         services.AddGovernanceIntelligenceInfrastructure(configuration, environment);
+        AddHostPresentationHandlers(services);
         services.AddSingleton<IGovernanceAuditCaseHistoryReader, StubAuditCaseHistoryReader>();
         services.AddTransient<EvaluateComplianceCommandHandler>();
 
@@ -350,6 +351,7 @@ public sealed class WorkflowGovernanceHostDiTests
         services.AddSingleton<IRegulatoryComplianceEngine, RegulatoryComplianceEngine>();
         services.AddSingleton<IRegulatoryRuleProvider, InMemoryRegulatoryRuleProvider>();
         services.AddGovernanceIntelligenceInfrastructure(configuration, environment);
+        AddHostPresentationHandlers(services);
 
         // Build with strict validation (ValidateScopes = true, ValidateOnBuild = true) exactly like Api in Development
         using var provider = services.BuildServiceProvider(new ServiceProviderOptions
@@ -365,6 +367,20 @@ public sealed class WorkflowGovernanceHostDiTests
         Assert.NotNull(handler);
         Assert.NotNull(reader);
         Assert.IsType<StateLandGovernance.GovernanceIntelligence.Infrastructure.Repositories.PostgresGovernanceAuditRepository>(reader);
+    }
+
+    /// <summary>
+    /// What AddEarlyGovernanceScreening and AddGovernanceConflictDetection add in the real host. The host may also
+    /// pick up a repository .env (EnvFileLoader), which switches the module to Postgres mode, so both composition
+    /// tests register these to stay valid whichever mode the process ends up in.
+    /// </summary>
+    private static void AddHostPresentationHandlers(IServiceCollection services)
+    {
+        services.AddSingleton<StateLandGovernance.GovernanceIntelligence.Domain.Services.IEarlyGovernanceScreeningEngine, StateLandGovernance.GovernanceIntelligence.Domain.Services.EarlyGovernanceScreeningEngine>();
+        services.AddTransient<StateLandGovernance.GovernanceIntelligence.Application.Commands.ScreenEarlyGovernanceCommandHandler>();
+        services.AddSingleton<StateLandGovernance.GovernanceIntelligence.Application.Interfaces.IEarlyGovernanceReferralPolicy, StateLandGovernance.GovernanceIntelligence.Application.Interfaces.UnconfiguredEarlyGovernanceReferralPolicy>();
+        services.AddSingleton<StateLandGovernance.GovernanceIntelligence.Domain.Services.IGovernanceConflictEngine, StateLandGovernance.GovernanceIntelligence.Domain.Services.GovernanceConflictEngine>();
+        services.AddTransient<StateLandGovernance.GovernanceIntelligence.Application.Commands.DetectConflictsCommandHandler>();
     }
 
     private sealed class CustomTestGovernedDocumentRepository : IGovernedDocumentRepository
