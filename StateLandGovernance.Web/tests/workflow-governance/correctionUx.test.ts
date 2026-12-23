@@ -23,7 +23,7 @@ test("item and package statuses describe independent progress", () => {
 test("normal DS correction UI has no standalone document-classification request", () => {
   const source = readFileSync(new URL("../../src/app/workflow-governance/cases/[caseId]/page.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(source, /Document Classification Code|Dispatch Correction Notice|Request Applicant Correction|showCorrectionModal/);
-  assert.match(source, /No correction requests have been sent/);
+  assert.match(source, /No correction requests are recorded for this case/);
 });
 
 test("applicant correction UI has independent response controls per item", () => {

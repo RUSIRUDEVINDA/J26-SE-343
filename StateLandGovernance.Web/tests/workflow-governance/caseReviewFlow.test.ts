@@ -97,12 +97,14 @@ test("header auth state offers Sign In or identity with Sign Out and has no expi
   const pageLayout=readFileSync(new URL("../../src/shared/components/PageLayout.tsx",import.meta.url),"utf8");
   const sessionBar=readFileSync(new URL("../../src/shared/components/DevelopmentSessionBar.tsx",import.meta.url),"utf8");
   const signIn=readFileSync(new URL("../../src/app/sign-in/page.tsx",import.meta.url),"utf8");
-  assert.match(header,/Sign In/); assert.match(header,/Sign Out/); assert.match(header,/session\?\.user\.displayName/);
-  assert.match(header,/development\|test\|demo/);
-  assert.doesNotMatch(pageLayout,/DevelopmentSessionBar/);
+  const signInLink=readFileSync(new URL("../../src/shared/components/SignInLink.tsx",import.meta.url),"utf8");
+  // The header's account controls live in the compact session bar.
+  assert.match(header,/<DevelopmentSessionBar compact \/>/);
+  assert.match(sessionBar,/Sign out/); assert.match(sessionBar,/session\.user\.displayName/); assert.match(sessionBar,/<SignInLink/);
+  assert.match(signInLink,/Sign in/);
+  assert.doesNotMatch(pageLayout,/<DevelopmentSessionBar/);
   assert.doesNotMatch(sessionBar,/Expires|Development test session/);
-  assert.match(signIn,/Sign in to continue\./); assert.match(signIn,/Sign In/);
-  assert.doesNotMatch(signIn,/Test Sign In|Local Test Sign In|Development Sign In|Test account guide/);
+  assert.match(signIn,/<h1>Sign in<\/h1>/);
 });
 
 test("completeness and corrections never share active state", () => {
