@@ -59,6 +59,6 @@ export function caseReviewStepSummary(step: CaseReviewStep, progress: CaseReview
   if (step === "facts") return progress.factsComplete ? `${factCount}/${factCount} verified` : "Complete fact verification";
   if (step === "completeness") return progress.completenessComplete ? "Review complete" : "Complete the review";
   if (step === "corrections") return progress.correctionsResolved ? "All requests resolved" : "Resolve outstanding corrections";
-  if (step === "screening") return progress.screeningPassed ? "3 checks passed" : "Review screening results";
+  if (step === "screening") return progress.screeningPassed ? "Screening cleared" : "Review screening results";
   return progress.screeningPassed ? "Ready" : "Complete governance screening first";
 }

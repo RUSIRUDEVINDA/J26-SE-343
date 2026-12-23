@@ -47,6 +47,7 @@ public static class DependencyInjection
         services.TryAddScoped<IScreeningEvidenceProvider, UnavailableScreeningEvidenceProvider>();
         services.TryAddScoped<IWorkflowPlanningStore, UnavailableWorkflowPlanningStore>();
         services.TryAddScoped<IWorkflowExecutionStore, UnavailableWorkflowExecutionStore>();
+        services.TryAddScoped<IWorkflowInboxReader, UnavailableWorkflowInboxReader>();
         services.TryAddScoped<IGovernedHandoffTransport, UnavailableGovernedHandoffTransport>();
         services.TryAddScoped<IHumanEvidencePageReader, UnavailableHumanEvidencePageReader>();
         services.TryAddScoped<IPostWorkflowAssessmentGateway>(sp => new Component4PostWorkflowAssessmentGateway(
@@ -154,6 +155,7 @@ public static class DependencyInjection
         services.AddScoped<IWorkflowPlanningStore, PostgresWorkflowPlanningStore>();
         services.AddScoped<PostgresWorkflowPlanningStore>();
         services.AddScoped<IWorkflowExecutionStore, PostgresWorkflowExecutionStore>();
+        services.AddScoped<IWorkflowInboxReader, PostgresWorkflowInboxReader>();
         services.AddScoped<IEvaluationRunStore, PostgresEvaluationRunStore>();
 
         return services;

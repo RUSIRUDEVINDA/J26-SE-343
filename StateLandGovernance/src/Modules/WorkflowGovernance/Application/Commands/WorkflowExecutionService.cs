@@ -62,13 +62,13 @@ public sealed class WorkflowExecutionService(ILeaseCaseRepository cases, IWorkfl
     { if (execution.Revision != revision) throw new InvalidOperationException("Execution revision is stale. Reload before submitting."); }
     private static void Authorize(InstitutionalActorContext actor, WorkflowExecution execution, WorkflowStageDefinition stage, DateTime at)
     {
-        new VerifiedInstitutionalAuthoritySnapshot(actor.Authority.ActorId, new(actor.Institution), actor.Authority.Capabilities,
+        new VerifiedInstitutionalAuthoritySnapshot(actor.Authority.ActorId, new(InstitutionAliases.Canonical(actor.Institution)), actor.Authority.Capabilities,
             actor.Authority.ToDomain().Scope, actor.Authority.ValidFrom, actor.Authority.VerificationTime, actor.Authority.ValidUntil)
             .EnsureAuthorizes(actor.Authority.ActorId, stage.InstitutionCode, stage.RequiredOfficerCapability,
                 new(AuthorityScopeKind.LeaseCase, execution.LeaseCaseId.Value.ToString("D")), at);
     }
     private static VerifiedInstitutionalAuthoritySnapshot InstitutionAuthority(InstitutionalActorContext actor) =>
-        new(actor.Authority.ActorId, new(actor.Institution), actor.Authority.Capabilities, actor.Authority.ToDomain().Scope,
+        new(actor.Authority.ActorId, new(InstitutionAliases.Canonical(actor.Institution)), actor.Authority.Capabilities, actor.Authority.ToDomain().Scope,
             actor.Authority.ValidFrom, actor.Authority.VerificationTime, actor.Authority.ValidUntil);
     public async Task<WorkflowExecutionState> GetAsync(Guid caseId, CancellationToken ct)
     {

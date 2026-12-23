@@ -545,10 +545,20 @@ public sealed class CasesControllerTests
         Assert.Equal("Coconut Cultivation", ungroundedRow.CandidateValue);
         Assert.False(ungroundedRow.IsGrounded);
         Assert.Null(ungroundedRow.ExtractedFactId);
+        // The reason is computed once on the server from the same status decision.
+        Assert.Equal("QUOTE_NOT_MATCHED", ungroundedRow.ReasonCode);
+        Assert.Equal("Compare it with the PDF.", ungroundedRow.NextAction);
 
         var noCandidateRow = detailRes.FieldInventory.First(f => f.FactCode == "investment_amount");
         Assert.Equal("NoCandidate", noCandidateRow.Status);
         Assert.Null(noCandidateRow.CandidateValue);
+        Assert.Equal("NO_VALUE_FOUND", noCandidateRow.ReasonCode);
+        Assert.Equal("The system found no value for this field.", noCandidateRow.ReasonText);
+        Assert.All(detailRes.FieldInventory, row =>
+        {
+            Assert.False(string.IsNullOrWhiteSpace(row.ReasonCode), row.FactCode);
+            Assert.False(string.IsNullOrWhiteSpace(row.ReasonText), row.FactCode);
+        });
     }
 
     private sealed class FakeContentWriter : IDocumentContentWriter

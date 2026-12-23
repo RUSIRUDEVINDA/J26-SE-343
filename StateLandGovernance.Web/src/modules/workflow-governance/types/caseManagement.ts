@@ -106,6 +106,10 @@ export interface CaseGovernedFieldRowDto {
   isGrounded?: boolean;
   sourceKind?: "MachineCandidateReview" | "HumanDocumentEvidence";
   humanEvidenceObservationId?: string;
+  /** Computed once on the server from the row status and the analysis run. */
+  reasonCode?: string | null;
+  reasonText?: string | null;
+  nextAction?: string | null;
 }
 
 export interface CaseDetailResponse {

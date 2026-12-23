@@ -35,6 +35,15 @@ public sealed partial class CasesController
         if (!IsOfficer() || PlanningAuthority(caseId) is not { } authority) return StatusCode(403);
         return Ok(await planning.GenerateAsync(caseId, request, authority, ct));
     }
+    /// <summary>Before approval: the DS adds an institution to the draft plan as a governed revision. After execution starts, use the execution action.</summary>
+    [Authorize(Policy = "WorkflowGovernance.Officer")]
+    [HttpPost("{caseId:guid}/workflow-plan/add-institution")]
+    public async Task<IActionResult> AddPlanInstitution(Guid caseId, [FromBody] AddPlanInstitutionRequest request,
+        [FromServices] WorkflowPlanningService planning, CancellationToken ct)
+    {
+        if (!IsOfficer() || PlanningAuthority(caseId) is not { } authority) return StatusCode(403);
+        return Ok(await planning.AddInstitutionAsync(caseId, request, authority, ct));
+    }
     [Authorize(Policy = "WorkflowGovernance.Officer")]
     [HttpPost("{caseId:guid}/workflow-plan/{planId:guid}/approve")]
     public async Task<IActionResult> ApproveWorkflowPlan(Guid caseId, Guid planId, [FromBody] ApproveWorkflowPlanRequest request,

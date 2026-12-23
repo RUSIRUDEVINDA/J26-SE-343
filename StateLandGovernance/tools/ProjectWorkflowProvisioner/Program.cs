@@ -83,8 +83,8 @@ if (args.Length == 2 && args[0] == "--publish-intake-jurisdiction")
 }
 
 // Explicit trusted local provisioning command, never invoked at host startup or from a browser.
-if (args.Length != 4 || args[0] != "--publish-user-project" || !Guid.TryParse(args[3], out var publisher) || publisher == Guid.Empty)
-    throw new ArgumentException("Usage: --publish-user-project <reviewed-template-json> <reviewed-routing-policy-json> <actual-development-provisioning-actor-id>");
+if (args.Length is not (4 or 6) || args[0] != "--publish-user-project" || !Guid.TryParse(args[3], out var publisher) || publisher == Guid.Empty)
+    throw new ArgumentException("Usage: --publish-user-project <reviewed-template-json> <reviewed-routing-policy-json> <actual-development-provisioning-actor-id> [<reviewed-routing-rules-json> <geography-reference-json>]");
 EnvFileLoader.LoadFromRepositoryRoot();
 var connection = Environment.GetEnvironmentVariable("WORKFLOW_GOVERNANCE_CONNECTION") ?? throw new InvalidOperationException("Missing C3 connection.");
 var builder = new Npgsql.NpgsqlConnectionStringBuilder(connection);
@@ -122,6 +122,16 @@ var routing = JsonSerializer.Deserialize<StateLandGovernance.WorkflowGovernance.
     routingJson, new JsonSerializerOptions(JsonSerializerDefaults.Web))
     ?? throw new InvalidOperationException("Reviewed routing policy is required.");
 routing = routing with { ApprovedByActorId = publisher };
+// Optional reviewed rule set: published as a NEW routing policy version (versions are append-only), never over an existing one.
+if (args.Length == 6)
+{
+    var ruleSet = JsonSerializer.Deserialize<StateLandGovernance.WorkflowGovernance.Application.DTOs.RoutingRuleSet>(
+        await File.ReadAllTextAsync(args[4]), new JsonSerializerOptions(JsonSerializerDefaults.Web))
+        ?? throw new InvalidOperationException("The reviewed routing rule set could not be read.");
+    // The area check (GN -> DS -> district -> province) and its recorded source and version come from the geography reference file.
+    ruleSet = ruleSet with { Geography = StateLandGovernance.WorkflowGovernance.Application.Commands.GeographyReference.Parse(await File.ReadAllTextAsync(args[5])) };
+    routing = StateLandGovernance.WorkflowGovernance.Application.Commands.RoutingRuleSetMerger.Apply(routing, ruleSet);
+}
 var routingStore = new PostgresWorkflowPlanningStore(db);
 var existingRouting = (await routingStore.GetPoliciesAsync(default))
     .SingleOrDefault(p => p.Identifier == routing.Identifier && p.Version == routing.Version);
