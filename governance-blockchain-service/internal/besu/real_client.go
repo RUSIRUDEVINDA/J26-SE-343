@@ -212,7 +212,15 @@ func (b *RealBesuClient) VerifyRecord(ctx context.Context, auditRecordID [32]byt
 		return false, time.Time{}, "", err
 	}
 
-	anchoredAt := time.Unix(int64(res.AnchoredAt), 0).UTC()
+	// The registry returns anchoredAt == 0 for a record that was never anchored. time.Unix(0, 0) is
+	// 1970-01-01, which is not Go's zero time, so converting unconditionally makes the caller's
+	// IsZero() check fail and a never-anchored record is then reported as a hash Mismatch. A
+	// mismatch asserts that an anchored version exists and the off-chain record diverges from it,
+	// so reporting one here would be false tamper evidence.
+	var anchoredAt time.Time
+	if res.AnchoredAt != 0 {
+		anchoredAt = time.Unix(int64(res.AnchoredAt), 0).UTC()
+	}
 	return res.IsMatch, anchoredAt, res.Submitter.Hex(), nil
 }
 

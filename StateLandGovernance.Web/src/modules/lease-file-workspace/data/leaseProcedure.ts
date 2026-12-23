@@ -1,4 +1,4 @@
-import type { LeaseFilePurpose } from "./mockLeaseFiles";
+import type { LeaseFilePurpose } from "./leaseFileTypes";
 
 export type ProcedureStageId =
   | "dsIntake"

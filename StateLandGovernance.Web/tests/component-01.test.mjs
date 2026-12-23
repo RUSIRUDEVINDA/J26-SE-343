@@ -220,7 +220,10 @@ function submitReadyDraft(overrides = {}) {
 test("lease interest status labels cover officer workflow states", () => {
   assert.equal(leaseInterestStatusLabel(3), "Pending verification");
   assert.equal(leaseInterestStatusLabel(4), "Needs information");
-  assert.equal(leaseInterestApplicantOutcome(3), "");
+  assert.match(
+    leaseInterestApplicantOutcome(3),
+    /awaiting officer verification/i,
+  );
   assert.match(leaseInterestApplicantOutcome(5), /rejected/i);
 });
 

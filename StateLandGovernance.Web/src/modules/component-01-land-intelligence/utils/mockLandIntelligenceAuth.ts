@@ -48,6 +48,7 @@ const MOCK_USERS: Record<
 > = {
   "ravindu@gmail.com": { role: "customer", email: "ravindu@gmail.com" },
   "officer@gmail.com": { role: "officer", email: "officer@gmail.com" },
+  "authority@gmail.com": { role: "authority", email: "authority@gmail.com" },
 };
 
 function normalizeEmail(email: string): string {
@@ -293,9 +294,11 @@ export async function signInMockLandIntelligence(
 }
 
 export function landIntelligenceNavItemsForRole(
-  _role: LandIntelligenceMockRole,
+  role: LandIntelligenceMockRole,
 ): NavItem[] {
-  return landIntelligenceFullNavItems();
+  return landIntelligenceFullNavItems().filter((item) =>
+    isLandIntelligencePathAllowed(normalizeLandPath(item.href), role),
+  );
 }
 
 const UUID_SEGMENT =
@@ -377,6 +380,9 @@ export function isLandIntelligencePathAllowed(
   if (normalized.startsWith(`${base}/my-requests`)) {
     return true;
   }
+  if (normalized === `${base}/shortlist`) {
+    return true;
+  }
   if (normalized.startsWith(`${base}/knowledge-graph`)) {
     return true;
   }
@@ -390,9 +396,6 @@ export function isLandIntelligencePathAllowed(
     return false;
   }
   if (normalized.startsWith(`${base}/authority`)) {
-    return false;
-  }
-  if (normalized.startsWith(`${base}/shortlist`)) {
     return false;
   }
   if (normalized.startsWith(`${base}/parcels`)) {

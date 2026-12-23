@@ -13,7 +13,7 @@ const {
   getGovernanceService, MockGovernanceService,
   GovernanceMalformedResponseError, GovernanceRequestTimeoutError,
   describeGovernanceRequestError, evaluateCompliance, evaluateConflicts,
-  evaluateGovernanceRisk, explainGovernance, evaluateConsensus, verifyConditions,
+  explainGovernance,
   classifyComplaint, predictWorkflowAnomaly, parseWorkflowAnomalyRequest,
   screenEarlyGovernance, parseEarlyScreeningSeedInput, getAuditReceipt, verifyAuditIntegrity,
 } = loadCommonJs("../src/modules/component-04/services/governanceService.ts");
@@ -191,24 +191,11 @@ test("Conflict evaluation uses the published route with decision snapshots", asy
     assert.equal(result.status, "NoConflicts");
   } finally { global.fetch = original; }
 });
-test("Risk, explanation, consensus, and condition evaluations use validated published DTO responses", async () => {
+test("Explanation evaluations use validated published DTO responses", async () => {
   const original = global.fetch;
   const requests = [];
-  const zeroCounts = {
-    totalExpectedInstitutions: 0, submittedCount: 0, participatingCount: 0, missingCount: 0,
-    approvalCount: 0, rejectionCount: 0, conditionalApprovalCount: 0, abstentionCount: 0,
-    pendingCount: 0, blockingInstitutionCount: 0,
-  };
-  const zeroConditionCounts = {
-    totalConditionsCount: 0, mandatoryConditionsCount: 0, satisfiedMandatoryCount: 0,
-    unsatisfiedMandatoryCount: 0, satisfiedOptionalCount: 0, pendingConditionsCount: 0,
-    missingConditionsCount: 0, expiredConditionsCount: 0,
-  };
   const responses = [
-    ["evaluate-risk", { subjectId: "subject-1", overallRiskScore: 0, severity: "Low", requiresHumanReview: false, disclaimer: "Advisory.", triggeredIndicators: [], evaluationTimestamp: "2026-10-01T00:00:00Z" }],
     ["explain", { explanationId: "explain-1", subjectId: "subject-1", overallSeverity: "Low", requiresHumanReview: false, explanations: [], evaluationTimestamp: "2026-10-01T00:00:00Z", disclaimer: "Advisory." }],
-    ["evaluate-consensus", { consensusEvaluationId: "consensus-1", subjectId: "subject-1", outcome: "InsufficientQuorum", summaryExplanation: "No positions.", recommendedAction: "Review.", ...zeroCounts, quorumSatisfied: false, mandatoryInstitutionsSatisfied: true, consensusThresholdSatisfied: false, evaluationTimestamp: "2026-10-01T00:00:00Z" }],
-    ["verify-conditions", { verificationId: "verification-1", subjectId: "subject-1", outcome: "PendingEvidence", summaryExplanation: "Evidence pending.", recommendedAction: "Review.", ...zeroConditionCounts, conditionStatuses: [], evaluationTimestamp: "2026-10-01T00:00:00Z" }],
   ];
   global.fetch = async (url, init) => {
     const entry = responses.find(([path]) => url.endsWith(`/${path}`));
@@ -218,10 +205,7 @@ test("Risk, explanation, consensus, and condition evaluations use validated publ
   };
   try {
     const request = { actionName: "Demonstration", input: { subjectId: "subject-1" } };
-    assert.equal((await evaluateGovernanceRisk(request)).subjectId, "subject-1");
     assert.equal((await explainGovernance(request)).explanationId, "explain-1");
-    assert.equal((await evaluateConsensus(request)).consensusEvaluationId, "consensus-1");
-    assert.equal((await verifyConditions(request)).verificationId, "verification-1");
     assert.deepEqual(requests.map(({ url }) => url), responses.map(([path]) => `http://governance.test/api/governance-intelligence/${path}`));
     assert.ok(requests.every(({ init }) => init.method === "POST"));
     assert.ok(requests.every(({ init }) => init.body === JSON.stringify(request)));
@@ -230,12 +214,12 @@ test("Risk, explanation, consensus, and condition evaluations use validated publ
 test("Malformed nested evaluation responses fail closed", async () => {
   const original = global.fetch;
   global.fetch = async () => ({ ok: true, json: async () => ({
-    subjectId: "subject-1", overallRiskScore: "not-a-score", severity: "Low", requiresHumanReview: false,
-    disclaimer: "", triggeredIndicators: [], evaluationTimestamp: "2026-10-01T00:00:00Z",
+    explanationId: "explain-1", subjectId: "subject-1", overallSeverity: "Low", requiresHumanReview: "not-a-boolean",
+    explanations: [], evaluationTimestamp: "2026-10-01T00:00:00Z", disclaimer: "",
   }) });
   try {
     await assert.rejects(
-      evaluateGovernanceRisk({ actionName: "Review", input: { subjectId: "subject-1" } }),
+      explainGovernance({ actionName: "Review", input: { subjectId: "subject-1" } }),
       GovernanceMalformedResponseError,
     );
   } finally { global.fetch = original; }
@@ -261,7 +245,7 @@ test("Evaluation timeout aborts the request and reports timeout instead of succe
   };
   try {
     await assert.rejects(
-      evaluateGovernanceRisk({ actionName: "Review", input: { subjectId: "subject-1" } }),
+      explainGovernance({ actionName: "Review", input: { subjectId: "subject-1" } }),
       GovernanceRequestTimeoutError,
     );
   } finally {

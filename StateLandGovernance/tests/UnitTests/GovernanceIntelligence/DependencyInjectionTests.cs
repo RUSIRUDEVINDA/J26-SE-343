@@ -62,10 +62,7 @@ public class DependencyInjectionTests
         services.AddGovernanceIntelligenceInfrastructure(configuration, environment);
         services.AddTransient<EvaluateComplianceCommandHandler>();
         services.AddGovernanceConflictDetection();
-        services.AddGovernanceRiskIntelligence();
         services.AddExplainableGovernanceEngine();
-        services.AddGovernanceConsensusEngine();
-        services.AddConditionalGovernanceVerification();
         services.AddEarlyGovernanceScreening();
 
         // Register the controller itself
@@ -76,14 +73,8 @@ public class DependencyInjectionTests
         var controller = serviceProvider.GetService<GovernanceIntelligenceController>();
         var auditRepository = serviceProvider.GetService<IGovernanceAuditRepository>();
         var evaluationStore = serviceProvider.GetService<IGovernanceEvaluationStore>();
-        var riskEngine = serviceProvider.GetService<IGovernanceRiskEngine>();
-        var riskHandler = serviceProvider.GetService<EvaluateGovernanceRiskCommandHandler>();
         var explanationEngine = serviceProvider.GetService<IExplainableGovernanceEngine>();
         var explanationHandler = serviceProvider.GetService<GenerateGovernanceExplanationCommandHandler>();
-        var consensusEngine = serviceProvider.GetService<IGovernanceConsensusEngine>();
-        var consensusHandler = serviceProvider.GetService<EvaluateGovernanceConsensusCommandHandler>();
-        var verificationEngine = serviceProvider.GetService<IConditionalGovernanceVerificationEngine>();
-        var verificationHandler = serviceProvider.GetService<EvaluateConditionalVerificationCommandHandler>();
         var screeningEngine = serviceProvider.GetService<IEarlyGovernanceScreeningEngine>();
 
         // Assert
@@ -92,14 +83,8 @@ public class DependencyInjectionTests
         Assert.IsType<InMemoryGovernanceAuditRepository>(auditRepository);
         Assert.NotNull(evaluationStore);
         Assert.IsType<InMemoryGovernanceEvaluationStore>(evaluationStore);
-        Assert.NotNull(riskEngine);
-        Assert.NotNull(riskHandler);
         Assert.NotNull(explanationEngine);
         Assert.NotNull(explanationHandler);
-        Assert.NotNull(consensusEngine);
-        Assert.NotNull(consensusHandler);
-        Assert.NotNull(verificationEngine);
-        Assert.NotNull(verificationHandler);
         Assert.NotNull(screeningEngine);
         Assert.IsType<EarlyGovernanceScreeningEngine>(screeningEngine);
     }

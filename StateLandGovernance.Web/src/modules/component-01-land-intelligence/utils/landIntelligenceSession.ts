@@ -42,11 +42,20 @@ const TOKEN_KEYS: Record<
 };
 
 function apiBaseUrl(): string {
-  const base = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "");
-  if (!base) {
-    throw new Error("NEXT_PUBLIC_API_BASE_URL is not configured.");
+  const configured = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "")
+    .replace("http://127.0.0.1:", "http://localhost:");
+  if (configured) {
+    return configured;
   }
-  return base;
+  if (
+    process.env.NODE_ENV === "development" ||
+    (typeof window !== "undefined" &&
+      (window.location.hostname === "localhost" ||
+        window.location.hostname === "127.0.0.1"))
+  ) {
+    return "http://localhost:5264";
+  }
+  throw new Error("NEXT_PUBLIC_API_BASE_URL is not configured.");
 }
 
 function readToken(storageKey: string): string | null {

@@ -141,11 +141,12 @@ Copy `.env.example` to `.env`:
 cp .env.example .env
 ```
 Key configuration parameters:
-- `PORT`: HTTP port for REST API (default: `8082`).
+- `PORT`: HTTP port for REST API (default: `8550`).
 - `BESU_RPC_URL`: JSON-RPC URL for Besu node (default: `http://localhost:8545`).
-- `CONTRACT_ADDRESS`: Deployed `GovernanceAuditRegistry` contract address.
-- `PRIVATE_KEY`: Submitter account private key with `SUBMITTER_ROLE` permissions (use development-only key in dev environments).
-- `CHAIN_ID`: `1337` (matching QBFT `genesis.json`).
+- `REGISTRY_CONTRACT_ADDRESS`: Deployed `GovernanceAuditRegistry` contract address.
+- `BESU_PRIVATE_KEY`: Submitter account private key with `SUBMITTER_ROLE` permissions. No default is embedded; if it is unset in `besu` mode the service reports the ledger as Unavailable (fail-closed).
+- `BLOCKCHAIN_MODE`: `besu` (default) or `mock` (in-memory ledger for development without a node).
+- `BESU_CHAIN_ID`: `1337` (matching QBFT `genesis.json`).
 
 ### Running Tests
 ```bash
@@ -156,7 +157,7 @@ go test -v ./...
 ```bash
 go run cmd/api/main.go
 ```
-The service will start listening on `http://localhost:8082`.
+The service will start listening on `http://localhost:8550`.
 
 ---
 
@@ -167,7 +168,7 @@ In `StateLandGovernance/src/Api/appsettings.json`:
 ```json
 {
   "Blockchain": {
-    "ServiceBaseUrl": "http://localhost:8082",
+    "ServiceBaseUrl": "http://localhost:8550",
     "TimeoutSeconds": 15,
     "EnableAutomaticAnchoring": true,
     "OutboxPollingIntervalSeconds": 10,

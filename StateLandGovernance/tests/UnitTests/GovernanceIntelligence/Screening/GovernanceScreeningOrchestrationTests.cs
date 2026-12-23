@@ -30,7 +30,7 @@ public class GovernanceScreeningOrchestrationTests
             Province = "DEVELOPMENT_MOCK_PROVINCE_A", District = "DEVELOPMENT_MOCK_DISTRICT", DivisionalSecretariat = "DEVELOPMENT_MOCK_DS",
             ParcelId = "de4c0000-0000-4000-8000-000000000034", CadastralNumber = "DEVELOPMENT-MOCK-12A-001",
             VerifiedLegalDisputeFlag = false, UnauthorizedOccupationFlag = false, ObjectionReceivedFlag = false,
-            FamilyOrInheritanceClaimFlag = false, DocumentedPriorActivityFlag = false,
+            FamilyOrInheritanceClaimFlag = false, DocumentedPriorActivityFlag = false, UnauthorizedConstructionFlag = null /* no field survey supplied */,
             ContemporaneousComplaints = [], ConcurrentApplications = [], FinancialAssessmentReference = null,
             DocumentReferences = [new("SyntheticResearchProposal", "SYNTHETIC RESEARCH TEST ONLY", "SYNTHETIC_TEST_NOT_A_STORAGE_RECORD", 8, "investment_amount")],
             SpatialEvidence = original.SpatialEvidence! with {

@@ -9,10 +9,7 @@ import {
 } from "react";
 import { LoadingState } from "@/shared/components/LoadingState";
 import { PageLayout } from "@/shared/components/PageLayout";
-import {
-  LAND_INTELLIGENCE_BASE,
-  landIntelligenceFullNavItems,
-} from "@/shared/constants/navigation";
+import { LAND_INTELLIGENCE_BASE } from "@/shared/constants/navigation";
 import {
   ensureApplicantAccessToken,
   ensureAuthorityAccessToken,
@@ -22,6 +19,7 @@ import type { LandIntelligenceMockRole } from "../utils/mockLandIntelligenceAuth
 import {
   ensureMockLandIntelligenceSessionForPath,
   isLandIntelligencePathAllowed,
+  landIntelligenceNavItemsForRole,
   mockLandIntelligenceHome,
   readMockLandIntelligenceSession,
   subscribeMockLandIntelligenceAuth,
@@ -108,7 +106,7 @@ export function LandIntelligenceAuthGate({ children }: { children: ReactNode }) 
     <PageLayout
       showSidebar
       showDevelopmentSessionBar={false}
-      navigationItems={landIntelligenceFullNavItems()}
+      navigationItems={landIntelligenceNavItemsForRole(session.role)}
       navigationLabel="Land Intelligence navigation"
       navigationBasePath={LAND_INTELLIGENCE_BASE}
       appendResearchDemoNav={false}

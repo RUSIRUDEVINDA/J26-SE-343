@@ -42,6 +42,5 @@ public static class LeaseFileWorkspaceInfrastructureExtensions
         await using var scope = host.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<LeaseFileWorkspaceDbContext>();
         await db.Database.MigrateAsync(cancellationToken);
-        await LeaseFileWorkspaceSeeder.SeedAsync(db, cancellationToken);
     }
 }

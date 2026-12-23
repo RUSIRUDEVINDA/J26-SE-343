@@ -64,12 +64,12 @@ const GET_STARTED = [
     icon: "01",
   },
   {
-    href: "/land-intelligence/parcels",
-    title: "Parcel catalog",
+    href: "/land-intelligence/shortlist",
+    title: "Saved parcels",
     description:
-      "Browse indexed parcels, cadastral references, and source-reported attributes.",
+      "Compare parcels you saved from search results before expressing preliminary lease interest.",
     variant: "secondary" as const,
-    cta: "Open catalog",
+    cta: "View shortlist",
     icon: "02",
   },
 ];

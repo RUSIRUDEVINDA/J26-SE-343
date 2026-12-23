@@ -150,10 +150,7 @@ builder.Services.Replace(
 
 builder.Services.AddTransient<EvaluateComplianceCommandHandler>();
 builder.Services.AddGovernanceConflictDetection();
-builder.Services.AddGovernanceRiskIntelligence();
 builder.Services.AddExplainableGovernanceEngine();
-builder.Services.AddGovernanceConsensusEngine();
-builder.Services.AddConditionalGovernanceVerification();
 builder.Services.AddEarlyGovernanceScreening();
 builder.Services.AddLeaseApprovalTimingMonitoring();
 builder.Services.AddGovernanceScreeningOrchestration();
@@ -550,8 +547,13 @@ app.Use(async (context, next) =>
 
     if (accounts.Enabled)
     {
+        // Block the legacy LI session mint only when the portal auth server is enabled.
+        // LocalDevelopmentSignIn still needs research-demo sessions for Land Intelligence.
         if (
-            context.Request.Path.Equals(
+            context.RequestServices
+                .GetRequiredService<IConfiguration>()
+                .GetValue<bool>("PortalAuthentication:Enabled")
+            && context.Request.Path.Equals(
                 "/api/v1/land/auth/session",
                 StringComparison.OrdinalIgnoreCase
             )

@@ -27,6 +27,11 @@ export const component01NavItems: NavItem[] = [
     primary: true,
   },
   {
+    label: "Saved parcels",
+    href: `${LAND_INTELLIGENCE_BASE}/shortlist`,
+    icon: "★",
+  },
+  {
     label: "Parcel Intelligence",
     href: `${LAND_INTELLIGENCE_BASE}/parcels`,
     icon: "▤",
@@ -163,35 +168,59 @@ export const workflowGovernanceNavItems: NavItem[] = [
   ...officerWorkflowNavItems,
 ];
 
-export const moduleLandingLinks = [
+export type ModuleLandingLink = {
+  id: string;
+  title: string;
+  href: string;
+  available: boolean;
+  description: string;
+  highlights?: string[];
+};
+
+export const moduleLandingLinks: ModuleLandingLink[] = [
   {
     id: "component-01",
     title: "Land Intelligence and Spatial Recommendation",
     href: LAND_INTELLIGENCE_BASE,
     available: true,
+    description:
+      "Ranked parcel search, cadastral intelligence, and preliminary lease-interest workflows for applicants, officers, and authority (research demo).",
+    highlights: ["Spatial search", "Lease interest"],
   },
   {
     id: "component-02",
     title: "Financial Intelligence & Proposal Support",
     href: "/component-02",
     available: true,
+    description:
+      "Financial assessment and proposal design preview for lease economics and supporting analysis.",
+    highlights: ["Preview"],
   },
   {
     id: "lease-file-workspace",
     title: "Lease File Workspace",
     href: `${LEASE_FILE_WORKSPACE_BASE}/file-search`,
     available: true,
+    description:
+      "Divisional Secretariat long-term lease file workflow — search, official checklists, agency clearances, and procedure progress.",
+    highlights: ["DS intake", "Checklists"],
   },
   {
     id: "component-03",
     title: "Workflow Governance",
     href: "/component-03",
     available: true,
+    description:
+      "Case intake, OCR fact extraction, human verification, and institutional workflow tracking.",
+    highlights: ["OCR", "Case queue"],
   },
   {
     id: "component-04",
     title: "Governance Intelligence",
     href: "/component-04",
     available: true,
+    description:
+      "Governance intelligence, conflict checks, and screening oversight for regulatory assessments.",
+    highlights: ["Conflict checks"],
   },
 ];

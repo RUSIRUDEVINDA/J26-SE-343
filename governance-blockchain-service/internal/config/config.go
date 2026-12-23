@@ -39,7 +39,7 @@ func Load() *Config {
 		Port:            port,
 		BesuRPCURL:      getEnv("BESU_RPC_URL", "http://127.0.0.1:8545"),
 		ContractAddress: contractAddr,
-		PrivateKeyHex:   getEnv("BESU_PRIVATE_KEY", "8f2a55949038a9610f50fb23b5883af3b4ecb3c3bb792cbcefbd1542c692be63"),
+		PrivateKeyHex:   getEnv("BESU_PRIVATE_KEY", ""), // no embedded default: the submitter key must come from the environment
 		ChainID:         chainID,
 		BlockchainMode:  blockchainMode,
 		SimulateOffline: simulateOffline,

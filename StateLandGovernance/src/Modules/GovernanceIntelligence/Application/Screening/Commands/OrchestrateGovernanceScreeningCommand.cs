@@ -101,7 +101,8 @@ public sealed class OrchestrateGovernanceScreeningCommandHandler
 
         if (existing is not null)
         {
-            return existing;
+            // Same snapshot: return the stored assessment and mark it as reused (it is not re-evaluated or re-saved).
+            return existing with { WasReused = true };
         }
 
         var evaluatedAtUtc = _timeProvider.GetUtcNow();
@@ -148,7 +149,8 @@ public sealed class OrchestrateGovernanceScreeningCommandHandler
         {
             if (consolidatedFindings.Any(f => f.IsBlocking)) overallStatus = "Blocked";
             else if (regulatoryResult.Status == ComplianceStatus.InsufficientInformation ||
-                regulatoryResult.Findings.Any(f => f.Status == RuleResultStatus.InsufficientInformation)) overallStatus = "InsufficientInformation";
+                regulatoryResult.Findings.Any(f => f.Status == RuleResultStatus.InsufficientInformation) ||
+                string.Equals(earlySection.Status, "InsufficientInformation", StringComparison.OrdinalIgnoreCase)) overallStatus = "InsufficientInformation";
         }
         var officerRecommendation = GenerateOfficerRecommendation(overallStatus, requiredConditions, earlySection.ReferralRecommended);
 
@@ -368,7 +370,7 @@ public sealed class OrchestrateGovernanceScreeningCommandHandler
                     proposedUse: conc.ProposedUse,
                     effectiveFrom: conc.SubmittedAtUtc.UtcDateTime,
                     effectiveTo: conc.SubmittedAtUtc.UtcDateTime.AddYears(10),
-                    regulatoryReference: "Crown Lands Ordinance",
+                    regulatoryReference: "State Lands Ordinance",
                     incompatibleRegulatoryReferences: null,
                     mandateKey: "StateLandLeasing",
                     mandateMode: "Exclusive",
@@ -469,23 +471,27 @@ public sealed class OrchestrateGovernanceScreeningCommandHandler
         findings.Add(new ConsolidatedFindingDto(
             Dimension: "Conflict",
             ItemName: "Applicant Eligibility",
-            Status: "Clear",
-            Details: "Applicant identity and business registration are eligible for review.",
+            Status: "InsufficientInformation",
+            Details: "Applicant eligibility is not assessed by this screening and no eligibility evidence was supplied. The officer confirms it separately.",
             IsBlocking: false,
             RequiresHumanReview: false,
             EvidenceReference: input.ApplicantName,
             SourceAuthorityOrRule: "Land Commissioner General Eligibility Guidelines"
         ));
 
+        // Allocation route. Extent alone does not decide whether competitive bidding applies:
+        // standard leases follow the State Land Regulation 21(2) application and Gazette-notice route
+        // (no tender or extent threshold appears in those notices), while competitive bidding is directed
+        // case by case by Cabinet for State-agency land. The route is not captured by this screening.
         findings.Add(new ConsolidatedFindingDto(
             Dimension: "Conflict",
-            ItemName: "Tender Competition",
-            Status: input.ExtentHectares > 10.0m ? "RequiresReview" : "Clear",
-            Details: input.ExtentHectares > 10.0m ? "Extent exceeds 10 hectares; competitive public tender inquiry recommended." : "Within direct allocation discretionary extent.",
+            ItemName: "Allocation Route",
+            Status: "InsufficientInformation",
+            Details: "The allocation route (Regulation 21(2) application or Cabinet-directed competitive bidding) is not recorded in this screening and is not inferred from extent. The Land Commissioner's office confirms it.",
             IsBlocking: false,
-            RequiresHumanReview: input.ExtentHectares > 10.0m,
+            RequiresHumanReview: false,
             EvidenceReference: $"{input.ExtentHectares} ha",
-            SourceAuthorityOrRule: "State Land Allocation Competitive Policy"
+            SourceAuthorityOrRule: "State Land Regulation 21(2) Gazette notices; Cabinet decisions on competitive bidding for State land"
         ));
 
         return (conflicts, section, findings);
@@ -498,59 +504,36 @@ public sealed class OrchestrateGovernanceScreeningCommandHandler
             DateTimeOffset evaluationTimestamp,
             CancellationToken cancellationToken)
     {
+        // A flag is evidence only when it was actually supplied. null means "not checked" and is recorded as
+        // Unverified, so missing evidence can never be read as "verified absent".
+        // The reference for a recorded flag is the verified-fact snapshot it came from, not an invented search label.
+        var snapshotReference = $"VERIFIED-FACT-SNAPSHOT:{input.VerifiedFactSnapshotId:D}";
+        EarlyGovernanceIndicatorRecord FlagIndicator(
+            EarlyGovernanceIndicatorType type, bool? flag, string presentReference, DateTimeOffset recordedAt) =>
+            new(
+                type,
+                flag is null ? EarlyGovernanceEvidenceState.Unverified
+                    : flag.Value ? EarlyGovernanceEvidenceState.VerifiedPresent : EarlyGovernanceEvidenceState.VerifiedAbsent,
+                flag is null ? null : flag.Value ? presentReference : snapshotReference,
+                recordedAt);
+
         var domainIndicators = new List<EarlyGovernanceIndicatorRecord>
         {
-            // 1. Legal dispute
-            new(
-                EarlyGovernanceIndicatorType.LegalDispute,
-                input.VerifiedLegalDisputeFlag ? EarlyGovernanceEvidenceState.VerifiedPresent : EarlyGovernanceEvidenceState.VerifiedAbsent,
-                input.VerifiedLegalDisputeFlag ? "COURT-REF-DISPUTE" : "COURT-SEARCH-CLEAR",
-                evaluationTimestamp
-            ),
-            // 2. Unauthorized occupation
-            new(
-                EarlyGovernanceIndicatorType.UnauthorizedOccupation,
-                input.UnauthorizedOccupationFlag ? EarlyGovernanceEvidenceState.VerifiedPresent : EarlyGovernanceEvidenceState.VerifiedAbsent,
-                input.UnauthorizedOccupationFlag ? "FIELD-INSPECTION-OCCUPATION" : "FIELD-INSPECTION-CLEAR",
-                evaluationTimestamp
-            ),
-            // 3. Unauthorized construction
-            new(
-                EarlyGovernanceIndicatorType.UnauthorizedConstruction,
-                EarlyGovernanceEvidenceState.VerifiedAbsent,
-                "PHYSICAL-SURVEY-CLEAR",
-                evaluationTimestamp
-            ),
-            // 4. Family / inheritance claims
-            new(
-                EarlyGovernanceIndicatorType.FamilyOrInheritanceClaim,
-                input.FamilyOrInheritanceClaimFlag ? EarlyGovernanceEvidenceState.VerifiedPresent : EarlyGovernanceEvidenceState.VerifiedAbsent,
-                input.FamilyOrInheritanceClaimFlag ? "LAND-SETTLEMENT-CLAIM" : "TITLE-SEARCH-CLEAR",
-                evaluationTimestamp
-            ),
-            // 5. Multiple claimants
+            FlagIndicator(EarlyGovernanceIndicatorType.LegalDispute, input.VerifiedLegalDisputeFlag, "COURT-REF-DISPUTE", evaluationTimestamp),
+            FlagIndicator(EarlyGovernanceIndicatorType.UnauthorizedOccupation, input.UnauthorizedOccupationFlag, "FIELD-INSPECTION-OCCUPATION", evaluationTimestamp),
+            FlagIndicator(EarlyGovernanceIndicatorType.UnauthorizedConstruction, input.UnauthorizedConstructionFlag, "FIELD-INSPECTION-CONSTRUCTION", evaluationTimestamp),
+            FlagIndicator(EarlyGovernanceIndicatorType.FamilyOrInheritanceClaim, input.FamilyOrInheritanceClaimFlag, "LAND-SETTLEMENT-CLAIM", evaluationTimestamp),
+            // Multiple claimants: an empty list is a recorded "none"; a missing list is "not checked".
             new(
                 EarlyGovernanceIndicatorType.MultipleClaimants,
-                (input.ConcurrentApplications != null && input.ConcurrentApplications.Count > 0)
-                    ? EarlyGovernanceEvidenceState.VerifiedPresent
+                input.ConcurrentApplications is null ? EarlyGovernanceEvidenceState.Unverified
+                    : input.ConcurrentApplications.Count > 0 ? EarlyGovernanceEvidenceState.VerifiedPresent
                     : EarlyGovernanceEvidenceState.VerifiedAbsent,
-                input.ConcurrentApplications?.FirstOrDefault()?.ConcurrentCaseId ?? "CLAIMANT-REGISTRY-CLEAR",
-                evaluationTimestamp
-            ),
-            // 6. Unresolved objection
-            new(
-                EarlyGovernanceIndicatorType.UnresolvedObjection,
-                input.ObjectionReceivedFlag ? EarlyGovernanceEvidenceState.VerifiedPresent : EarlyGovernanceEvidenceState.VerifiedAbsent,
-                input.ObjectionReceivedFlag ? "DS-OBJECTION-RECORD" : "PUBLIC-NOTICE-CLEAR",
-                evaluationTimestamp
-            ),
-            // 7. Previous illegal land activity
-            new(
-                EarlyGovernanceIndicatorType.PreviousIllegalLandActivity,
-                input.DocumentedPriorActivityFlag ? EarlyGovernanceEvidenceState.VerifiedPresent : EarlyGovernanceEvidenceState.VerifiedAbsent,
-                input.DocumentedPriorActivityFlag ? "PRIOR-ACTIVITY-RECORD" : "LAND-LEDGER-CLEAR",
-                evaluationTimestamp
-            )
+                input.ConcurrentApplications is null ? null
+                    : input.ConcurrentApplications.FirstOrDefault()?.ConcurrentCaseId ?? snapshotReference,
+                evaluationTimestamp),
+            FlagIndicator(EarlyGovernanceIndicatorType.UnresolvedObjection, input.ObjectionReceivedFlag, "DS-OBJECTION-RECORD", evaluationTimestamp),
+            FlagIndicator(EarlyGovernanceIndicatorType.PreviousIllegalLandActivity, input.DocumentedPriorActivityFlag, "PRIOR-ACTIVITY-RECORD", evaluationTimestamp)
         };
 
         var screeningInput = new EarlyGovernanceScreeningInput(input.CaseId, input.ProposalVersion, domainIndicators);
@@ -618,7 +601,8 @@ public sealed class OrchestrateGovernanceScreeningCommandHandler
             Status: resultDto.OverallStatus,
             IndicatorsCount: domainIndicators.Count,
             ReferralRecommended: recommendReferral,
-            ReferralReason: referralReason
+            ReferralReason: referralReason,
+            Indicators: indicatorDtos
         );
 
         var findings = new List<ConsolidatedFindingDto>();
