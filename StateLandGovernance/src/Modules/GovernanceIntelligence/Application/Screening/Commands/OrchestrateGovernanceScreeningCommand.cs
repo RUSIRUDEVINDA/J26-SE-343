@@ -132,6 +132,10 @@ public sealed class OrchestrateGovernanceScreeningCommandHandler
         // 6. Consolidated Synthesis & Recommendation
         var consolidatedFindings = new List<ConsolidatedFindingDto>();
         consolidatedFindings.AddRange(regulatoryFindings);
+        // Lease checks sit beside the approved catalogue; they are advisory and never block.
+        var leaseFindings = effectivePolicy == null ? Array.Empty<ConsolidatedFindingDto>()
+            : StateLandLeaseRules.Evaluate(input.LeaseFacts, input.ExtentHectares, input.LeaseDurationYears);
+        consolidatedFindings.AddRange(leaseFindings);
         consolidatedFindings.AddRange(conflictFindings);
         consolidatedFindings.AddRange(earlyFindings);
 
@@ -150,7 +154,10 @@ public sealed class OrchestrateGovernanceScreeningCommandHandler
             if (consolidatedFindings.Any(f => f.IsBlocking)) overallStatus = "Blocked";
             else if (regulatoryResult.Status == ComplianceStatus.InsufficientInformation ||
                 regulatoryResult.Findings.Any(f => f.Status == RuleResultStatus.InsufficientInformation) ||
+                leaseFindings.Any(f => f.Status == StateLandLeaseRules.Insufficient) ||
                 string.Equals(earlySection.Status, "InsufficientInformation", StringComparison.OrdinalIgnoreCase)) overallStatus = "InsufficientInformation";
+            else if (leaseFindings.Any(f => f.Status == StateLandLeaseRules.RequiresReview) && overallStatus != "Blocked")
+                overallStatus = "RecommendedWithConditions";
         }
         var officerRecommendation = GenerateOfficerRecommendation(overallStatus, requiredConditions, earlySection.ReferralRecommended);
 
@@ -356,32 +363,8 @@ public sealed class OrchestrateGovernanceScreeningCommandHandler
             }
         }
 
-        // Add concurrent applications
-        if (input.ConcurrentApplications != null)
-        {
-            foreach (var conc in input.ConcurrentApplications)
-            {
-                snapshots.Add(new GovernanceDecisionSnapshot(
-                    decisionId: $"CONC-{conc.ConcurrentCaseId}",
-                    subjectId: input.ParcelId,
-                    institutionName: "Divisional Secretariat",
-                    authorityLevel: "Local",
-                    decisionType: "Approval",
-                    proposedUse: conc.ProposedUse,
-                    effectiveFrom: conc.SubmittedAtUtc.UtcDateTime,
-                    effectiveTo: conc.SubmittedAtUtc.UtcDateTime.AddYears(10),
-                    regulatoryReference: "State Lands Ordinance",
-                    incompatibleRegulatoryReferences: null,
-                    mandateKey: "StateLandLeasing",
-                    mandateMode: "Exclusive",
-                    landUseCode: conc.ProposedUse,
-                    incompatibleLandUseCodes: null,
-                    applicantId: conc.ApplicantName,
-                    parcelGeometry: null,
-                    recordStatus: conc.WorkflowStatus
-                ));
-            }
-        }
+        // Pending applications are deliberately not compared here: an application is not an approval, so it cannot be a
+        // duplicate allocation. They are reported by the "Concurrent Applications" and MultipleClaimants findings.
 
         var conflicts = _conflictEngine.DetectConflicts(snapshots, evaluationTimestamp);
 
@@ -508,6 +491,8 @@ public sealed class OrchestrateGovernanceScreeningCommandHandler
         // Unverified, so missing evidence can never be read as "verified absent".
         // The reference for a recorded flag is the verified-fact snapshot it came from, not an invented search label.
         var snapshotReference = $"VERIFIED-FACT-SNAPSHOT:{input.VerifiedFactSnapshotId:D}";
+        // Point at the evidence actually supplied; never invent a court, inspection or objection record number.
+        var evidenceSourceReference = input.EvidenceVersion is null ? snapshotReference : $"GOVERNANCE-EVIDENCE:{input.EvidenceVersion}";
         EarlyGovernanceIndicatorRecord FlagIndicator(
             EarlyGovernanceIndicatorType type, bool? flag, string presentReference, DateTimeOffset recordedAt) =>
             new(
@@ -519,10 +504,10 @@ public sealed class OrchestrateGovernanceScreeningCommandHandler
 
         var domainIndicators = new List<EarlyGovernanceIndicatorRecord>
         {
-            FlagIndicator(EarlyGovernanceIndicatorType.LegalDispute, input.VerifiedLegalDisputeFlag, "COURT-REF-DISPUTE", evaluationTimestamp),
-            FlagIndicator(EarlyGovernanceIndicatorType.UnauthorizedOccupation, input.UnauthorizedOccupationFlag, "FIELD-INSPECTION-OCCUPATION", evaluationTimestamp),
-            FlagIndicator(EarlyGovernanceIndicatorType.UnauthorizedConstruction, input.UnauthorizedConstructionFlag, "FIELD-INSPECTION-CONSTRUCTION", evaluationTimestamp),
-            FlagIndicator(EarlyGovernanceIndicatorType.FamilyOrInheritanceClaim, input.FamilyOrInheritanceClaimFlag, "LAND-SETTLEMENT-CLAIM", evaluationTimestamp),
+            FlagIndicator(EarlyGovernanceIndicatorType.LegalDispute, input.VerifiedLegalDisputeFlag, evidenceSourceReference, evaluationTimestamp),
+            FlagIndicator(EarlyGovernanceIndicatorType.UnauthorizedOccupation, input.UnauthorizedOccupationFlag, evidenceSourceReference, evaluationTimestamp),
+            FlagIndicator(EarlyGovernanceIndicatorType.UnauthorizedConstruction, input.UnauthorizedConstructionFlag, evidenceSourceReference, evaluationTimestamp),
+            FlagIndicator(EarlyGovernanceIndicatorType.FamilyOrInheritanceClaim, input.FamilyOrInheritanceClaimFlag, evidenceSourceReference, evaluationTimestamp),
             // Multiple claimants: an empty list is a recorded "none"; a missing list is "not checked".
             new(
                 EarlyGovernanceIndicatorType.MultipleClaimants,
@@ -532,8 +517,8 @@ public sealed class OrchestrateGovernanceScreeningCommandHandler
                 input.ConcurrentApplications is null ? null
                     : input.ConcurrentApplications.FirstOrDefault()?.ConcurrentCaseId ?? snapshotReference,
                 evaluationTimestamp),
-            FlagIndicator(EarlyGovernanceIndicatorType.UnresolvedObjection, input.ObjectionReceivedFlag, "DS-OBJECTION-RECORD", evaluationTimestamp),
-            FlagIndicator(EarlyGovernanceIndicatorType.PreviousIllegalLandActivity, input.DocumentedPriorActivityFlag, "PRIOR-ACTIVITY-RECORD", evaluationTimestamp)
+            FlagIndicator(EarlyGovernanceIndicatorType.UnresolvedObjection, input.ObjectionReceivedFlag, evidenceSourceReference, evaluationTimestamp),
+            FlagIndicator(EarlyGovernanceIndicatorType.PreviousIllegalLandActivity, input.DocumentedPriorActivityFlag, evidenceSourceReference, evaluationTimestamp)
         };
 
         var screeningInput = new EarlyGovernanceScreeningInput(input.CaseId, input.ProposalVersion, domainIndicators);

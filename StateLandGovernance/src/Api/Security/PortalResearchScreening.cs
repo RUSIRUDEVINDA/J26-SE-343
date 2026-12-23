@@ -41,6 +41,7 @@ public sealed class PortalResearchPolicy(IComplianceRuleCatalogue catalogue,ICon
    Guid.TryParse(context.Request.RouteValues["caseId"]?.ToString(),out var caseId) &&
    ((caseId==PortalResearchEvidence.ResearchCase && context.User.HasClaim("development_account","research")) ||
     (caseId==PortalResearchEvidence.ManualProposalCase && context.User.HasClaim("development_account","reviewtest")) ||
+    (caseId==C1ResearchScreeningEvidence.TwelveAcreCase && context.User.HasClaim("development_account","research")) ||
     (context.Items["UploadedSyntheticScreeningCase"] is Guid uploadedCase && uploadedCase==caseId)) &&
    context.User.HasClaim("authority_case_id",caseId.ToString("D")))
   {

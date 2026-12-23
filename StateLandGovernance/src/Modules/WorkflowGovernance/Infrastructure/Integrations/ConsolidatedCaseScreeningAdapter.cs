@@ -176,7 +176,8 @@ public sealed class ConsolidatedCaseScreeningAdapter(HttpClient http, IOptions<C
             facts["district"], facts["divisional_secretariat_division"], parcelEvidence.Province, references,
             governance.VerifiedLegalDisputeFlag.Value, governance.UnauthorizedOccupationFlag.Value,
             governance.ObjectionReceivedFlag.Value, governance.FamilyOrInheritanceClaimFlag.Value, governance.DocumentedPriorActivityFlag.Value,
-            governance.ContemporaneousComplaints, governance.FinancialAssessmentReference, parcelEvidence, governance.ConcurrentApplications);
+            governance.ContemporaneousComplaints, governance.FinancialAssessmentReference, parcelEvidence, governance.ConcurrentApplications,
+            LeaseFacts: governance.LeaseFacts);
         return JsonSerializer.Serialize(input, Json);
     }
 
@@ -219,6 +220,6 @@ public sealed record GovernanceEvidence(string SourceReference, bool? VerifiedLe
     bool? UnauthorizedOccupationFlag, bool? ObjectionReceivedFlag, bool? FamilyOrInheritanceClaimFlag,
     bool? DocumentedPriorActivityFlag, IReadOnlyList<ScreeningComplaintEvidenceDto>? ContemporaneousComplaints,
     IReadOnlyList<ConcurrentApplicationEvidenceDto>? ConcurrentApplications,
-    string? ZoningArea = null, string? FinancialAssessmentReference = null);
+    string? ZoningArea = null, string? FinancialAssessmentReference = null, StateLandLeaseFactsDto? LeaseFacts = null);
 public sealed record SpatialReviewEvidence(string SourceReference, bool? HasOverlappingParcels,
     IReadOnlyList<C1AdjacentLeaseEvidenceDto>? AdjacentLeases, IReadOnlyList<C1SpatialConstraintItemDto>? SpatialConstraints);

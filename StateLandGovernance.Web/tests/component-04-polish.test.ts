@@ -38,13 +38,18 @@ test("Saved workflow result keeps only the disabled governance handoff in its ac
  assert.doesNotMatch(html,/Open Saved Report/);
  assert.match(html,/model&#x27;s reference workflows/);
 });
-test("Workflow duration display warns only outside the one-week and two-calendar-month boundaries",()=>{
+test("Workflow duration display recommends review only outside the 14 to 60 day boundaries",()=>{
  const timeline=(first:string,last:string)=>({eventTimeZone:"Asia/Colombo",events:[{timestamp:first},{timestamp:last}]});
- assert.deepEqual(assessWorkflowDuration(timeline("2026-02-01T09:00:00+05:30","2026-02-07T08:00:00+05:30"),6.96),{status:"warning-short",message:"Warning: the recorded workflow completed in less than one week."});
- assert.deepEqual(assessWorkflowDuration(timeline("2026-01-31T09:00:00+05:30","2026-03-31T09:00:00+05:30"),59),{status:"acceptable",message:"The recorded workflow duration is acceptable."});
- assert.deepEqual(assessWorkflowDuration(timeline("2026-01-31T09:00:00+05:30","2026-04-01T09:00:00+05:30"),60),{status:"warning-long",message:"Warning: the recorded workflow took more than two calendar months."});
- const html=renderToStaticMarkup(createElement(MeasuredWorkflowFeatures,{result:{eventCount:2,elapsedDays:60,maxGapHours:1440,meanGapHours:1440,uniqueActivities:2,repeatedActivityCount:0,resourceHandoffs:1,institutionSwitches:1,distinctResources:2,modelVersion:"v1",anomalyScore:.67,threshold:.57,inputSha256:"input"},timeline:timeline("2026-01-31T09:00:00+05:30","2026-04-01T09:00:00+05:30")}));
- assert.match(html,/Warning: the recorded workflow took more than two calendar months\./);
+ const t=timeline("2026-02-01T09:00:00+05:30","2026-03-01T09:00:00+05:30");
+ assert.deepEqual(assessWorkflowDuration(t,13.99),{status:"warning-short",message:"Review recommended: the recorded workflow took less than 14 days. This is an advisory signal, not a finding of misconduct."});
+ assert.equal(assessWorkflowDuration(t,14)?.status,"acceptable");
+ assert.deepEqual(assessWorkflowDuration(t,30),{status:"acceptable",message:"The recorded workflow duration is within the expected 14 to 60 day range."});
+ assert.equal(assessWorkflowDuration(t,60)?.status,"acceptable");
+ assert.deepEqual(assessWorkflowDuration(t,60.5),{status:"warning-long",message:"Review recommended: the recorded workflow took more than 60 days. This is an advisory signal, not a finding of misconduct."});
+ assert.equal(assessWorkflowDuration(undefined,30),null);
+ assert.equal(assessWorkflowDuration(timeline("2026-02-01T09:00:00+05:30","2026-02-02T09:00:00+05:30"),-1),null);
+ const html=renderToStaticMarkup(createElement(MeasuredWorkflowFeatures,{result:{eventCount:2,elapsedDays:74,maxGapHours:1776,meanGapHours:1776,uniqueActivities:2,repeatedActivityCount:0,resourceHandoffs:1,institutionSwitches:1,distinctResources:2,modelVersion:"v1",anomalyScore:.67,threshold:.57,inputSha256:"input"},timeline:timeline("2026-01-31T09:00:00+05:30","2026-04-15T09:00:00+05:30")}));
+ assert.match(html,/Review recommended: the recorded workflow took more than 60 days\./);
  assert.match(html,/<section class="durationCard"[^>]*><h4>Workflow duration<\/h4>/);
- assert.match(html,/Timing guide: a recorded workflow is acceptable when it takes at least one week and no more than two calendar months\./);
+ assert.match(html,/Timing guide: a recorded workflow is within the expected range when it takes from 14 to 60 days\./);
 });

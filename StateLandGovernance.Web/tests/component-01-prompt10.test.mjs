@@ -144,7 +144,7 @@ test("closed statuses and unavailable messages", () => {
   assert.equal(isClosedLeaseInterestStatus(8), true);
   assert.equal(isClosedLeaseInterestStatus(6), false);
   assert.match(unavailableValuationMessage(5), /closed/);
-  assert.match(unavailableValuationMessage(3), /referred to the authority/);
+  assert.match(unavailableValuationMessage(3), /awaiting valuation/);
 });
 
 test("partitionValuationsByLatest treats the first row as current", () => {
