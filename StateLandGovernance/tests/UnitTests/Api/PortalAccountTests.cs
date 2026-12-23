@@ -35,7 +35,7 @@ public sealed class PortalAccountTests
     public void DemoProfiles_PreserveKnownActorIdsWithoutCaseGrantsOrPasswordMaterial()
     {
         var profiles = DemoAccountProfiles.Create();
-        Assert.Equal(9, profiles.Length);
+        Assert.Equal(14, profiles.Length);
         Assert.Equal(profiles.Length, profiles.Select(x => x["ActorId"]).Distinct().Count());
         Assert.Equal("44fe5f4d-c935-531d-9097-2f1a14bdada8", profiles.Single(x => x["Username"] == "ds")["ActorId"]);
         foreach (var profile in profiles)
