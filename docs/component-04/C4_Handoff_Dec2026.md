@@ -25,6 +25,7 @@ Commit `44e92e3` holds patches 1 to 5. Patches 6 and 7, the web changes, the blo
 - Blockchain: keep Hyperledger Besu (QBFT) with Solidity `GovernanceAuditRegistry`; this deviates from the proposal's Fabric. Dr. Dinuka said to use the suitable one. Supervisor acknowledgement still to be recorded.
 - Anomaly: v2 candidate feature set "D_compact_structure" (8 features) is an experiment, not adopted. Test accuracy v1 86.1%, v2 88.0%. Precision and recall targets (P >= 0.80, R >= 0.85) are not met by either (v2: P 0.742, R 0.821). Data are synthetic scenario labels; the test split was viewed before.
 - `.gitignore` is left as the owner has it (it ignores `.claude` and `CLAUDE.md`); do not change it.
+- Duration rule (`workflow_duration_rule_v1`): a completed case that takes more than 60 days or fewer than 14 days from first to last event recommends review. Limits are strict (exactly 14 or 60 is in range). Confirmed by the study owner's officers and supervisor, as stated by the owner on 2026-12-23. It is evaluated beside the frozen v1 model, never inside `Flagged` (which stays the strict `score > threshold` comparison). The assessment exposes `durationRule` and `reviewRecommended`, derived from stored `ElapsedDays`, so no migration. The web duration warning now uses the same limits instead of one week and two calendar months. The applicant-handover timing guide (two calendar months) is a separate policy and was not changed. An advisory signal, not misconduct.
 
 ## Test status (last reported)
 - `dotnet test --filter "FullyQualifiedName~GovernanceIntelligence"`: 892 passed, 11 failed. All 11 are Postgres integration tests needing `COMPONENT4_TEST_POSTGRES_CONNECTION` (database name must start `component4_screening_test_`; never use the dev DB `state_land_governance`).
@@ -46,3 +47,15 @@ Commit `44e92e3` holds patches 1 to 5. Patches 6 and 7, the web changes, the blo
 
 ## Working style
 Short bullets: what changed, what was run, what failed. Plan first for anything touching more than 3 files and wait for approval. The environment this was built in could not compile C# or Go, so always run `dotnet build` and `go build ./...` before trusting a change.
+
+## C3 to C4 on Component 1 parcels (2026-12-24)
+
+- Development provider `C1ResearchScreeningEvidence` plus a labelled seed file; case `...000000000041`. Results: `evidence/C4_C1_Seed_Screening_Scenarios_Dec2026.md`.
+- Fixed: pending applications are no longer compared as approvals; early screening no longer invents record names.
+- Still open: no real governance, occupation or constraint source exists, so real cases stay blocked.
+
+## Why the upper limit is 60 days and not 6 months (2026-12-24)
+
+- The published service time of at least 6 months describes today's manual document review.
+- Per the C4 owner, the 14 to 60 day rule is the target for the automated process this system provides.
+- It has not been tested against completed real cases, so it is a design target, not a measured processing time.
