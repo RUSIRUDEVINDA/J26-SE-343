@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 namespace StateLandGovernance.WorkflowGovernance.Presentation.Controllers;
 using Microsoft.AspNetCore.Mvc;
 using StateLandGovernance.WorkflowGovernance.Application.Commands;
@@ -19,12 +20,14 @@ public sealed partial class CasesController
         if (expiry <= DateTimeOffset.UtcNow.ToUnixTimeSeconds() || expiry > 253402300799) return null;
         return new(ResolveActorId(), capabilities, "LeaseCase", scope, now.AddSeconds(-1), now, DateTimeOffset.FromUnixTimeSeconds(expiry).UtcDateTime);
     }
+    [Authorize(Policy = "WorkflowGovernance.Officer")]
     [HttpGet("{caseId:guid}/workflow-plan")]
     public async Task<IActionResult> GetWorkflowPlan(Guid caseId, [FromServices] WorkflowPlanningService planning, CancellationToken ct)
     {
         if (!IsOfficer()) return StatusCode(403);
         return Ok(await planning.GetAsync(caseId, PlanningAuthority(caseId), ct));
     }
+    [Authorize(Policy = "WorkflowGovernance.Officer")]
     [HttpPost("{caseId:guid}/workflow-plan/generate")]
     public async Task<IActionResult> GenerateWorkflowPlan(Guid caseId, [FromBody] GenerateWorkflowPlanRequest request,
         [FromServices] WorkflowPlanningService planning, CancellationToken ct)
@@ -32,6 +35,7 @@ public sealed partial class CasesController
         if (!IsOfficer() || PlanningAuthority(caseId) is not { } authority) return StatusCode(403);
         return Ok(await planning.GenerateAsync(caseId, request, authority, ct));
     }
+    [Authorize(Policy = "WorkflowGovernance.Officer")]
     [HttpPost("{caseId:guid}/workflow-plan/{planId:guid}/approve")]
     public async Task<IActionResult> ApproveWorkflowPlan(Guid caseId, Guid planId, [FromBody] ApproveWorkflowPlanRequest request,
         [FromServices] WorkflowPlanningService planning, CancellationToken ct)

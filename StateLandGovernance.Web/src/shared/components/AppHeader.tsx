@@ -1,5 +1,6 @@
 import Image from "next/image";
 import { DevelopmentSessionBar } from "./DevelopmentSessionBar";
+import { identityMode } from "../../modules/identity/identityMode";
 import { SignInLink } from "./SignInLink";
 import {
   SYSTEM_TITLE,
@@ -37,7 +38,7 @@ export function AppHeader({
         </div>
       </div>
       {unifiedAccount ? (
-        <DevelopmentSessionBar compact />
+        identityMode() === "standard" ? null : <DevelopmentSessionBar compact />
       ) : (
         <SignInLink className={styles.signIn} />
       )}

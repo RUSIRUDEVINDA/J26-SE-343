@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 namespace StateLandGovernance.WorkflowGovernance.Presentation.Controllers;
 
 using System;
@@ -24,6 +25,7 @@ using StateLandGovernance.WorkflowGovernance.Domain.LeaseCases;
 using StateLandGovernance.WorkflowGovernance.Presentation.DTOs;
 
 [ApiController]
+[Authorize(Policy = "WorkflowGovernance.Authenticated")]
 [CaseManagementExceptionFilter]
 [Route("api/workflow-governance/cases")]
 public sealed partial class CasesController : ControllerBase
@@ -789,6 +791,7 @@ public sealed partial class CasesController : ControllerBase
     /// <summary>
     /// Authorized Officer verifies an extracted fact candidate.
     /// </summary>
+    [Authorize(Policy = "WorkflowGovernance.Officer")]
     [HttpPost("{caseId:guid}/facts/verify")]
     [ProducesResponseType(typeof(HumanFactVerificationDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -882,6 +885,7 @@ public sealed partial class CasesController : ControllerBase
     /// <summary>
     /// Publishes an immutable verified fact snapshot and binds it to the lease case.
     /// </summary>
+    [Authorize(Policy = "WorkflowGovernance.Officer")]
     [HttpPost("{caseId:guid}/snapshots")]
     [ProducesResponseType(typeof(VerifiedFactSnapshotDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -981,6 +985,7 @@ public sealed partial class CasesController : ControllerBase
     /// <summary>
     /// Evaluates Check A: Required Supporting Document Completeness against governed configuration requirement set.
     /// </summary>
+    [Authorize(Policy = "WorkflowGovernance.Officer")]
     [HttpPost("{caseId:guid}/completeness/documents")]
     [ProducesResponseType(typeof(DocumentCompletenessAssessmentDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -1090,6 +1095,7 @@ public sealed partial class CasesController : ControllerBase
     /// <summary>
     /// Evaluates Check B: Required Proposal Content & Sections against governed proposal template.
     /// </summary>
+    [Authorize(Policy = "WorkflowGovernance.Officer")]
     [HttpPost("{caseId:guid}/completeness/proposal")]
     [ProducesResponseType(typeof(ProposalContentAssessmentDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -1294,6 +1300,7 @@ public sealed partial class CasesController : ControllerBase
     /// <summary>
     /// Creates a formal administrative correction request on the case identifying required documents or revisions.
     /// </summary>
+    [Authorize(Policy = "WorkflowGovernance.Officer")]
     [HttpPost("{caseId:guid}/corrections")]
     [ProducesResponseType(typeof(CaseCorrectionRequestDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -1329,6 +1336,7 @@ public sealed partial class CasesController : ControllerBase
         return Ok(ToCorrectionDto(record));
     }
 
+    [Authorize(Policy = "WorkflowGovernance.Officer")]
     [HttpPost("{caseId:guid}/corrections/batch")]
     public async Task<IActionResult> CreateCorrectionBatch(Guid caseId, [FromBody] CreateCorrectionBatchApiRequest request,
         CancellationToken cancellationToken = default)
@@ -1345,6 +1353,7 @@ public sealed partial class CasesController : ControllerBase
     /// <summary>
     /// Applicant responds to a correction request with an uploaded supporting document.
     /// </summary>
+    [Authorize(Policy = "WorkflowGovernance.Applicant")]
     [HttpPost("{caseId:guid}/corrections/{requestId:guid}/respond")]
     [Consumes("multipart/form-data")]
     [ProducesResponseType(typeof(CaseCorrectionRequestDto), StatusCodes.Status200OK)]
@@ -1452,6 +1461,7 @@ public sealed partial class CasesController : ControllerBase
         return Ok(ToCorrectionDto(record));
     }
 
+    [Authorize(Policy = "WorkflowGovernance.Applicant")]
     [HttpPost("{caseId:guid}/corrections/respond-batch")]
     [Consumes("multipart/form-data")]
     public async Task<IActionResult> RespondToCorrectionBatch(Guid caseId, [FromForm] List<Guid> requestIds,
@@ -1518,6 +1528,7 @@ public sealed partial class CasesController : ControllerBase
         return Ok(records.Select(ToCorrectionDto));
     }
 
+    [Authorize(Policy = "WorkflowGovernance.Officer")]
     [HttpPost("{caseId:guid}/corrections/{requestId:guid}/review")]
     public async Task<IActionResult> ReviewCorrection(Guid caseId, Guid requestId,
         [FromBody] ReviewCorrectionApiRequest request, CancellationToken cancellationToken = default)

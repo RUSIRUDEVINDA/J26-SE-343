@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 namespace StateLandGovernance.WorkflowGovernance.Presentation.Controllers;
 
 using Microsoft.AspNetCore.Mvc;
@@ -5,6 +6,7 @@ using StateLandGovernance.WorkflowGovernance.Application.Commands;
 
 public sealed partial class CasesController
 {
+    [Authorize(Policy = "WorkflowGovernance.Officer")]
     [HttpGet("{caseId:guid}/handoff")]
     public async Task<IActionResult> GetGovernedHandoff(Guid caseId, [FromServices] GovernedHandoffService service, CancellationToken ct)
     {
@@ -12,6 +14,7 @@ public sealed partial class CasesController
         return Ok(await service.GetAsync(caseId, ct));
     }
 
+    [Authorize(Policy = "WorkflowGovernance.Officer")]
     [HttpPost("{caseId:guid}/handoff/prepare")]
     public async Task<IActionResult> PrepareGovernedHandoff(Guid caseId, PrepareHandoffRequest request,
         [FromServices] GovernedHandoffService service, CancellationToken ct)
@@ -20,6 +23,7 @@ public sealed partial class CasesController
         return Ok(await service.PrepareAsync(caseId, request, actor, ct));
     }
 
+    [Authorize(Policy = "WorkflowGovernance.Officer")]
     [HttpPost("{caseId:guid}/handoff/dispatch")]
     public async Task<IActionResult> DispatchGovernedHandoff(Guid caseId, DispatchHandoffRequest request,
         [FromServices] GovernedHandoffService service, CancellationToken ct)

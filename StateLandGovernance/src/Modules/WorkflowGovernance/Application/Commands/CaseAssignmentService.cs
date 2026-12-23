@@ -6,7 +6,13 @@ public sealed class CaseAssignmentService(ICaseAssignmentStore store, IIntakeAss
 {
     public static readonly string[] ProposalReviewCapabilities = ["CaseWorkspaceReviewer", "FactVerifier",
         "FactSnapshotPublisher", "ProposalReviewer", "ClassificationReviewer", "HumanEvidenceReviewer",
-        "WorkflowPlanner"];
+        "WorkflowPlanner",
+        // Development flow: the responsible DS reviewer also approves and activates the generated plan.
+        // Kept as two separate strings so either can be withdrawn without touching the other once a
+        // Commissioner approval stage exists. WorkflowAssignmentClaimsTransformation intersects a
+        // persisted grant against this array, so a capability absent here never reaches a token.
+        "WorkflowPlanApprover",
+        "WorkflowExecutor"];
     public static IntakeJurisdictionPolicy? ResolveJurisdiction(IEnumerable<IntakeJurisdictionPolicy> policies,
         string? declaredJurisdiction, DateTimeOffset intakeTime)
     {

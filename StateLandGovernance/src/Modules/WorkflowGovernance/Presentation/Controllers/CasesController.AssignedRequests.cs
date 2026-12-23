@@ -1,8 +1,10 @@
+using Microsoft.AspNetCore.Authorization;
 namespace StateLandGovernance.WorkflowGovernance.Presentation.Controllers;
 using Microsoft.AspNetCore.Mvc;
 using StateLandGovernance.WorkflowGovernance.Application.Commands;
 public sealed partial class CasesController
 {
+    [Authorize(Policy = "WorkflowGovernance.Institution")]
     [HttpGet("assigned-institutional-requests")]
     public async Task<IActionResult> AssignedInstitutionalRequests([FromServices] WorkflowExecutionService service, CancellationToken ct)
     {
