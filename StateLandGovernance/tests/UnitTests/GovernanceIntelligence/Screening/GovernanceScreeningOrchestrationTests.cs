@@ -77,6 +77,25 @@ public class GovernanceScreeningOrchestrationTests
             _ => input with { EvidenceVersion = "TEST_EVIDENCE_CHANGED" } };
         Assert.NotEqual(OrchestrateGovernanceScreeningCommandHandler.ComputeSnapshotHash(input), OrchestrateGovernanceScreeningCommandHandler.ComputeSnapshotHash(changed));
     }
+    [Fact]
+    public async Task PendingApplicationsAreReviewedButAreNotApprovals_AndNoRecordNumberIsInvented()
+    {
+        var fixture = C4DevelopmentCaseFixtureProvider.GetEcoTourismResortFixture();
+        var input = fixture with { SpatialEvidence = fixture.SpatialEvidence! with { HasOverlappingParcels = false, AdjacentLeases = [] },
+            ConcurrentApplications = [new("request-1", "Not disclosed", "Lease-interest request", DateTimeOffset.UnixEpoch, "Pending"),
+                new("request-2", "Not disclosed", "Lease-interest request", DateTimeOffset.UnixEpoch, "Pending")],
+            VerifiedLegalDisputeFlag = true, ObjectionReceivedFlag = true,
+            FullInputFingerprint = new string('c', 64), EffectivePolicyVersion = "TEST-1", EvidenceVersion = "TEST-PENDING", IsDevelopmentSpatialMock = true };
+        var handler = new OrchestrateGovernanceScreeningCommandHandler(_complianceEngine, _ruleProvider, _conflictEngine,
+            _earlyGovernanceEngine, _evalStore, _consolidatedStore, approvedPolicy: new TestPolicy());
+        var result = await handler.HandleAsync(new(input));
+        Assert.Equal("Clear", result.ConflictCheck.Status);
+        Assert.Contains(result.ConsolidatedFindings, f => f.ItemName == "Concurrent Applications" && f.Status == "RequiresReview");
+        var references = result.EarlyGovernanceCheck.Indicators.Where(i => i.EvidenceState == "VerifiedPresent" && i.IndicatorType != "MultipleClaimants")
+            .Select(i => i.EvidenceReference).ToList();
+        Assert.NotEmpty(references);
+        Assert.All(references, r => Assert.Equal("GOVERNANCE-EVIDENCE:TEST-PENDING", r));
+    }
     private sealed class TestPolicy : StateLandGovernance.GovernanceIntelligence.Application.Screening.Interfaces.IApprovedScreeningPolicySource
     {
         public bool ChangeDuringEvaluation; private int _reads;

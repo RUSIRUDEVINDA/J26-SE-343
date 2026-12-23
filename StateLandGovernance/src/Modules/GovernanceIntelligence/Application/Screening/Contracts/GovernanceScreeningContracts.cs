@@ -44,7 +44,9 @@ public sealed record GovernanceScreeningCaseInputDto(
     string? DevelopmentRegulatoryInputVersion = null,
     string? DevelopmentRegulatorySourceReference = null,
     // Evidence flags are nullable: null means NOT CHECKED (unverified), never "verified absent".
-    bool? UnauthorizedConstructionFlag = null
+    bool? UnauthorizedConstructionFlag = null,
+    // State land lease facts for the advisory LEASE-* checks; null or a null member means not supplied.
+    StateLandLeaseFactsDto? LeaseFacts = null
 );
 
 public sealed record ScreeningDocumentReferenceDto(
