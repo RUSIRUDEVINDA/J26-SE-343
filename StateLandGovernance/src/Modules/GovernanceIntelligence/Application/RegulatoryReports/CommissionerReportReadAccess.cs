@@ -3,6 +3,8 @@ namespace StateLandGovernance.GovernanceIntelligence.Application.RegulatoryRepor
 public sealed class CommissionerReportReadOptions { public bool Enabled {get;set;} public string? GrantFilePath {get;set;} }
 public interface ICommissionerReportGrantSource { Task<CentralComplaintGrant[]> ReadAsync(CancellationToken ct); }
 public interface ICommissionerReportReadAccess { Task<bool> CanReadAllAsync(Guid actor,CancellationToken ct); }
+/// <summary>Deny-by-default access used when the host registers none: nobody can read all reports.</summary>
+public sealed class UnavailableCommissionerReportReadAccess:ICommissionerReportReadAccess { public Task<bool> CanReadAllAsync(Guid actor,CancellationToken ct)=>Task.FromResult(false); }
 public sealed class CommissionerReportReadAccess(CommissionerReportReadOptions options,ICommissionerReportGrantSource source,IComplaintOfficerDirectory directory,TimeProvider clock):ICommissionerReportReadAccess
 {
  public const string Permission="C4AssessmentReadAll";

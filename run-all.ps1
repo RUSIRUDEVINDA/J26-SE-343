@@ -5,6 +5,16 @@ Write-Host "==========================================================" -Foregro
 Write-Host " Starting State Land Governance System (Full Stack)       " -ForegroundColor Cyan
 Write-Host "==========================================================" -ForegroundColor Cyan
 
+# 0. Development JWT signing key. It is no longer stored in appsettings.Development.json.
+#    Use LAND_INTELLIGENCE_JWT_SIGNING_KEY if you set it; otherwise generate a per-run key
+#    (development sessions end when the API restarts).
+if ([string]::IsNullOrWhiteSpace($env:LAND_INTELLIGENCE_JWT_SIGNING_KEY)) {
+    $jwtBytes = New-Object byte[] 48
+    [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($jwtBytes)
+    $env:LAND_INTELLIGENCE_JWT_SIGNING_KEY = [Convert]::ToBase64String($jwtBytes)
+    Write-Host "[0/5] Generated a per-run development JWT signing key." -ForegroundColor Yellow
+}
+
 # 1. Stop any stale instances
 $apiProcesses = Get-Process -Name "StateLandGovernance.Api" -ErrorAction SilentlyContinue
 if ($apiProcesses) {

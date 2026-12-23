@@ -53,27 +53,20 @@ public static class ServiceCollectionExtensions
 
         services.TryAddScoped<IComplaintActorContext, UnavailableComplaintActor>();
         services.TryAddScoped<IComplaintOfficerDirectory, UnavailableComplaintDirectory>();
+        // Safe defaults so the module composes on its own; a host registration (Api/Program.cs) takes precedence.
+        services.TryAddSingleton<IConfiguration>(configuration);
+        services.TryAddScoped<ICommissionerReportReadAccess, UnavailableCommissionerReportReadAccess>();
+        services.TryAddTransient<EvaluateComplianceCommandHandler>();
         services.Configure<CentralComplaintOptions>(configuration.GetSection("GovernanceIntelligence:CentralComplaints"));
         services.AddScoped(sp => sp.GetRequiredService<IOptionsSnapshot<CentralComplaintOptions>>().Value);
         services.AddScoped<ComplaintAssignmentAuditInterceptor>();
         services.AddScoped<ScreeningEvidenceAuditInterceptor>();
         services.AddScoped<InvestigationEvidenceAuditInterceptor>();
-        services.AddScoped<OfficerSequenceStore>();
-        services.AddScoped<StateLandGovernance.GovernanceIntelligence.Application.OfficerFlows.IOfficerSequenceStore>(sp=>sp.GetRequiredService<OfficerSequenceStore>());
-        services.AddScoped<StateLandGovernance.GovernanceIntelligence.Application.OfficerFlows.IOfficerSequencePrerequisites>(sp=>sp.GetRequiredService<OfficerSequenceStore>());
-        services.AddScoped<StateLandGovernance.GovernanceIntelligence.Application.OfficerFlows.IInvestigationEvidenceStore, InvestigationEvidenceStore>();
         services.AddScoped<RegulatoryFollowupAuditInterceptor>();
-        services.AddScoped<IRegulatoryFollowupStore, RegulatoryFollowupStore>();
-        services.AddScoped<StateLandGovernance.GovernanceIntelligence.Application.OfficerFlows.IManualEvidenceStore, ManualEvidenceStore>();
         services.AddScoped<ComplaintRoutingPolicy>();
-        services.AddScoped<CentralComplaintService>();
-        services.AddScoped<IComplaintRoutingStore, ComplaintRoutingStore>();
-        services.AddScoped<IComplaintHandlingStore, ComplaintHandlingStore>();
         services.AddComplaintClassifier(configuration);
         services.AddWorkflowAnomalyClient(configuration);
         services.Configure<PostWorkflowDemonstrationOptions>(configuration.GetSection("GovernanceIntelligence:PostWorkflowDemonstrations"));
-        services.AddScoped<IPostWorkflowDemonstrationStore, PostWorkflowDemonstrationStore>();
-        services.AddScoped<StateLandGovernance.GovernanceIntelligence.Application.OfficerFlows.IOfficerFlowStore, OfficerFlowStore>();
         services.AddGroqExplainability(configuration);
         var enablePp1SyntheticIntegration = environment.IsDevelopment() &&
             configuration.GetValue<bool>("GovernanceIntelligence:Pp1:EnableSyntheticIntegration", false);
@@ -115,6 +108,23 @@ public static class ServiceCollectionExtensions
             services.AddScoped<ILeaseApprovalTimingAssessmentStore, PostgresLeaseApprovalTimingAssessmentStore>();
             services.AddScoped<IGovernanceAuditAnchorStore, PostgresGovernanceAuditAnchorStore>();
             services.AddScoped<IGovernanceDashboardReader, GovernanceDashboardReader>();
+            // These stores need GovernanceIntelligenceDbContext, which exists only with Postgres persistence.
+            // Registering them without it made ValidateOnBuild fail for any host with no connection string.
+            services.AddScoped<OfficerSequenceStore>();
+            services.AddScoped<StateLandGovernance.GovernanceIntelligence.Application.OfficerFlows.IOfficerSequenceStore>(sp=>sp.GetRequiredService<OfficerSequenceStore>());
+            services.AddScoped<StateLandGovernance.GovernanceIntelligence.Application.OfficerFlows.IOfficerSequencePrerequisites>(sp=>sp.GetRequiredService<OfficerSequenceStore>());
+            services.AddScoped<StateLandGovernance.GovernanceIntelligence.Application.OfficerFlows.IInvestigationEvidenceStore, InvestigationEvidenceStore>();
+            services.AddScoped<IRegulatoryFollowupStore, RegulatoryFollowupStore>();
+            services.AddScoped<StateLandGovernance.GovernanceIntelligence.Application.OfficerFlows.IManualEvidenceStore, ManualEvidenceStore>();
+            services.AddScoped<CentralComplaintService>();
+            services.AddScoped<IComplaintRoutingStore, ComplaintRoutingStore>();
+            services.AddScoped<IComplaintHandlingStore, ComplaintHandlingStore>();
+            services.AddScoped<IPostWorkflowDemonstrationStore, PostWorkflowDemonstrationStore>();
+            services.AddScoped<StateLandGovernance.GovernanceIntelligence.Application.OfficerFlows.IOfficerFlowStore, OfficerFlowStore>();
+            services.AddScoped<RegulatorySubmissionService>();
+            services.AddScoped<RegisteredComplaintService>();
+            services.AddScoped<StateLandGovernance.GovernanceIntelligence.Application.Demonstrations.IKiwulaAssessmentStore, KiwulaAssessmentStore>();
+            services.AddScoped<StateLandGovernance.GovernanceIntelligence.Application.Demonstrations.KiwulaAssessmentService>();
         }
         else if (environment.IsDevelopment() || environment.IsEnvironment("Testing"))
         {
@@ -179,11 +189,7 @@ public static class ServiceCollectionExtensions
         services.TryAddScoped<IIndependentRegulatoryReadAssignments, DenyIndependentRegulatoryReadAssignments>();
         services.AddScoped<IndependentRegulatoryReportQueries>();
         services.TryAddScoped<IRegulatoryCaseBindingValidator,UnavailableRegulatoryCaseBindingValidator>();
-        services.AddScoped<RegulatorySubmissionService>();
         services.TryAddScoped<IComplaintReferenceAccess, UnavailableComplaintReferenceAccess>();
-        services.AddScoped<RegisteredComplaintService>();
-        services.AddScoped<StateLandGovernance.GovernanceIntelligence.Application.Demonstrations.IKiwulaAssessmentStore, KiwulaAssessmentStore>();
-        services.AddScoped<StateLandGovernance.GovernanceIntelligence.Application.Demonstrations.KiwulaAssessmentService>();
         return services;
     }
 
