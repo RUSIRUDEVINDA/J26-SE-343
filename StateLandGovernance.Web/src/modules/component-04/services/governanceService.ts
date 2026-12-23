@@ -314,6 +314,9 @@ export interface WorkflowAnomalyResponse {
   anomalyScore: number;
   threshold: number;
   flagged: boolean;
+  /** Whole-case duration rule (14 to 60 days), evaluated separately from the frozen model flag. Advisory only. */
+  durationRule?: WorkflowDurationRuleResponse;
+  reviewRecommended?: boolean;
   featureValues: {
     eventCount: number;
     elapsedDays: number;
@@ -326,6 +329,16 @@ export interface WorkflowAnomalyResponse {
     distinctResources: number;
   };
   advisoryNote: string;
+}
+
+export interface WorkflowDurationRuleResponse {
+  ruleVersion: string;
+  outcome: "WithinRange" | "OverLimit" | "UnderMinimum";
+  triggered: boolean;
+  elapsedDays: number;
+  minimumDays: number;
+  maximumDays: number;
+  explanation: string;
 }
 
 export interface WorkflowAnomalyRequest {
@@ -549,6 +562,8 @@ export interface PersistedWorkflowAnomalyAssessment {
   anomalyScore: number;
   threshold: number;
   flagged: boolean;
+  durationRule?: WorkflowDurationRuleResponse;
+  reviewRecommended?: boolean;
   eventCount: number;
   elapsedDays: number;
   maxGapHours: number;

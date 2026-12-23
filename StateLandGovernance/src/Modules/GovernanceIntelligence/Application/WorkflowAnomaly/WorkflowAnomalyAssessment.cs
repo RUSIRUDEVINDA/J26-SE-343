@@ -216,6 +216,15 @@ public sealed record WorkflowAnomalyAssessment
     public GovernanceInputProvenance Provenance { get; }
     public DateTimeOffset AssessedAtUtc { get; }
 
+    /// <summary>
+    /// Whole-case duration rule, derived from the stored <see cref="ElapsedDays"/>; it never changes <see cref="Flagged"/>,
+    /// which stays the strict model comparison. Advisory only.
+    /// </summary>
+    public WorkflowDurationRuleResult DurationRule => WorkflowDurationRule.Evaluate(ElapsedDays);
+
+    /// <summary>True when the model flagged the case or the duration rule triggered. Advisory only; not misconduct.</summary>
+    public bool ReviewRecommended => Flagged || DurationRule.Triggered;
+
     public WorkflowFeatureValues ToFeatureValues() =>
         new(
             EventCount: EventCount,

@@ -201,13 +201,14 @@ export function WorkflowAnomalyJourneyView({
         ].map(item => <li key={item}><span aria-hidden="true">✓</span>{item}</li>)}</ol>
       </section>
 
-      <section className={`${styles.result} ${assessment.flagged ? styles.flagged : styles.clear}`} aria-live="polite">
-        <div><p className={styles.eyebrow}>Persisted advisory result</p><h3>{assessment.flagged ? "Flagged for review" : "No statistical escalation"}</h3></div>
-        <StatusBadge tone={assessment.flagged ? "warning" : "success"}>{assessment.flagged ? "Commissioner review" : "No model escalation"}</StatusBadge>
+      <section className={`${styles.result} ${(assessment.reviewRecommended ?? assessment.flagged) ? styles.flagged : styles.clear}`} aria-live="polite">
+        <div><p className={styles.eyebrow}>Persisted advisory result</p><h3>{assessment.flagged ? "Flagged for review" : assessment.durationRule?.triggered ? "Review recommended (case duration)" : "No statistical escalation"}</h3></div>
+        <StatusBadge tone={(assessment.reviewRecommended ?? assessment.flagged) ? "warning" : "success"}>{assessment.flagged ? "Commissioner review" : assessment.durationRule?.triggered ? "Duration outside 14 to 60 days" : "No model escalation"}</StatusBadge>
         <dl>
           <div><dt>Anomaly score</dt><dd>{assessment.anomalyScore}</dd></div>
           <div><dt>Frozen threshold</dt><dd>{assessment.threshold}</dd></div>
           <div><dt>Strict decision rule</dt><dd>Backend result: anomaly score &gt; threshold</dd></div>
+          {assessment.durationRule && <div><dt>Case duration rule (14 to 60 days)</dt><dd>{assessment.durationRule.explanation}</dd></div>}
           <div><dt>Model version</dt><dd>{assessment.modelVersion}</dd></div>
           <div><dt>Assessment timestamp</dt><dd>{assessment.assessedAtUtc}</dd></div>
           <div><dt>Officer review state</dt><dd>Not available / not yet performed</dd></div>
