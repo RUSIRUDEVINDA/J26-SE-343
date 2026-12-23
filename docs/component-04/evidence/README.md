@@ -14,7 +14,9 @@ independently checkable part of the evidence.
 | `tamper_demo_20261221.txt` | Verbatim output of `scripts/demo_tamper.ps1`, all nine steps, anchored in block 4430 | The tamper demonstration itself |
 | `01-ledger-health.png` | Real browser capture of the ledger health endpoint | Showing the chain is real, not mocked |
 | `02-assessments.png` | Governance Intelligence proposals workspace, signed in as a DS officer | The screening entry point |
-| `03-anomalies.png` | Post-workflow anomaly review | The anomaly capability |
+| `03-anomalies.png` | **Mislabelled in an earlier version: shows a defect, not the anomaly capability.** It is the `/anomalies` route, which fails with "session has expired" because it depends on Component 3 `listCases` (same cause as 04) | Documenting a known limitation |
+| `05-post-workflow-timeline.png` | Post-Workflow Anomaly page, 7-event institutional timeline (synthetic demonstration trace) | The anomaly capability, before a run |
+| `06-anomaly-analysis-result.png` | Same page after `Run Anomaly Analysis` (`POST officer-assessments/anomaly` returned 200, result saved): advisory flag, nine measured features, acceptable-duration notice. Captured 22 Dec 2026 | The anomaly capability, working |
 | `04-verification.png` | Integrity and audit page — **shows a defect, not working evidence** | Documenting a known limitation |
 
 ## What the nine steps show
