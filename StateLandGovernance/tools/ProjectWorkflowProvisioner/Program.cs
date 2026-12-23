@@ -7,6 +7,7 @@ using StateLandGovernance.WorkflowGovernance.Infrastructure.Persistence;
 
 if (args.Length == 1 && args[0] == "--provision-development-screening") { await PortalResearchProvisioner.RunAsync(); return; }
 
+if (args.Length == 1 && args[0] == "--provision-development-12acre") { await PortalResearchProvisioner.RunAsync(twelveAcre: true); return; }
 if (args.Length == 1 && args[0] == "--provision-development-review") { await PortalResearchProvisioner.RunAsync(reviewFixture: true); return; }
 
 if (args.Length == 1 && args[0] == "--list-development-cases")

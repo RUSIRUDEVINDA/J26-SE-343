@@ -295,9 +295,10 @@ builder.Services.AddScoped<
     ComplaintHttpActor
 >();
 
+builder.Services.AddScoped<PortalResearchEvidence>();
 builder.Services.AddScoped<
     StateLandGovernance.WorkflowGovernance.Application.Interfaces.IScreeningEvidenceProvider,
-    PortalResearchEvidence
+    C1ResearchScreeningEvidence
 >();
 
 builder.Services.AddScoped<

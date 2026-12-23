@@ -19,7 +19,7 @@ using StateLandGovernance.WorkflowGovernance.Infrastructure.Persistence;
 
 internal static class PortalResearchProvisioner
 {
- public static async Task RunAsync(bool reviewFixture = false)
+ public static async Task RunAsync(bool reviewFixture = false, bool twelveAcre = false)
  {
   // Explicit operator command only. Never called by host startup; creates no C4 result or real-case review.
   EnvFileLoader.LoadFromRepositoryRoot();
@@ -29,7 +29,7 @@ internal static class PortalResearchProvisioner
   var projectRoot=Path.GetFullPath("StateLandGovernance");
   using var config=JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(projectRoot,"src/Api/development-accounts.local.json")));
   var account=config.RootElement.GetProperty("LocalDevelopmentSignIn").GetProperty("Accounts").EnumerateArray().SingleOrDefault(a=>a.GetProperty("Username").GetString()==(reviewFixture ? "reviewapplicant" : "research"));
-  var caseId=Guid.Parse(reviewFixture ? "de4c0000-0000-4000-8000-000000000021" : "de4c0000-0000-4000-8000-000000000001"); var docId=Guid.Parse(reviewFixture ? "de4c0000-0000-4000-8000-000000000024" : "de4c0000-0000-4000-8000-000000000004");var actor=Guid.TryParse(Environment.GetEnvironmentVariable("PROVISION_ACTOR_ID"),out var actorOverride)&&actorOverride!=Guid.Empty?actorOverride:Guid.Parse(account.GetProperty("ActorId").GetString()!);
+  var caseId=Guid.Parse(twelveAcre ? "de4c0000-0000-4000-8000-000000000041" : reviewFixture ? "de4c0000-0000-4000-8000-000000000021" : "de4c0000-0000-4000-8000-000000000001"); var docId=Guid.Parse(twelveAcre ? "de4c0000-0000-4000-8000-000000000044" : reviewFixture ? "de4c0000-0000-4000-8000-000000000024" : "de4c0000-0000-4000-8000-000000000004");var code=twelveAcre?"DEV-12A":"DEV-RESEARCH";var actor=Guid.TryParse(Environment.GetEnvironmentVariable("PROVISION_ACTOR_ID"),out var actorOverride)&&actorOverride!=Guid.Empty?actorOverride:Guid.Parse(account.GetProperty("ActorId").GetString()!);
   var sc=new ServiceCollection();sc.AddLogging();sc.AddWorkflowGovernanceApplication().AddWorkflowGovernanceInfrastructure(true).AddWorkflowGovernancePostgresPersistence(connection);
   sc.AddWorkflowGovernanceLocalDocumentStorage(configureOptions:o=>o.RootPath=Path.Combine(projectRoot,"src/Api/.local-data/workflow-governance"));
   using var sp=sc.BuildServiceProvider();using var scope=sp.CreateScope();var services=scope.ServiceProvider;
@@ -38,9 +38,14 @@ internal static class PortalResearchProvisioner
   var db=services.GetRequiredService<WorkflowGovernanceDbContext>();await using var tx=await db.Database.BeginTransactionAsync();
   var now=DateTime.UtcNow;const string label="DEVELOPMENT RESEARCH FIXTURE ONLY; synthetic source, not OCR/Gemini, not an actual applicant or approval";
   var caseAuthority=new VerifiedAuthorityContext(actor,["LeaseInitiator","DocumentSubmitter","ProposalReviewer"],"LeaseCase",caseId.ToString("D"),now.AddMinutes(-1),now,now.AddHours(1));
-  var c=new LeaseCase(new(caseId),reviewFixture ? "DEVELOPMENT-UI-REVIEW-001" : "DEVELOPMENT-C4-RESEARCH-001",actor,now,caseAuthority.ToDomain());await cases.AddAsync(c);
+  var c=new LeaseCase(new(caseId),twelveAcre ? "DEVELOPMENT-C4-12ACRE-001" : reviewFixture ? "DEVELOPMENT-UI-REVIEW-001" : "DEVELOPMENT-C4-RESEARCH-001",actor,now,caseAuthority.ToDomain());await cases.AddAsync(c);
   var facts=new Dictionary<string,string>{["applicant_name"]="DEVELOPMENT SYNTHETIC APPLICANT",["proposed_land_use"]="Agriculture",["land_extent"]="51",["land_extent_unit"]="acres",["requested_lease_period"]="30 years",["investment_amount"]="1000000",["investment_currency"]="LKR",["district"]="DEVELOPMENT SYNTHETIC DISTRICT",["divisional_secretariat_division"]="DEVELOPMENT SYNTHETIC DS"};
-  var lines=new[]{label}.Concat(facts.Select(f=>$"SYNTHETIC FIXTURE {f.Key}={f.Value}")).ToArray();var bytes=Pdf(lines);var version=Guid.NewGuid();
+  // The 12-acre case uses the existing synthetic proposal: its own PDF, its stated values and the pages that state them.
+  var pages=facts.ToDictionary(f=>f.Key,_=>1);var proposalFolder=Path.GetFullPath("output/pdf/synthetic-proposal-12-acre");
+  if(twelveAcre){using var proposal=JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(proposalFolder,"expected-17-fields.json")));
+   foreach(var key in facts.Keys.ToArray())facts[key]=proposal.RootElement.GetProperty(key).GetString()!;
+   foreach(var key in new[]{"requested_lease_period","district","divisional_secretariat_division"})pages[key]=2;}
+  var lines=new[]{label}.Concat(facts.Select(f=>$"SYNTHETIC FIXTURE {f.Key}={f.Value}")).ToArray();var bytes=twelveAcre?await File.ReadAllBytesAsync(Path.Combine(proposalFolder,"SYNTHETIC_RESEARCH_12_ACRE_text.pdf")):Pdf(lines);var version=Guid.NewGuid();
   var receipt=await services.GetRequiredService<IDocumentContentWriter>().WriteAsync(new MemoryStream(bytes),"DEVELOPMENT_SYNTHETIC_RESEARCH.pdf","application/pdf",docId,version);
   var document=new GovernedDocument(new(docId),c.Id,"Proposal",new(version),new(receipt.ChecksumAlgorithm,receipt.ChecksumValue),new(receipt.ContentReference),receipt.OriginalFileName,receipt.MediaType,receipt.FileSizeInBytes,actor,now,caseAuthority.ToDomain());
   await services.GetRequiredService<IGovernedDocumentRepository>().AddAsync(document);
@@ -50,7 +55,7 @@ internal static class PortalResearchProvisioner
   var artifactKey=$"analysis-artifacts/{version:D}/{runId.Value:D}/development-fixture.txt";
   var artifactReceipt=await services.GetRequiredService<IAnalysisArtifactWriter>().WriteAsync(artifactKey,"text/plain",Encoding.UTF8.GetBytes(string.Join("\n",lines)));
   var artifact=new AnalysisResultArtifactReference(new(Guid.NewGuid()),"DEVELOPMENT_SYNTHETIC_SOURCE",artifactKey,"text/plain",new("SHA-256",artifactReceipt.ChecksumValue));
-  var inputs=facts.Select(f=>new ExtractedFactInput(new(Guid.NewGuid()),new(f.Key),new(AnalysisFactValueKind.Text,f.Value),new(1m),new(artifact.Id,1,$"SYNTHETIC FIXTURE {f.Key}={f.Value}"))).ToArray();
+  var inputs=facts.Select(f=>new ExtractedFactInput(new(Guid.NewGuid()),new(f.Key),new(AnalysisFactValueKind.Text,f.Value),new(1m),new(artifact.Id,pages[f.Key],$"SYNTHETIC FIXTURE {f.Key}={f.Value}"))).ToArray();
   analysis.CompleteRun(runId,resultId,AnalysisResultOutcome.OutputsProduced,[artifact],inputs,now);
   var docAuthority=caseAuthority with{Capabilities=["FactVerifier","FactSnapshotPublisher"],ScopeKind="GovernedDocument",ScopeTargetIdentifier=docId.ToString("D")};
   if (!reviewFixture) {
@@ -60,14 +65,14 @@ internal static class PortalResearchProvisioner
   await services.GetRequiredService<IDocumentAnalysisRepository>().AddAsync(analysis);await services.GetRequiredService<IWorkflowGovernanceUnitOfWork>().CommitAsync();
   if (reviewFixture) { await tx.CommitAsync(); Console.WriteLine(JsonSerializer.Serialize(new { label, caseId, documentId=docId, version, reference=c.ApplicationReference, reviewsCreated=false, snapshotCreated=false, realCaseModified=false })); return; }
   var requirement=new DocumentRequirementSnapshot(new(Guid.NewGuid()),new("Proposal"),RequirementCriticality.Mandatory,RequirementApplicability.Required,1,"DEVELOPMENT_FIXTURE_ONLY",label);
-  var writer=services.GetRequiredService<CompletenessConfigurationWriter>();await writer.PublishDocumentsAsync("DEV-RESEARCH-DOCUMENTS","1",label,actor,[requirement]);
+  var writer=services.GetRequiredService<CompletenessConfigurationWriter>();await writer.PublishDocumentsAsync(code+"-DOCUMENTS","1",label,actor,[requirement]);
   var binding=new AssessedDocumentBinding(document.Id,document.ActiveVersionId,document.Versions.Single().Checksum);
   var classification=new ClassifiedDocument(new(Guid.NewGuid()),binding,new("Proposal"),new(1m),DocumentClassificationStatus.Accepted,runId,resultId,new("EXPLICIT_DEVELOPMENT_FIXTURE","Not OCR or Gemini","1"),now);
-  await services.GetRequiredService<IDocumentCompletenessAssessmentRepository>().AddAsync(new(new(Guid.NewGuid()),c.Id,"DEV-RESEARCH-DOCUMENTS","1",[binding],[classification],[requirement],now));
+  await services.GetRequiredService<IDocumentCompletenessAssessmentRepository>().AddAsync(new(new(Guid.NewGuid()),c.Id,code+"-DOCUMENTS","1",[binding],[classification],[requirement],now));
   await services.GetRequiredService<IWorkflowGovernanceUnitOfWork>().CommitAsync();
-  var template=new ProposalTemplate(new("DEV-RESEARCH-TEMPLATE"),"1",label,label,ProposalTemplateStatus.Active,[new(new("DEVELOPMENT_CONTENT"),ProposalRequirementKind.Section,label,true,new("DEV-RESEARCH-TEMPLATE"),"1",label,1)]);
+  var template=new ProposalTemplate(new(code+"-TEMPLATE"),"1",label,label,ProposalTemplateStatus.Active,[new(new("DEVELOPMENT_CONTENT"),ProposalRequirementKind.Section,label,true,new(code+"-TEMPLATE"),"1",label,1)]);
   await writer.PublishTemplateAsync(template,actor);
-  var p=await services.GetRequiredService<ICommandHandler<AssessProposalContentCommand,ProposalContentAssessmentDto>>().HandleAsync(new(caseId,docId,version,receipt.ChecksumAlgorithm,receipt.ChecksumValue,"DEV-RESEARCH-TEMPLATE","1",runId.Value.ToString("D"),[new("DEVELOPMENT_CONTENT","Present",1,label,artifactKey,runId.Value.ToString("D"))],c.Revision));
+  var p=await services.GetRequiredService<ICommandHandler<AssessProposalContentCommand,ProposalContentAssessmentDto>>().HandleAsync(new(caseId,docId,version,receipt.ChecksumAlgorithm,receipt.ChecksumValue,code+"-TEMPLATE","1",runId.Value.ToString("D"),[new("DEVELOPMENT_CONTENT","Present",1,label,artifactKey,runId.Value.ToString("D"))],c.Revision));
   await services.GetRequiredService<ICommandHandler<ConfirmProposalContentAssessmentCommand,ProposalContentAssessmentDto>>().HandleAsync(new(caseId,p.Id,actor,caseAuthority,c.Revision,label));
   await tx.CommitAsync();await EnsureAssignmentAsync(services,caseId,docId,reviewFixture?Guid.Parse("de4c0000-0000-4000-8000-000000000025"):actor);Console.WriteLine(JsonSerializer.Serialize(new{label,caseId,documentId=docId,version,analysisId=analysis.Id.Value,snapshotId=c.CurrentVerifiedFactSnapshotId,reference=c.ApplicationReference,realCaseModified=false,c4AssessmentCreated=false}));
  }
