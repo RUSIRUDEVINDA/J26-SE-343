@@ -1,0 +1,167 @@
+{
+  "status": "simulated-data candidate; v1 unchanged and remains the frozen baseline",
+  "disclosure": "Generator-made population; scenario labels only; not real-world accuracy; the experiment author also wrote the generator.",
+  "frozen_choice_sha256": "5a7fa8267785b425c0099f096cb3745e8225a8f405d1d6a12ecbaaf5a97503d1",
+  "test_scored_once": true,
+  "split_scored_as_test": "test",
+  "data_sha256": {
+    "keys_test.csv": "dae82eabc1ddb33c9526040cee52497cf11637544c22088de3def53f5e9719b3",
+    "keys_train.csv": "b1f8e8c8f8748fd6c40cc91ce4f9b8e60d4afef65cb038691ecd8f03dcb49f09",
+    "keys_validation.csv": "17dd4842d4f5a59b6bd74c66535c23b65ea873228bfad2a20d00497be4599ef2",
+    "split_manifest.csv": "ef2a6b212acecafda87538b0ffd95bc7fa22dd277be8eb4331f729d898b80aeb",
+    "X_test.csv": "c553d90840e9f695d2690fade1cd30b3f8638b89d6db4ef1b917492397387657",
+    "X_train.csv": "ae36d13deb7f966e7388e233ebbed4f18caf1164c21d5cd815fab1b69a27abd0",
+    "X_validation.csv": "9c8317b08244569ef1aa47c983b673092484d79d7712987ac5eff685a9e79564",
+    "y_test.csv": "ea83721c022d4205a0141293fe26a1c6d59a76b579760bc65d82095aae95cb3e",
+    "y_validation.csv": "5236bbb58ec7bca251c9c0f8c75e58e5799d31b8480e97c7e48b5d9e7e216437"
+  },
+  "chosen": {
+    "feature_set": "A_base9",
+    "variant": "if_plus_duration_rule",
+    "threshold": 0.564001
+  },
+  "test_chosen_detector": {
+    "tp": 125,
+    "fp": 28,
+    "fn": 19,
+    "tn": 372,
+    "precision": 0.817,
+    "recall": 0.8681,
+    "f1": 0.8418,
+    "accuracy": 0.9136,
+    "balanced_accuracy": 0.899,
+    "auroc_if_score": 0.9471,
+    "average_precision_if_score": 0.8622,
+    "per_type": {
+      "duplicated_sequence": {
+        "n": 24,
+        "flagged": 17
+      },
+      "excessive_handoffs": {
+        "n": 24,
+        "flagged": 22
+      },
+      "extended_duration": {
+        "n": 24,
+        "flagged": 24
+      },
+      "increased_event_count": {
+        "n": 24,
+        "flagged": 17
+      },
+      "repeated_correction_loop": {
+        "n": 24,
+        "flagged": 21
+      },
+      "rushed_duration": {
+        "n": 24,
+        "flagged": 24
+      }
+    },
+    "per_severity": {
+      "mild": {
+        "n": 66,
+        "flagged": 50
+      },
+      "moderate": {
+        "n": 37,
+        "flagged": 35
+      },
+      "severe": {
+        "n": 41,
+        "flagged": 40
+      }
+    }
+  },
+  "test_chosen_if_only_view": {
+    "tp": 109,
+    "fp": 28,
+    "fn": 35,
+    "tn": 372,
+    "precision": 0.7956,
+    "recall": 0.7569,
+    "f1": 0.7758,
+    "accuracy": 0.8842,
+    "balanced_accuracy": 0.8435,
+    "per_type": {
+      "duplicated_sequence": {
+        "n": 24,
+        "flagged": 17
+      },
+      "excessive_handoffs": {
+        "n": 24,
+        "flagged": 22
+      },
+      "extended_duration": {
+        "n": 24,
+        "flagged": 24
+      },
+      "increased_event_count": {
+        "n": 24,
+        "flagged": 17
+      },
+      "repeated_correction_loop": {
+        "n": 24,
+        "flagged": 21
+      },
+      "rushed_duration": {
+        "n": 24,
+        "flagged": 8
+      }
+    }
+  },
+  "test_baseline_A_base9_v1_rule": {
+    "threshold": 0.575484,
+    "tp": 98,
+    "fp": 20,
+    "fn": 46,
+    "tn": 380,
+    "precision": 0.8305,
+    "recall": 0.6806,
+    "f1": 0.7481,
+    "accuracy": 0.8787,
+    "balanced_accuracy": 0.8153,
+    "auroc": 0.9471,
+    "average_precision": 0.8622,
+    "per_type": {
+      "duplicated_sequence": {
+        "n": 24,
+        "flagged": 16
+      },
+      "excessive_handoffs": {
+        "n": 24,
+        "flagged": 21
+      },
+      "extended_duration": {
+        "n": 24,
+        "flagged": 24
+      },
+      "increased_event_count": {
+        "n": 24,
+        "flagged": 16
+      },
+      "repeated_correction_loop": {
+        "n": 24,
+        "flagged": 17
+      },
+      "rushed_duration": {
+        "n": 24,
+        "flagged": 4
+      }
+    }
+  },
+  "test_ap_over_20_seeds": {
+    "mean": 0.8721,
+    "sd": 0.0086
+  },
+  "targets": {
+    "precision": 0.8,
+    "recall": 0.85
+  },
+  "environment": {
+    "python": "3.13.1",
+    "scikit_learn": "1.7.2",
+    "numpy": "2.3.1",
+    "pandas": "2.3.3"
+  }
+}
