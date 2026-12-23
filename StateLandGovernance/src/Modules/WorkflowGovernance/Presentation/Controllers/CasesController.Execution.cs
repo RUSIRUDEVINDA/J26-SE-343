@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 namespace StateLandGovernance.WorkflowGovernance.Presentation.Controllers;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Http;
@@ -20,22 +21,26 @@ public sealed partial class CasesController
     private InstitutionalActorContext? InstitutionActor(Guid caseId) => ExecutionAuthority(caseId) is { } authority &&
         User.FindFirst("institution")?.Value is { Length: > 0 } institution ? new(authority, institution) : null;
 
+    [Authorize(Policy = "WorkflowGovernance.Officer")]
     [HttpGet("{caseId:guid}/workflow-execution")]
     public async Task<IActionResult> GetExecution(Guid caseId, [FromServices] WorkflowExecutionService service, CancellationToken ct)
     { if (!IsOfficer()) return StatusCode(403); return Ok(await service.GetAsync(caseId, ct)); }
 
+    [Authorize(Policy = "WorkflowGovernance.Officer")]
     [HttpPost("{caseId:guid}/workflow-execution/start")]
     public async Task<IActionResult> StartExecution(Guid caseId, StartExecutionRequest request, [FromServices] WorkflowExecutionService service, CancellationToken ct)
     {
         if (!IsOfficer() || ExecutionAuthority(caseId, "WorkflowExecutor") is not { } authority) return StatusCode(403);
         return Ok(await service.StartAsync(caseId, request, authority, ct));
     }
+    [Authorize(Policy = "WorkflowGovernance.Institution")]
     [HttpGet("{caseId:guid}/institutional-requests/{stageId:guid}")]
     public async Task<IActionResult> InstitutionalRequest(Guid caseId, Guid stageId, [FromServices] WorkflowExecutionService service, CancellationToken ct)
     {
         if (InstitutionActor(caseId) is not { } actor) return StatusCode(403);
         return Ok(await service.RestrictedAsync(caseId, stageId, actor, ct));
     }
+    [Authorize(Policy = "WorkflowGovernance.Institution")]
     [HttpPost("{caseId:guid}/institutional-requests/{stageId:guid}/start")]
     public async Task<IActionResult> StartInstitutionalStage(Guid caseId, Guid stageId, StageActionRequest request,
         [FromServices] WorkflowExecutionService service, CancellationToken ct)
@@ -44,6 +49,7 @@ public sealed partial class CasesController
         await service.StageStartAsync(caseId, stageId, request.ExpectedExecutionRevision, actor, ct);
         return Ok(await service.RestrictedAsync(caseId, stageId, actor, ct));
     }
+    [Authorize(Policy = "WorkflowGovernance.Institution")]
     [HttpPost("{caseId:guid}/institutional-requests/{stageId:guid}/decision")]
     public async Task<IActionResult> RecordInstitutionalDecision(Guid caseId, Guid stageId, StageDecisionRequest request,
         [FromServices] WorkflowExecutionService service, CancellationToken ct)
@@ -52,6 +58,7 @@ public sealed partial class CasesController
         await service.DecideAsync(caseId, stageId, request, actor, ct);
         return Ok(await service.RestrictedAsync(caseId, stageId, actor, ct));
     }
+    [Authorize(Policy = "WorkflowGovernance.Institution")]
     [HttpPost("{caseId:guid}/workflow-execution/departments")]
     public async Task<IActionResult> AddExecutionDepartment(Guid caseId, AddDepartmentRequest request,
         [FromServices] WorkflowExecutionService service, CancellationToken ct)
@@ -61,6 +68,7 @@ public sealed partial class CasesController
         return Ok(new { status = "DraftRevisionAwaitingApproval", detail = "The added review is not activated until authorized revision approval." });
     }
     public sealed record ApproveExecutionRevisionRequest(int ExpectedCaseRevision, int ExpectedPlanRevision, int ExpectedExecutionRevision);
+    [Authorize(Policy = "WorkflowGovernance.Officer")]
     [HttpPost("{caseId:guid}/workflow-execution/plans/{planId:guid}/approve")]
     public async Task<IActionResult> ApproveExecutionRevision(Guid caseId, Guid planId, ApproveExecutionRevisionRequest request,
         [FromServices] WorkflowExecutionService service, CancellationToken ct)
@@ -70,6 +78,7 @@ public sealed partial class CasesController
             request.ExpectedExecutionRevision, authority, ct);
         return Ok(await service.GetAsync(caseId, ct));
     }
+    [Authorize(Policy = "WorkflowGovernance.Institution")]
     [HttpGet("workflow-execution/rejected")]
     public async Task<IActionResult> RejectedExecutionCases([FromServices] WorkflowExecutionService service, CancellationToken ct)
     {
@@ -95,6 +104,7 @@ public sealed partial class CasesController
                     reason = s.Decision!.Reason?.Split(" Evidence: ")[0], detail = "The Commissioner subsequently recorded an independent decision; this regional recommendation no longer blocks progress." }),
             detail = state.Current ? "Institutional decisions remain explicit; screening and plan approval are not application approval." : "Progress is blocked pending current prerequisite evidence and approvals." });
     }
+    [Authorize(Policy = "WorkflowGovernance.Institution")]
     [HttpGet("{caseId:guid}/institutional-requests/{stageId:guid}/documents")]
     public async Task<IActionResult> InstitutionDocuments(Guid caseId, Guid stageId, [FromServices] WorkflowExecutionService service, CancellationToken ct)
     {
@@ -105,6 +115,7 @@ public sealed partial class CasesController
             d.LogicalCategory == $"WorkflowEvidence:{request.ExecutionId:N}:{stageId:N}")
             .Select(d => new { documentId = d.Id, versions = d.Versions.Select(v => new { versionId = v.Id, v.OriginalFileName, v.SubmittedAt }) }));
     }
+    [Authorize(Policy = "WorkflowGovernance.Institution")]
     [HttpPost("{caseId:guid}/institutional-requests/{stageId:guid}/documents")]
     [Consumes("multipart/form-data")]
     public async Task<IActionResult> UploadInstitutionDocument(Guid caseId, Guid stageId, [FromForm] IFormFile file,
@@ -120,6 +131,7 @@ public sealed partial class CasesController
             WorkflowExecutionService.DocumentCategory(request.ExecutionId, stageId), receipt, actor.Authority.ActorId, actor.Authority, id, version), ct);
         return Ok(new { documentId = document.Id, versionId = version, status = "SubmittedEvidence", detail = "Upload does not establish institutional approval." });
     }
+    [Authorize(Policy = "WorkflowGovernance.Officer")]
     [HttpPost("{caseId:guid}/institutional-requests/{stageId:guid}/evidence")]
     [Consumes("multipart/form-data")]
     public async Task<IActionResult> DistributeInstitutionEvidence(Guid caseId, Guid stageId, [FromForm] IFormFile file,
@@ -137,6 +149,7 @@ public sealed partial class CasesController
             $"WorkflowEvidence:{state.ExecutionId.Value:N}:{stageId:N}", receipt, authority.ActorId, authority, id, version), ct);
         return Ok(new { documentId = document.Id, versionId = version, status = "ScopedRequestEvidence", detail = "Explicitly distributed evidence; no fact verification is transferred." });
     }
+    [Authorize(Policy = "WorkflowGovernance.Institution")]
     [HttpGet("{caseId:guid}/institutional-requests/{stageId:guid}/documents/{documentId:guid}/versions/{versionId:guid}/download")]
     public async Task<IActionResult> DownloadInstitutionDocument(Guid caseId, Guid stageId, Guid documentId, Guid versionId,
         [FromServices] WorkflowExecutionService service, CancellationToken ct)

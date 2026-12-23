@@ -6,8 +6,10 @@ import { applicantComplaintReturn } from "@/modules/component-04/services/applic
 import { c4PostLoginPath } from "@/modules/component-04/services/postLogin";
 import { PageLayout } from "@/shared/components/PageLayout";
 import styles from "./sign-in.module.css";
+import { IdentitySignInForm } from "@/modules/identity/IdentitySignInForm";
+import { identityMode } from "@/modules/identity/identityMode";
 
-export default function SignInPage() {
+function LegacySignInPage() {
   const [available, setAvailable] = useState<boolean>();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -102,4 +104,14 @@ export default function SignInPage() {
       </section>
     </PageLayout>
   );
+}
+
+export default function SignInPage() {
+  const mode = identityMode();
+  const [legacy, setLegacy] = useState(false);
+  useEffect(() => {
+    if (mode === "dual") setLegacy(new URLSearchParams(window.location.search).get("legacy") === "1");
+  }, [mode]);
+  if (mode === "standard" || (mode === "dual" && !legacy)) return <IdentitySignInForm />;
+  return <LegacySignInPage />;
 }

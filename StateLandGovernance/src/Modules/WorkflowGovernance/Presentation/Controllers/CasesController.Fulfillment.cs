@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 namespace StateLandGovernance.WorkflowGovernance.Presentation.Controllers;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Http;
@@ -7,6 +8,7 @@ using StateLandGovernance.WorkflowGovernance.Application.Interfaces;
 
 public sealed partial class CasesController
 {
+    [Authorize(Policy = "WorkflowGovernance.Officer")]
     [HttpGet("{caseId:guid}/fulfillment")]
     public async Task<IActionResult> GetFulfillment(Guid caseId, [FromServices] ProjectFulfillmentService service, CancellationToken ct)
     { if (!IsOfficer()) return StatusCode(403); return Ok(await service.GetAsync(caseId, ct)); }
@@ -26,6 +28,7 @@ public sealed partial class CasesController
             conditions = state.Conditions.Where(r => r.Institution == institution),
             unconfigured = state.Unconfigured.Where(r => r.Institution == institution) });
     }
+    [Authorize(Policy = "WorkflowGovernance.Officer")]
     [HttpPost("{caseId:guid}/fulfillment/configure")]
     public async Task<IActionResult> ConfigureFulfillment(Guid caseId, ConfigureProjectFulfillmentRequest request,
         [FromServices] ProjectFulfillmentService service, CancellationToken ct)
@@ -64,6 +67,7 @@ public sealed partial class CasesController
         }, ct);
         return Ok(new { requirementId, documentId = docId, versionId, status = "SubmittedAwaitingReview" });
     }
+    [Authorize(Policy = "WorkflowGovernance.Officer")]
     [HttpPost("{caseId:guid}/fulfillment/{requirementId:guid}/review")]
     public async Task<IActionResult> ReviewFulfillment(Guid caseId, Guid requirementId, FulfillmentReviewRequest request,
         [FromServices] ProjectFulfillmentService service, CancellationToken ct)
@@ -91,6 +95,7 @@ public sealed partial class CasesController
         var stream = await _contentReader.ReadContentAsync(doc.Id, version.Id, version.ContentReference.Value, ct);
         return stream == null ? NotFound() : File(stream, version.MediaType, version.OriginalFileName);
     }
+    [Authorize(Policy = "WorkflowGovernance.Institution")]
     [HttpPost("{caseId:guid}/fulfillment/{requirementId:guid}/lease-recommendation")]
     public async Task<IActionResult> RecordReportRecommendation(Guid caseId, Guid requirementId, LeaseRecommendationRequest request,
         [FromServices] ProjectFulfillmentService service, CancellationToken ct)
@@ -98,6 +103,7 @@ public sealed partial class CasesController
         if (InstitutionActor(caseId) is not { } actor) return StatusCode(403);
         await service.RecordLeaseRecommendationAsync(caseId, requirementId, request, actor, ct); return Ok(new { status = "RecommendationRecorded" });
     }
+    [Authorize(Policy = "WorkflowGovernance.Institution")]
     [HttpPost("{caseId:guid}/fulfillment/{requirementId:guid}/forward-receipt")]
     public async Task<IActionResult> RecordReportForwarding(Guid caseId, Guid requirementId, FulfillmentForwardRequest request,
         [FromServices] ProjectFulfillmentService service, CancellationToken ct)
@@ -105,6 +111,7 @@ public sealed partial class CasesController
         if (InstitutionActor(caseId) is not { } actor) return StatusCode(403);
         await service.RecordForwardingAsync(caseId, requirementId, request, actor, ct); return Ok(new { status = "ExactVersionForwardingReceiptRecorded" });
     }
+    [Authorize(Policy = "WorkflowGovernance.Institution")]
     [HttpPost("{caseId:guid}/fulfillment/conditions/{conditionId:guid}/fulfill")]
     public async Task<IActionResult> FulfillCaseCondition(Guid caseId, Guid conditionId, FulfillConditionRequest request,
         [FromServices] ProjectFulfillmentService service, CancellationToken ct)
@@ -113,6 +120,7 @@ public sealed partial class CasesController
         await service.FulfillConditionAsync(caseId, conditionId, request, actor, ct); return Ok(new { status = "ConditionFulfilledAfterReview" });
     }
     public sealed record RecordFinalWorkflowRequest(int ExpectedCaseRevision);
+    [Authorize(Policy = "WorkflowGovernance.Officer")]
     [HttpPost("{caseId:guid}/fulfillment/final-record")]
     public async Task<IActionResult> RecordFinalWorkflow(Guid caseId, RecordFinalWorkflowRequest request,
         [FromServices] ProjectFulfillmentService service, CancellationToken ct)
@@ -120,6 +128,7 @@ public sealed partial class CasesController
         if (!IsOfficer() || ExecutionAuthority(caseId, "WorkflowFinalRecorder") is not { } actor) return StatusCode(403);
         await service.RecordFinalAsync(caseId, request.ExpectedCaseRevision, actor, ct); return Ok(await service.GetAsync(caseId, ct));
     }
+    [Authorize(Policy = "WorkflowGovernance.Institution")]
     [HttpPost("{caseId:guid}/fulfillment/{requirementId:guid}/waive")]
     public async Task<IActionResult> WaiveFulfillment(Guid caseId, Guid requirementId, WaiveFulfillmentRequest request,
         [FromServices] ProjectFulfillmentService service, CancellationToken ct)
@@ -128,6 +137,7 @@ public sealed partial class CasesController
         await service.WaiveAsync(caseId, requirementId, request, actor, ct);
         return Ok(new { requirementId, status = "WaivedWithSourceEvidence" });
     }
+    [Authorize(Policy = "WorkflowGovernance.Institution")]
     [HttpPost("{caseId:guid}/fulfillment/conditions/{conditionId:guid}/waive")]
     public async Task<IActionResult> WaiveFulfillmentCondition(Guid caseId, Guid conditionId, FulfillConditionRequest request,
         [FromServices] ProjectFulfillmentService service, CancellationToken ct)

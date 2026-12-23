@@ -1,3 +1,6 @@
+import { identityMode } from "../modules/identity/identityMode";
+import { currentIdentitySession, identityAsDevelopmentSession, identityClient } from "../modules/identity/session";
+
 export type DevelopmentUser = {
   username: string;
   displayName: string;
@@ -43,6 +46,11 @@ export async function developmentEnabled() {
 }
 
 export function readDevelopmentSession(): DevelopmentSession | null {
+  // Identity mode (dual/standard): the in-memory identity session is the session for every existing reader.
+  if (identityMode() !== "legacy") {
+    const identity = identityAsDevelopmentSession();
+    if (identity || identityMode() === "standard") return identity;
+  }
   if (typeof window === "undefined" || !window.sessionStorage) {
     return null;
   }
@@ -120,6 +128,11 @@ export async function signInToPlatform(
 }
 
 export async function signOutDevelopment() {
+  if (identityMode() !== "legacy" && currentIdentitySession()) {
+    await identityClient().signOut();
+    clearDevelopmentSession();
+    return;
+  }
   const session = readDevelopmentSession();
   try {
     if (session) {

@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 namespace StateLandGovernance.WorkflowGovernance.Presentation.Controllers;
 
 using Microsoft.AspNetCore.Mvc;
@@ -6,6 +7,7 @@ using StateLandGovernance.WorkflowGovernance.Application.Interfaces;
 
 public sealed partial class CasesController
 {
+    [Authorize(Policy = "WorkflowGovernance.Officer")]
     [HttpGet("{caseId:guid}/evaluations")]
     public async Task<IActionResult> ListEvaluations(Guid caseId, [FromServices] IEvaluationRunStore store, CancellationToken ct)
     {
@@ -13,6 +15,7 @@ public sealed partial class CasesController
         return Ok(await store.ListForCaseAsync(caseId, ct));
     }
 
+    [Authorize(Policy = "WorkflowGovernance.Officer")]
     [HttpGet("{caseId:guid}/evaluations/{evaluationRunId:guid}")]
     public async Task<IActionResult> GetEvaluation(Guid caseId, Guid evaluationRunId, [FromServices] IEvaluationRunStore store, CancellationToken ct)
     {
@@ -21,6 +24,7 @@ public sealed partial class CasesController
         return result is null ? NotFound() : Ok(result);
     }
 
+    [Authorize(Policy = "WorkflowGovernance.Officer")]
     [HttpPost("{caseId:guid}/evaluations")]
     public async Task<IActionResult> CreateEvaluation(Guid caseId, [FromBody] CreateEvaluationRunRequest request,
         [FromServices] IEvaluationRunStore store, CancellationToken ct)

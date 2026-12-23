@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 namespace StateLandGovernance.WorkflowGovernance.Presentation.Controllers;
 
 using Microsoft.AspNetCore.Mvc;
@@ -5,6 +6,7 @@ using StateLandGovernance.WorkflowGovernance.Application.Commands;
 
 public sealed partial class CasesController
 {
+    [Authorize(Policy = "WorkflowGovernance.Officer")]
     [HttpGet("{caseId:guid}/proposal/human-evidence")]
     public async Task<IActionResult> ReadHumanEvidence(Guid caseId, [FromQuery] Guid documentId,
         [FromServices] HumanEvidenceFactService service, CancellationToken ct)
@@ -16,6 +18,7 @@ public sealed partial class CasesController
         return Ok(new { source = await service.ReadAsync(caseId, documentId, ct), canPublish,
             authorityRequired = "Authenticated case/document-scoped HumanEvidenceReviewer and FactSnapshotPublisher capabilities" });
     }
+    [Authorize(Policy = "WorkflowGovernance.Officer")]
     [HttpGet("{caseId:guid}/proposal/human-evidence/page")]
     public async Task<IActionResult> ReadHumanEvidencePage(Guid caseId,[FromQuery]Guid documentId,[FromQuery]int pageNumber,
         [FromServices]HumanEvidenceFactService service,CancellationToken ct)
@@ -24,6 +27,7 @@ public sealed partial class CasesController
             !User.HasClaim("authority_document_id",documentId.ToString("D")))return StatusCode(403);
         return Ok(await service.ReadPageAsync(caseId,documentId,pageNumber,ct));
     }
+    [Authorize(Policy = "WorkflowGovernance.Officer")]
     [HttpPost("{caseId:guid}/proposal/human-evidence/snapshot")]
     public async Task<IActionResult> PublishHumanEvidenceSnapshot(Guid caseId, PublishHumanEvidenceRequest request,
         [FromServices] HumanEvidenceFactService service, CancellationToken ct)
@@ -39,6 +43,7 @@ public sealed partial class CasesController
             analysisRevision = checked(request.ExpectedAnalysisRevision + 1) });
     }
 
+    [Authorize(Policy = "WorkflowGovernance.Officer")]
     [HttpPost("{caseId:guid}/proposal/human-evidence/snapshots/{snapshotId:guid}/link")]
     public async Task<IActionResult> LinkHumanEvidenceSnapshot(Guid caseId, Guid snapshotId, LinkHumanEvidenceSnapshotRequest request,
         [FromServices] HumanEvidenceFactService service, CancellationToken ct)
