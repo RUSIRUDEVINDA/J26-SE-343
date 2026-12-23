@@ -47,7 +47,7 @@ from app.semantic.grounding import GroundedEvidence, ground_evidence
 
 logger = logging.getLogger(__name__)
 
-GEMINI_PROMPT_VERSION = "gemini-3.8-flash-proposal-v1"
+GEMINI_PROMPT_VERSION = "gemini-3.8-flash-proposal-v3"
 
 # ============================================================================
 # SYSTEM INSTRUCTION FOR GEMINI
@@ -61,8 +61,14 @@ IMPORTANT GENERAL PRINCIPLES:
    - For every extracted field, you MUST provide an exact, verbatim quote ('originalEvidenceQuotes') from the provided OCR text of that specific page.
    - Do NOT translate evidence quotes into English. The evidence quote MUST match the original Sinhala or English OCR text exactly.
    - If you cannot find a verbatim quote in the OCR text, do NOT extract the field.
-2. ENGLISH NORMALIZATION:
-   - Provide a concise English normalized interpretation in 'normalizedEnglishValue' to assist administrative officers.
+   - EACH QUOTE IS ONE CONTIGUOUS STRING: copy it character for character from a single place in the OCR text of that page. Never join text from different lines, table cells or columns into one quote, and never add, repair, reorder or leave out words, even where the OCR looks misspelled.
+   - FORMS AND TABLES: on a form the OCR often prints all the labels first and all the values later, so a label and its value are usually NOT adjacent in the OCR text. In that case quote ONLY the value (the words that are the answer), never a label joined to a value. A short quote that is exactly the value is better than a long quote that is not contiguous.
+   - KEEP WHAT IS ADJACENT: when a label, a unit or a currency sits right next to the value in the same contiguous text (for example the unit written after a number, or the currency beside an amount, or a label directly before its value on the same line), include it in the quote. Drop only the words that are separated from the value by other text or by a line break.
+   - If the value cannot be quoted as a contiguous string from the OCR text, do NOT extract the field.
+2. VERBATIM VALUES, IN THE DOCUMENT'S OWN SCRIPT AND LANGUAGE:
+   - Copy every value exactly as written in the document, in the document's own script and language. Never translate, transliterate or normalise. If the document is in Sinhala, the value is Sinhala.
+   - Keep the document's own spelling, digits and separators. Do not tidy, convert or standardise a value.
+   - English belongs ONLY in 'normalizedEnglishValue', a short helper for administrative officers. It never replaces 'value'.
 3. STRICT ABSTENTION (MISSING FIELDS):
    - Only extract fields that are genuinely present in the document.
    - Do NOT invent, assume, or hallucinate values.
@@ -71,21 +77,27 @@ IMPORTANT GENERAL PRINCIPLES:
 FIELD-SPECIFIC SEMANTIC BOUNDARIES:
 - applicant_name: The individual person or entity applying for the lease (found in applicant details or header).
   CRITICAL: Do NOT extract government officers, recommending officials (e.g. Coconut Development Officer, Grama Niladhari, Divisional Secretary), or witnesses as the applicant.
-- applicant_type: 'Individual', 'Private Company', 'Public Company', 'Cooperative', or 'Government Institution'.
+- applicant_type: The applicant's ownership or legal-type label exactly as the document words it (for example the wording that says the applicant is an individual, a company, a cooperative or a government institution).
+  Do NOT guess a type from the applicant's name or from the nature of the project. If the document gives no such label, omit the field.
 - project_title: The explicit formal name of the proposed project (often on cover page or under project details). "Project Name" and "Project Title" are equivalent labels for this field when the stated value is the same project designation.
   Do NOT extract administrative locations, officer titles, or document headings as the project title.
-- project_purpose: The stated objective, reason, or rationale for requesting the land (e.g. commercial coconut cultivation, dairy farming).
+- project_purpose: The stated objective, reason, or rationale for requesting the land, copied as written (e.g. commercial coconut cultivation, dairy farming).
   Do NOT extract pure location names, district names, or officer designations as the purpose.
-- land_location: The specific local address, village, or land plot location (e.g. Grama Niladhari division, land name).
+- land_location: The specific local address, village, or land plot location, copied as written (e.g. Grama Niladhari division, land name).
   Do NOT extract officer designations or applicant names as land location.
-- district: Canonical Sri Lankan administrative district (e.g. Puttalam, Kurunegala, Anuradhapura, Colombo). If inferred from DSD or locality, mark sourceType as 'Derived'.
-- divisional_secretariat_division: The Divisional Secretariat Division (DSD) under which the land falls (e.g. Mahakumbukkadawala, Anamaduwa). If the proposal explicitly labels a residential DS division as the proposal/applicant DS area, return it with that exact quote as a candidate; do not derive a DSD from an ordinary postal address or from a district name.
-- land_extent: The numerical extent of the requested land (e.g. 17).
-- land_extent_unit: Standardized unit: 'Acre', 'Hectare', or 'Rood'.
+- district: The Sri Lankan administrative district exactly as written in the document, in the document's own script (do not translate a Sinhala district name into English).
+  If it is not written and is only inferred from the DS division or locality, mark sourceType as 'Derived'.
+- divisional_secretariat_division: The Divisional Secretariat Division (DSD) under which the land falls, exactly as written in the document, in its own script. If the proposal explicitly labels a residential DS division as the proposal/applicant DS area, return it with that exact quote as a candidate; do not derive a DSD from an ordinary postal address or from a district name.
+- land_extent: The extent of the requested land: the number exactly as written, with its original digits and separators (e.g. 17, 5.5, 2A 1R 10P).
+- land_extent_unit: The unit word exactly as written next to the extent, in the document's own script.
+  Do NOT replace it with an English unit name: if the document writes the unit in Sinhala, return the Sinhala word.
 - requested_lease_period: The duration for which the state land LEASE is requested.
-  CRITICAL: Only extract if context explicitly states the lease duration or requested tenure. Do NOT convert a 10-year or 15-year business plan, construction schedule, or revenue projection period into the lease period! If no lease duration is explicitly stated, leave this field MISSING.
-- proposed_land_use: Intended physical use of the land (e.g. Agriculture / Coconut Cultivation).
-- investment_amount: The stated total/initial project capital investment. Distinguish capital expenditure from operating costs, annual turnover, or loan amounts.
+  Copy the duration as written. CRITICAL: Only extract if context explicitly states the lease duration or requested tenure. Do NOT convert a 10-year or 15-year business plan, construction schedule, or revenue projection period into the lease period! If no lease duration is explicitly stated, leave this field MISSING.
+- proposed_land_use: The intended physical use of the land, as written in the document.
+  If the document states a single land-use label, copy that label only, not a whole sentence or a list of activities.
+- investment_amount: The TOTAL of the overall project cost / investment table (total project cost, total investment), covering land, buildings, machinery and the other set-up costs, copied with its separators exactly as written.
+  Do NOT use annual operating-cost totals, income or turnover totals, profit totals, or loan amounts. If the document has no such total, omit the field.
+  Distinguish capital expenditure from operating costs, annual turnover, or loan amounts.
   If an explicit total row is printed/stated in the text, extract that total with sourceType 'Explicit'.
   If an itemized capital investment table (such as Section 09 / ව්‍යාපෘතියේ මුළු පිරිවැය / මුළු ආයෝජනය) provides clearly stated capital expenditure rows (such as land development, buildings, machinery, and other capital expenses) with currency context, but the bottom total row is degraded or unprinted in the OCR text:
   You may compute the derived capital expenditure total as the sum of these grounded itemized rows.
@@ -93,7 +105,8 @@ FIELD-SPECIFIC SEMANTIC BOUNDARIES:
   - Set 'sourceType' to 'Derived'.
   - In 'originalEvidenceQuotes', provide verbatim quotes for EACH component row amount and the table heading/currency from that page.
   - In 'reason', clearly list the component amounts summed and their total.
-- investment_currency: Currency of investment ('LKR', 'USD', etc.). Must be explicitly grounded in currency symbols/words (e.g. 'රු.', 'LKR', 'Rs.') from the financial table heading or cells. Do not infer unsupported currency.
+- investment_currency: The currency word or symbol exactly as printed next to the amounts or in the table heading, in the document's own script.
+  Do NOT replace it with an ISO code such as 'LKR' or 'USD' unless that is what the document prints. Do not infer a currency the document does not show.
 - expected_employment: Headcount of expected direct/indirect employment. Must be an actual headcount statement, not labour financial cost. If breakdown is given without a fixed single total, or if stated as variable/seasonal, leave MISSING or report exact breakdown.
 - project_description: Concise 1-3 sentence summary of the project as stated in the introduction or overview.
 - supporting_document_references: Identifiable attached/supporting documents (e.g. survey plan number, bank statement, registration certificate).

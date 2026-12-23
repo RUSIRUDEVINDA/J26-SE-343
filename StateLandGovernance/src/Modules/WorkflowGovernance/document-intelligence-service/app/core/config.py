@@ -33,10 +33,19 @@ class Settings(BaseSettings):
     run_qwen_live_tests: bool = False
     semantic_max_input_length: int = 3000
 
+    # Approximate quote matching (experiment E, OFF by default). When on, a quote that cannot be found exactly may still be
+    # LOCATED by a high-similarity span so the officer can see where it probably is. It never marks evidence as verified and
+    # never changes a candidate's status: the officer still has to confirm the value against the PDF.
+    grounding_approximate_enabled: bool = False
+    grounding_approximate_min_similarity: float = 0.90
+    grounding_approximate_min_chars: int = 12
+
     # Gemini Settings (used when semantic_provider="gemini")
     gemini_model: str = "gemini-flash-latest"
     gemini_api_key: Optional[str] = None
     gemini_timeout_seconds: float = 60.0
+    # Optional fixed sampling seed sent to Gemini (env GEMINI_SEED). None = not sent (unchanged behaviour).
+    gemini_seed: Optional[int] = None
     gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
 
     @field_validator("gemini_api_key", mode="before")
