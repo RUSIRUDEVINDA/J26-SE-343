@@ -191,7 +191,15 @@ public sealed class CaseScreeningService(ILeaseCaseRepository cases, IGovernedDo
             missing.Add("Proposal-content completeness has not been assessed. Run Check B using the applicable configured template, then obtain officer confirmation.");
         else if (currentTemplate is null)
             missing.Add("Requirements not configured: the proposal assessment template is unavailable.");
-        if (proposal is null || !proposal.CanSatisfyCompletenessGate
+        // Screening readiness honours the same officer-accepted correction overlay as workflow
+        // planning (AcceptedCorrectionResolution.SatisfiesCompletenessGate). Without this the two
+        // gates disagree: planning would accept a case whose remaining requirements were all
+        // resolved by accepted corrections while screening still reported it incomplete.
+        // Currency, template digest and officer confirmation are unchanged and still mandatory.
+        var acceptedCorrectionSections = screeningRecords is null
+            ? (IReadOnlySet<string>)new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            : AcceptedCorrectionResolution.SectionIds(await screeningRecords.ListAsync(caseId, ct));
+        if (proposal is null || !AcceptedCorrectionResolution.SatisfiesCompletenessGate(proposal, acceptedCorrectionSections)
             || currentTemplate?.DefinitionDigest != proposal.TemplateSnapshot.DefinitionDigest
             || !docs.Any(d => d.Id == proposal.SourceBinding.ProposalDocumentId && d.ActiveVersionId == proposal.SourceBinding.DocumentVersionId))
             missing.Add("A current, explicitly confirmed complete proposal-content assessment is required.");

@@ -14,7 +14,7 @@ using StateLandGovernance.WorkflowGovernance.Domain.WorkflowPlanning.Routing;
 public sealed class WorkflowPlanningService(ILeaseCaseRepository cases, IDocumentAnalysisRepository analyses,
     IGovernedDocumentRepository documents,
     IWorkflowPlanningStore store, IWorkflowGovernanceUnitOfWork unitOfWork, TimeProvider clock,
-    ICorrectionRepository? corrections = null)
+    ICorrectionRepository? corrections = null, ICaseScreeningReadiness? screening = null)
 {
     public async Task<WorkflowPlanningState> GetAsync(Guid caseId, VerifiedAuthorityContext? authority, CancellationToken ct)
     {
@@ -52,10 +52,7 @@ public sealed class WorkflowPlanningService(ILeaseCaseRepository cases, IDocumen
             if (currentBinding is null || !leaseCase.IsAssessmentCurrent(proposalAssessment.Id, currentBinding,
                     proposalAssessment.TemplateSnapshot.DefinitionDigest))
                 missing.Add("The C3 proposal content assessment is stale for the active proposal version.");
-            else if (!proposalAssessment.CanSatisfyCompletenessGate
-                && !(proposalAssessment.IsConfirmed
-                    && proposalAssessment.MissingMandatory.All(requirement => acceptedCorrectionSections.Contains(requirement.Id.Value))
-                    && proposalAssessment.ReviewRequiredMandatory.All(requirement => acceptedCorrectionSections.Contains(requirement.Id.Value))))
+            else if (!AcceptedCorrectionResolution.SatisfiesCompletenessGate(proposalAssessment, acceptedCorrectionSections))
                 missing.Add("C3 proposal content completeness must be complete and confirmed.");
         }
         var now = clock.GetUtcNow().UtcDateTime;
@@ -69,7 +66,8 @@ public sealed class WorkflowPlanningService(ILeaseCaseRepository cases, IDocumen
             : await analyses.GetSnapshotByIdAsync(new(leaseCase.CurrentVerifiedFactSnapshotId), ct);
         var facts = snapshot is null ? new Dictionary<string,string>() : FactVerificationMapper.ToDto(snapshot).Entries
             .Where(e => e.EffectiveValue is not null).ToDictionary(e => e.FactCode, e => e.EffectiveValue!.CanonicalValue);
-        var matched = (await store.GetPoliciesAsync(ct)).Where(p => p.ApprovedByActorId != Guid.Empty
+        var allPolicies = await store.GetPoliciesAsync(ct);
+        var matched = allPolicies.Where(p => p.ApprovedByActorId != Guid.Empty
             && !string.IsNullOrWhiteSpace(p.SourceReference) && p.EffectiveFrom <= now && (!p.EffectiveUntil.HasValue || p.EffectiveUntil > now)
             && RoutingPolicyApplicability.Matches(p, facts)).ToList();
         // A local/parcel-scoped rule must win over an overlapping broad district rule. Only compare
@@ -81,19 +79,50 @@ public sealed class WorkflowPlanningService(ILeaseCaseRepository cases, IDocumen
         var applicable = newest.GroupBy(p => p.Identifier, StringComparer.OrdinalIgnoreCase)
             .Select(group => group.OrderByDescending(p => p.Version, StringComparer.OrdinalIgnoreCase).First()).ToList();
         RoutingPolicyDto? policy = applicable.Count == 1 ? applicable[0] : null;
-        if (policy is null) missing.Add(applicable.Count > 1 ? "Applicable routing rules are ambiguous; an approved selection is required." : "Routing rules not configured for this verified snapshot.");
+        if (policy is null)
+        {
+            // Only the wording differs from before: selection above is untouched. A single generic line used to
+            // hide whether no approved policy exists or an approved one cannot be applied to these facts.
+            if (applicable.Count > 1) missing.Add("Applicable routing rules are ambiguous; an approved selection is required.");
+            else missing.AddRange(RoutingPolicyDiagnosis.Explain(allPolicies, facts, now));
+        }
         if (policy?.ProjectRouting != null)
             try { ProjectWorkflowGraph.Build(policy, caseId.ToString("D") + ":" + leaseCase.CurrentVerifiedFactSnapshotId, facts); }
             catch (InvalidOperationException ex) { missing.Add(ex.Message); }
-        var inputBindings = policy is null || proposalAssessment is null ? null : JsonSerializer.Serialize(new {
-            snapshotId = leaseCase.CurrentVerifiedFactSnapshotId,
-            proposalCompleteness = new { id = proposalAssessment.Id.Value, templateId = proposalAssessment.SourceBinding.TemplateId.Value,
-                proposalAssessment.SourceBinding.TemplateVersion, outcome = proposalAssessment.Outcome.ToString(), proposalAssessment.IsConfirmed,
-                sourceDocumentId = proposalAssessment.SourceBinding.ProposalDocumentId.Value,
-                sourceVersionId = proposalAssessment.SourceBinding.DocumentVersionId.Value,
-                templateDigest = proposalAssessment.TemplateSnapshot.DefinitionDigest },
-            acceptedCorrectionSections = acceptedCorrectionSections.Order(StringComparer.OrdinalIgnoreCase).ToList(),
-            policy }, CaseScreeningService.JsonOptions);
+        // Activation binds the plan to the exact screening assessment it was generated from
+        // (WorkflowExecutionService.MissingAsync compares inputFingerprint and assessment.assessmentId).
+        // Read the real screening state and record it as it is. An assessment that does not exist is
+        // never invented here: the keys are then absent and activation keeps failing its own gate,
+        // "A current finalized C4 assessment and both completeness gates are required."
+        CaseScreeningState? screeningState = policy is null || proposalAssessment is null || screening is null
+            ? null : await screening.GetAsync(caseId, null, null, ct);
+        string? inputBindings = null;
+        if (policy is not null && proposalAssessment is not null)
+        {
+            var bindings = new Dictionary<string, object?>
+            {
+                ["snapshotId"] = leaseCase.CurrentVerifiedFactSnapshotId,
+                ["proposalCompleteness"] = new { id = proposalAssessment.Id.Value, templateId = proposalAssessment.SourceBinding.TemplateId.Value,
+                    proposalAssessment.SourceBinding.TemplateVersion, outcome = proposalAssessment.Outcome.ToString(), proposalAssessment.IsConfirmed,
+                    sourceDocumentId = proposalAssessment.SourceBinding.ProposalDocumentId.Value,
+                    sourceVersionId = proposalAssessment.SourceBinding.DocumentVersionId.Value,
+                    templateDigest = proposalAssessment.TemplateSnapshot.DefinitionDigest },
+                ["acceptedCorrectionSections"] = acceptedCorrectionSections.Order(StringComparer.OrdinalIgnoreCase).ToList(),
+            };
+            if (screeningState?.LatestAssessment is { } latest
+                && latest.Assessment.ValueKind == JsonValueKind.Object
+                && latest.Assessment.TryGetProperty("assessmentId", out var storedId)
+                && storedId.TryGetGuid(out var assessmentId) && assessmentId != Guid.Empty)
+            {
+                bindings["inputFingerprint"] = latest.InputFingerprint;
+                bindings["assessment"] = new { assessmentId, status = screeningState.Status };
+            }
+            // No else: a plan must never carry a screening claim it does not have. When no finalized
+            // assessment exists these keys stay absent, which is the true state, and activation keeps
+            // failing its own gate rather than being handed an invented binding.
+            bindings["policy"] = policy;
+            inputBindings = JsonSerializer.Serialize(bindings, CaseScreeningService.JsonOptions);
+        }
         var binding = inputBindings is null ? null : Fingerprint(inputBindings);
         return (leaseCase, policy, binding, inputBindings, missing);
     }

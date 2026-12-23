@@ -1,6 +1,7 @@
 namespace StateLandGovernance.WorkflowGovernance.Application.Commands;
 
 using StateLandGovernance.WorkflowGovernance.Application.DTOs;
+using StateLandGovernance.WorkflowGovernance.Domain.ProposalContent;
 
 /// <summary>
 /// Projects officer-accepted, section-specific applicant corrections over an immutable
@@ -16,6 +17,21 @@ public static class AcceptedCorrectionResolution
             && !string.IsNullOrWhiteSpace(record.SectionId))
         .Select(record => record.SectionId!)
         .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The proposal-content completeness gate, including officer-accepted applicant corrections.
+    /// The stored assessment is never rewritten, so every caller that must respect a correction
+    /// has to project it; this is the single definition of that projection for the gate, shared by
+    /// workflow planning and by screening readiness so the two can never disagree.
+    /// Officer confirmation is still mandatory: an unconfirmed assessment can never pass here.
+    /// </summary>
+    public static bool SatisfiesCompletenessGate(
+        ProposalContentCompletenessResult assessment,
+        IReadOnlySet<string> acceptedSectionIds) =>
+        assessment.CanSatisfyCompletenessGate
+        || (assessment.IsConfirmed
+            && assessment.MissingMandatory.All(requirement => acceptedSectionIds.Contains(requirement.Id.Value))
+            && assessment.ReviewRequiredMandatory.All(requirement => acceptedSectionIds.Contains(requirement.Id.Value)));
 
     public static ProposalContentAssessmentDto Apply(
         ProposalContentAssessmentDto assessment,
