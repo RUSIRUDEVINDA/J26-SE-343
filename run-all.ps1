@@ -95,6 +95,12 @@ if ($goCmd) {
         $env:BLOCKCHAIN_MODE = "mock"
         Write-Host "      BESU_PRIVATE_KEY is not set: ledger service starts in MOCK mode (not a real chain)." -ForegroundColor Yellow
     }
+    # The ledger does not read .env itself; pass it the same shared token the API loads from .env.
+    $envFile = Join-Path $PSScriptRoot ".env"
+    if ([string]::IsNullOrWhiteSpace($env:LEDGER_API_TOKEN) -and (Test-Path $envFile)) {
+        $line = Get-Content $envFile | Where-Object { $_ -match '^LEDGER_API_TOKEN=' } | Select-Object -First 1
+        if ($line) { $env:LEDGER_API_TOKEN = ($line -replace '^LEDGER_API_TOKEN=', '').Trim().Trim('"') }
+    }
     Start-Process -FilePath $goCmd.Source -ArgumentList "run ./cmd/api" -WorkingDirectory $ledgerDir -WindowStyle Minimized
     Write-Host "      Ledger service launching on http://localhost:8550" -ForegroundColor Green
 } else {

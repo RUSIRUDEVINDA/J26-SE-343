@@ -16,6 +16,7 @@ type Config struct {
 	ChainID         int64
 	BlockchainMode  string // "besu" (default) or "mock"
 	SimulateOffline bool
+	APIToken        string // shared secret required on /api/ requests when set
 }
 
 type deploymentArtifact struct {
@@ -43,6 +44,7 @@ func Load() *Config {
 		ChainID:         chainID,
 		BlockchainMode:  blockchainMode,
 		SimulateOffline: simulateOffline,
+		APIToken:        os.Getenv("LEDGER_API_TOKEN"),
 	}
 }
 

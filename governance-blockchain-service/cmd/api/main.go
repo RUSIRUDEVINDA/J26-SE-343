@@ -49,7 +49,12 @@ func main() {
 
 	anchorService := anchors.NewService(ledger)
 	handler := api.NewHandler(anchorService, ledger, "Hyperledger Besu (QBFT)", cfg.ChainID, cfg.BlockchainMode)
-	router := api.SetupRouter(handler)
+	router := api.RequireToken(cfg.APIToken, api.SetupRouter(handler))
+	if cfg.APIToken == "" {
+		log.Printf("[WARN] LEDGER_API_TOKEN is not set: any local caller can use the anchor API.")
+	} else {
+		log.Printf("[INFO] Anchor API requires the shared token.")
+	}
 
 	addr := fmt.Sprintf(":%d", cfg.Port)
 	server := &http.Server{

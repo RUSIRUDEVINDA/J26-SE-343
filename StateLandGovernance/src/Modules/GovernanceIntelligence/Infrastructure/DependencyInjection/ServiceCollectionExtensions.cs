@@ -177,6 +177,9 @@ public static class ServiceCollectionExtensions
                 if (!baseUrl.EndsWith('/')) baseUrl += "/";
                 client.BaseAddress = new Uri(baseUrl);
                 client.Timeout = TimeSpan.FromSeconds(30);
+                // Shared secret for the ledger service; sent only when configured.
+                var token = cfg[$"{BlockchainOptions.SectionName}:ApiKey"] ?? cfg["LEDGER_API_TOKEN"];
+                if (!string.IsNullOrWhiteSpace(token)) client.DefaultRequestHeaders.Add("X-Api-Key", token);
             });
 
         // Dispatches persisted audit hashes asynchronously; evaluations remain independent of ledger availability.

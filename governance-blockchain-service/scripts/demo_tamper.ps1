@@ -4,7 +4,7 @@
 .DESCRIPTION
   Calls the Go ledger service (default http://localhost:8550). Needs the service running in real Besu
   mode for a real demo. It prints the blockchainMode so the audience can see whether it is real or mock.
-  No keys or secrets are used or printed by this script.
+  If the service requires a shared token, set $env:LEDGER_API_TOKEN first. The token is never printed.
 .EXAMPLE
   .\demo_tamper.ps1
   .\demo_tamper.ps1 -Base http://localhost:8550 -Pause
@@ -15,6 +15,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+$Auth = @{}
+if ($env:LEDGER_API_TOKEN) { $Auth["X-Api-Key"] = $env:LEDGER_API_TOKEN }
 
 function Step($text) {
     Write-Host ""
@@ -32,9 +34,9 @@ function Invoke-Json([string]$method, [string]$url, $body = $null) {
     try {
         if ($null -ne $body) {
             $json = $body | ConvertTo-Json -Compress
-            $r = Invoke-RestMethod -Method $method -Uri $url -ContentType "application/json" -Body $json
+            $r = Invoke-RestMethod -Method $method -Uri $url -ContentType "application/json" -Body $json -Headers $Auth
         } else {
-            $r = Invoke-RestMethod -Method $method -Uri $url
+            $r = Invoke-RestMethod -Method $method -Uri $url -Headers $Auth
         }
         return [pscustomobject]@{ Ok = $true; Body = $r; Error = $null }
     } catch {
