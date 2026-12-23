@@ -17,6 +17,7 @@ public static class DependencyInjection
         services.AddScoped<CaseScreeningService>();
         services.AddScoped<WorkflowPlanningService>();
         services.AddScoped<WorkflowExecutionService>();
+        services.AddScoped<WorkflowInboxService>();
         services.AddScoped<CompletenessReviewService>();
         services.AddScoped<ProjectFulfillmentService>();
         services.AddScoped<HumanEvidenceFactService>();

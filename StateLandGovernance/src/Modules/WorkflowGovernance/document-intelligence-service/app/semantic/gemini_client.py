@@ -194,6 +194,8 @@ class GeminiClient:
         }
         if schema:
             generation_config["responseSchema"] = schema
+        if settings.gemini_seed is not None:
+            generation_config["seed"] = int(settings.gemini_seed)
 
         payload: Dict[str, Any] = {
             "contents": [

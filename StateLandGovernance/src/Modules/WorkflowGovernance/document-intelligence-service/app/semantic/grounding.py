@@ -1,5 +1,6 @@
 """Deterministic evidence validation and grounding against source OCR text."""
 
+import difflib
 import re
 import unicodedata
 from dataclasses import dataclass
@@ -16,6 +17,20 @@ class GroundedEvidence:
     end_offset: Optional[int]
     is_verified: bool
     warning: Optional[str] = None
+    # Experiment E. An approximate match only LOCATES a probable span. is_verified is always False for it.
+    is_approximate: bool = False
+    approximate_similarity: Optional[float] = None
+    approximate_text: Optional[str] = None
+
+
+@dataclass(frozen=True)
+class ApproximateMatch:
+    """A probable (not exact) location of a quote in page text."""
+
+    start_offset: int
+    end_offset: int
+    similarity: float
+    matched_text: str
 
 
 def normalize_whitespace_for_matching(text: str) -> str:
@@ -115,10 +130,76 @@ def find_quote_offsets(
     return None, None, False
 
 
+_INVISIBLE = re.compile(r"[\u200b\u200c\ufeff]")
+
+
+def _fold(text: str) -> str:
+    """Comparison form for approximate matching: NFC, invisible formatting removed (meaningful ZWJ kept), case-folded."""
+    return _INVISIBLE.sub("", unicodedata.normalize("NFC", text)).casefold()
+
+
+def _digit_groups(text: str) -> List[str]:
+    """Digit runs as ASCII strings, so 5,000,000 and 6,000,000 can never be treated as the same quote."""
+    groups = []
+    for run in re.findall(r"\d+", text):
+        groups.append("".join(str(unicodedata.decimal(ch, 0)) for ch in run))
+    return groups
+
+
+def find_approximate_offsets(
+    page_text: str,
+    quote: str,
+    *,
+    min_similarity: float = 0.90,
+    min_chars: int = 12,
+) -> Optional[ApproximateMatch]:
+    """
+    Locate the page span most similar to a quote that could not be found exactly (typically OCR noise inside the quote).
+
+    Deliberately strict, because a wrong location is worse than none:
+    - the quote must be at least min_chars long after normalisation (short quotes are too easy to match by chance);
+    - similarity must reach min_similarity (difflib ratio over whole-token windows);
+    - every number in the quote must appear, unchanged, in the matched span (an OCR slip in an amount or an area changes meaning).
+    Returns None when nothing qualifies. It never raises on empty input.
+    """
+    if not page_text or not quote or not quote.strip():
+        return None
+    norm_page = unicodedata.normalize("NFC", page_text)
+    quote_tokens = _fold(quote).split()
+    if not quote_tokens:
+        return None
+    folded_quote = " ".join(quote_tokens)
+    if len(folded_quote) < min_chars:
+        return None
+    quote_digits = sorted(_digit_groups(folded_quote))
+    page_tokens = [(m.start(), m.end(), _fold(m.group())) for m in re.finditer(r"\S+", norm_page)]
+    n = len(quote_tokens)
+    best: Optional[Tuple[float, int, int]] = None
+    for size in sorted({max(1, n - 1), n, n + 1}):
+        for i in range(0, len(page_tokens) - size + 1):
+            window = page_tokens[i:i + size]
+            candidate = " ".join(t[2] for t in window)
+            matcher = difflib.SequenceMatcher(None, folded_quote, candidate, autojunk=False)
+            if matcher.real_quick_ratio() < min_similarity or matcher.quick_ratio() < min_similarity:
+                continue
+            ratio = matcher.ratio()
+            if ratio < min_similarity or (best is not None and ratio <= best[0]):
+                continue
+            if sorted(_digit_groups(candidate)) != quote_digits:
+                continue
+            best = (ratio, window[0][0], window[-1][1])
+    if best is None:
+        return None
+    ratio, start, end = best
+    return ApproximateMatch(start, end, round(ratio, 4), norm_page[start:end])
+
+
 def ground_evidence(
     page_texts_by_number: Dict[int, str],
     page_number: int,
     quote: Optional[str],
+    *,
+    approximate: Optional[bool] = None,
 ) -> GroundedEvidence:
     """
     Validate whether a model-produced evidence quote actually exists on the cited OCR page.
@@ -175,6 +256,32 @@ def ground_evidence(
             f"Quote '{quote[:60]}...' was NOT found in the OCR text of page {page_number}. "
             "Evidence citation could not be grounded in source text."
         )
+
+    if approximate is None:
+        from app.core.config import settings  # local import: grounding stays importable without service settings
+        approximate = settings.grounding_approximate_enabled
+    if approximate and not other_pages:
+        from app.core.config import settings
+        near = find_approximate_offsets(
+            clean_page_text, quote,
+            min_similarity=settings.grounding_approximate_min_similarity,
+            min_chars=settings.grounding_approximate_min_chars,
+        )
+        if near is not None:
+            return GroundedEvidence(
+                page_number=page_number,
+                quote=quote.strip(),
+                start_offset=near.start_offset,
+                end_offset=near.end_offset,
+                is_verified=False,  # never verified: the officer must compare with the PDF
+                warning=(
+                    f"APPROXIMATE match ({near.similarity:.0%} similar) on page {page_number}: the quote was not found exactly, "
+                    f"but this text is close: '{near.matched_text[:80]}'. Not verified; the officer must confirm against the document."
+                ),
+                is_approximate=True,
+                approximate_similarity=near.similarity,
+                approximate_text=near.matched_text,
+            )
 
     return GroundedEvidence(
         page_number=page_number,

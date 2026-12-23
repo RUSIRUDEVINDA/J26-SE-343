@@ -104,7 +104,10 @@ public sealed record CaseGovernedFieldRowDto(
     string? OfficerReason,
     bool IsGrounded = true,
     string? SourceKind = null,
-    Guid? HumanEvidenceObservationId = null
+    Guid? HumanEvidenceObservationId = null,
+    string? ReasonCode = null,
+    string? ReasonText = null,
+    string? NextAction = null
 );
 
 public sealed record VerifyFactApiRequest(

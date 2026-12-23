@@ -690,6 +690,7 @@
 .correctionItemDetails { width:100%; max-width:1040px; }
 .investmentGuidance,.investmentResolved { margin:.45rem 0 0; max-width:30rem; color:#8a4d12; font-size:12.5px; line-height:1.45; }
 .investmentResolved { color:#176b35; }
+.rowReason { margin:.45rem 0 0; max-width:30rem; color:#334155; font-size:12.5px; line-height:1.45; }
 .assessmentActions { display:flex; justify-content:space-between; align-items:center; gap:1rem; padding-top:.35rem; }
 .factTable { table-layout:fixed; }
 .factTable th:nth-child(1) { width:16%; }
