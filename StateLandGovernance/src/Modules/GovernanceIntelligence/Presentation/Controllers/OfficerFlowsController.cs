@@ -4,20 +4,28 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
+using StateLandGovernance.GovernanceIntelligence.Application.Complaints;
 using StateLandGovernance.GovernanceIntelligence.Application.OfficerFlows;
 using StateLandGovernance.GovernanceIntelligence.Application.RegulatoryReports;
 namespace StateLandGovernance.GovernanceIntelligence.Presentation.Controllers;
 [ApiController,Authorize(Roles="Officer"),Route("api/governance-intelligence")]
-public sealed class OfficerFlowsController(IOfficerFlowStore store,IHostEnvironment environment,IConfiguration configuration,ICommissionerReportReadAccess? reportReads=null):ControllerBase {
+public sealed class OfficerFlowsController(IOfficerFlowStore store,IHostEnvironment environment,IConfiguration configuration,ICommissionerReportReadAccess? reportReads=null,IComplaintOfficerDirectory? directory=null):ControllerBase {
  Guid Actor=>Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier),out var actor)?actor:Guid.Empty;
- bool IsDs()=>User.FindFirstValue("institution")=="DS"||configuration.GetSection("LocalDevelopmentSignIn:Accounts").GetChildren().Any(a=>a["Username"]==User.FindFirstValue("development_account")&&a["ActorId"]==Actor.ToString("D")&&a["TokenRole"]=="Officer"&&a["Institution"]=="DS");
+ bool HasDsClaim()=>User.FindFirstValue("institution")=="DS"||configuration.GetSection("LocalDevelopmentSignIn:Accounts").GetChildren().Any(a=>a["Username"]==User.FindFirstValue("development_account")&&a["ActorId"]==Actor.ToString("D")&&a["TokenRole"]=="Officer"&&a["Institution"]=="DS");
+ // Identity-store sessions carry no institution claim by design (it is derived server-side). Only for those sessions, DS membership is read
+ // from the trusted officer directory. Legacy and development sessions keep the claim path unchanged; an unavailable directory fails closed.
+ async Task<bool> IsDsAsync(CancellationToken ct){
+  if(HasDsClaim())return true;
+  if(directory==null||Actor==Guid.Empty||!User.HasClaim(c=>c.Type=="identity_session"))return false;
+  try{return(await directory.ReadAsync(ct)).Officers.Any(x=>x.ActorId==Actor);}catch(CentralComplaintUnavailableException){return false;}
+ }
  async Task<IActionResult> Execute(Func<Task<object>> work,bool savedReportRead=false,CancellationToken ct=default){
   if(User.Identity?.IsAuthenticated!=true)return Unauthorized();
   if(Actor==Guid.Empty||!User.IsInRole("Officer"))return Forbid();
   // Only saved GET/history can use the separate explicit read policy. Drafts and
   // all commands retain the existing DS gate; stores still enforce Saved/owner
   // scope and recheck the live permission after asynchronous reads.
-  if(!IsDs()&&!(savedReportRead&&reportReads!=null&&await reportReads.CanReadAllAsync(Actor,ct)))return Forbid();
+  if(!await IsDsAsync(ct)&&!(savedReportRead&&reportReads!=null&&await reportReads.CanReadAllAsync(Actor,ct)))return Forbid();
   if(!environment.IsDevelopment()||!configuration.GetValue<bool>("GovernanceIntelligence:KiwulaWorkspace:Enabled"))return Problem(statusCode:503,title:"Officer flow is not enabled");
   Response.Headers.CacheControl="no-store";
   try{return Ok(await work());}catch(UnauthorizedAccessException){return Forbid();}catch(KeyNotFoundException){return NotFound();}catch(OfficerConflictException){return Conflict(new{message="The key belongs to different input, or another request is Pending/Unknown. Retrieve history; do not retry uncertain inference."});}catch(ArgumentException e){return BadRequest(new{message=e.Message});}catch(Exception e)when(e is OfficerUnavailableException or DbException||e.InnerException is DbException){return Problem(statusCode:503,title:"Officer flow persistence unavailable",detail:"Refresh saved history before any further submission; an earlier request may be reserved.");}

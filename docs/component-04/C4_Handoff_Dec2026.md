@@ -42,6 +42,7 @@ Commit `44e92e3` holds patches 1 to 5. Patches 6 and 7, the web changes, the blo
 7. Security cleanup (report only so far): tracked `development-accounts.local.json`, JWT key in `appsettings.Development.json`, unauthenticated Go service, `DenyProtectedAuditAsync` fails open, dev private keys in Hardhat config and fixtures. Later: remove persistence types left from removed engines.
 8. Real Land Department records: written permission, pseudonymize, verify Sinhala transcriptions, keep originals and mapping files out of Git.
 9. PP2 report and slides: record deviations (Fabric to Besu, removed engines) and limits (synthetic data, single-machine validators).
+10. Identity modes (Dual or Standard): C4's complaint officer directory now also reads active users from the identity store (role and institution). An identity officer is routed complaints only after being listed in `WorkflowGovernance:IntakeReviewers` under their identity user id. The same actor with a different role or institution in the legacy and identity stores fails closed. Standard mode still blocks the development sign-in routes that C4's dev flow uses; that is Ovindi's decision, not a C4 fix.
 
 ## Working style
 Short bullets: what changed, what was run, what failed. Plan first for anything touching more than 3 files and wait for approval. The environment this was built in could not compile C# or Go, so always run `dotnet build` and `go build ./...` before trusting a change.
