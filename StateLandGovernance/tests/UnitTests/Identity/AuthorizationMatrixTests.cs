@@ -82,8 +82,12 @@ public sealed class AuthorizationMatrixTests
         var counts = Actions().Where(a => a.Controller == typeof(CasesController))
             .GroupBy(a => a.Action.GetCustomAttributes(true).OfType<AuthorizeAttribute>().FirstOrDefault()?.Policy ?? "(class baseline)")
             .ToDictionary(g => g.Key, g => g.Count());
-        Assert.Equal(38, counts[WorkflowPolicies.Officer]);
-        Assert.Equal(18, counts[WorkflowPolicies.Institution]);
+        // 39 = 38 + the add-institution endpoint (reviewed 2026-12-23): POST .../workflow-plan/add-institution, officer policy, and the
+        // handler requires the case-scoped WorkflowPlanner capability exactly like generate and approve.
+        Assert.Equal(39, counts[WorkflowPolicies.Officer]);
+        // 21 = 18 + the DS suggestions endpoint + the institution inbox and institution documents endpoints (reviewed 2026-12-23;
+        // each is read-only, handler-checked against the caller's own institution claim).
+        Assert.Equal(21, counts[WorkflowPolicies.Institution]);
         Assert.Equal(2, counts[WorkflowPolicies.Applicant]);
         Assert.Equal(12, counts["(class baseline)"]);
     }

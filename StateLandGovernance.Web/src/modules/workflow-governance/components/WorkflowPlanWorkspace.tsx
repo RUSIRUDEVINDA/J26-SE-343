@@ -4,6 +4,9 @@ import { useEffect, useState } from "react";
 import { ApiClientError, apiGet, apiPost } from "@/lib/apiClient";
 import { workflowAuthRole, workflowDevelopmentHeaders } from "../services/workflowDevelopmentHeaders";
 import { Button } from "@/shared/components/Button";
+import { SuggestedInstitutions } from "./SuggestedInstitutions";
+import { addInstitutionBody, addInstitutionPath, additionLabel, canSubmitAddition, institutionLabel, planAdditionReason,
+  type PlanAdditionAvailability, type PlanSuggestion } from "../services/suggestedInstitutions";
 import styles from "./WorkflowPlanWorkspace.module.css";
 
 type Plan = { id: string; revision: number; status: string; snapshotId: string; ruleIdentifier: string; ruleVersion: string;
@@ -11,7 +14,8 @@ type Plan = { id: string; revision: number; status: string; snapshotId: string; 
   requiredEvidence: string[]; stages: { id: string; code: string; institution: string; capability: string; type: string;
     dependencies: string[]; targetDays?: number; explanation: string }[] };
 type State = { caseId: string; caseRevision: number; snapshotId?: string; ready: boolean; missingInputs: string[];
-  binding?: string; activePlan?: Plan; history: Plan[]; canApprove: boolean };
+  binding?: string; activePlan?: Plan; history: Plan[]; canApprove: boolean; suggestions?: PlanSuggestion[];
+  addableInstitutions?: string[]; addition?: PlanAdditionAvailability };
 const path = (id: string) => `/api/workflow-governance/cases/${encodeURIComponent(id)}/workflow-plan`;
 const institutionNames: Record<string,string> = {
   DS: "Divisional Secretariat", DEPARTMENT_OF_AGRICULTURE: "Department of Agriculture",
@@ -51,6 +55,8 @@ export function WorkflowPlanWorkspace({ caseId }: { caseId: string }) {
   const [refreshing, setRefreshing] = useState(false);
   const [refreshNotice, setRefreshNotice] = useState("");
   const [reason, setReason] = useState("");
+  const [pick, setPick] = useState("");
+  const [pickReason, setPickReason] = useState("");
   async function refresh(showConfirmation = false) {
     setRefreshing(true);
     try {
@@ -86,6 +92,17 @@ export function WorkflowPlanWorkspace({ caseId }: { caseId: string }) {
     } catch (e) { await refresh(); setError(e instanceof Error ? e.message : "The plan action was rejected."); }
     finally { setBusy(false); }
   }
+  async function addInstitution(institution: string, why: string, ruleIds: string[] = []) {
+    if (!state || !canSubmitAddition(institution, why)) return;
+    setBusy(true); setError("");
+    try {
+      // A governed revision: a new draft plan that records who added what and why. It still needs approval.
+      const next = await apiPost<State>(addInstitutionPath(caseId), addInstitutionBody(state, institution, why, ruleIds),
+        workflowDevelopmentHeaders("officer"), workflowAuthRole("officer"));
+      setState(next); setPick(""); setPickReason("");
+    } catch (e) { await refresh(); setError(e instanceof Error ? e.message : "The institution could not be added."); }
+    finally { setBusy(false); }
+  }
   const canGenerate = state?.snapshotId && state.missingInputs.every(m => m.startsWith("The active workflow plan is stale"));
   const active = state?.activePlan;
   const resolvedDs=dsName(active);
@@ -107,9 +124,10 @@ export function WorkflowPlanWorkspace({ caseId }: { caseId: string }) {
             <span className={`${styles.badge} ${state.ready ? styles.ready : styles.pending}`}>{state.ready ? "Ready" : "Needs action"}</span></div>
           {active ? <ol className={styles.timeline}>{displayedStages.map((stage,index)=><li key={stage.id} className={styles.stage}>
             <span className={styles.marker}>{index+1}</span><div><h4>{stage.institution==="DS" && resolvedDs ? `${resolvedDs} Divisional Secretariat` : displayInstitution(stage.institution)}</h4>
-            <p><strong>Evidence:</strong> {simpleEvidence(stage,resolvedDs)}</p><div className={styles.stageMeta}><span>{stage.type === "FinalDecision" ? "Final decision" : "Review"}</span>
+            <p><strong>Evidence:</strong> {additionLabel(stage.explanation) ?? simpleEvidence(stage,resolvedDs)}</p><div className={styles.stageMeta}><span>{stage.type === "FinalDecision" ? "Final decision" : "Review"}</span>
               {stage.dependencies.length > 1 && <span>Joins {stage.dependencies.length} parallel reviews</span>}
-              {stage.code.startsWith("EXTERNAL_") && <span>External agency</span>}</div></div></li>)}</ol>
+              {stage.code.startsWith("EXTERNAL_") && <span>External agency</span>}
+              {additionLabel(stage.explanation) && <span>Added by DS</span>}</div></div></li>)}</ol>
           : <p className={styles.empty}>No workflow has been generated yet.</p>}
         </main>
         <aside className={styles.summaryCard}>
@@ -125,6 +143,19 @@ export function WorkflowPlanWorkspace({ caseId }: { caseId: string }) {
           <Button onClick={() => void refresh(true)} disabled={busy || refreshing}>{refreshing ? "Checking…" : "Refresh readiness"}</Button>
         </aside>
       </div>
+      {state.addition && <p className={styles.notice} role="status" data-testid="plan-addition-status">{state.addition.message}</p>}
+      {state.suggestions && state.suggestions.length > 0 && <SuggestedInstitutions caseId={caseId} suggestions={state.suggestions}
+        canAdd={state.addition?.allowed === true} busy={busy}
+        onAdd={suggestion => addInstitution(suggestion.institution, planAdditionReason(suggestion), suggestion.ruleIds)} />}
+      {state.addition?.allowed && state.addableInstitutions && state.addableInstitutions.length > 0 && <section aria-label="Add an institution" className={styles.controls}>
+        <h3>Add an institution to this plan</h3>
+        <label>Institution <select value={pick} onChange={e => setPick(e.target.value)}>
+          <option value="">Choose an institution…</option>
+          {state.addableInstitutions.map(code => <option key={code} value={code}>{institutionLabel(code)}</option>)}</select></label>
+        <label>Reason (required) <input value={pickReason} maxLength={400} onChange={e => setPickReason(e.target.value)} /></label>
+        <Button disabled={busy || !canSubmitAddition(pick, pickReason)} onClick={() => void addInstitution(pick, pickReason)}>Add to workflow</Button>
+        <p><small>The institution joins the external reviews and the plan then needs approval again.</small></p>
+      </section>}
       <section className={styles.controls} aria-label="Workflow plan controls">
         {active && <label>Reason for governed revision <input value={reason} maxLength={500} onChange={e => setReason(e.target.value)} /></label>}
         <div><Button disabled={busy || !canGenerate || (!!active && !reason.trim())} onClick={() => void act(false)}>{active ? "Generate governed revision" : "Generate workflow"}</Button>

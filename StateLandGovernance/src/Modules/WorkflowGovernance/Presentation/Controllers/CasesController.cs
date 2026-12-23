@@ -30,6 +30,9 @@ using StateLandGovernance.WorkflowGovernance.Presentation.DTOs;
 [Route("api/workflow-governance/cases")]
 public sealed partial class CasesController : ControllerBase
 {
+    /// <summary>Retry Analysis reads mixed Sinhala and English documents, matching the applicant intake form.</summary>
+    public const string ReanalysisDefaultLanguageMode = "sin+eng";
+
     private static readonly IReadOnlyList<(string Code, string Name)> Canonical17Fields = new (string, string)[]
     {
         ("applicant_name", "Applicant Name"),
@@ -647,7 +650,7 @@ public sealed partial class CasesController : ControllerBase
         Guid caseId,
         Guid documentId,
         Guid versionId,
-        [FromQuery] string? languageMode = "sin",
+        [FromQuery] string? languageMode = ReanalysisDefaultLanguageMode,
         [FromQuery] string? semanticProvider = "gemini",
         CancellationToken cancellationToken = default)
     {
@@ -1746,6 +1749,7 @@ public sealed partial class CasesController : ControllerBase
                 status = "Unavailable";
             }
 
+            var guidance = FieldRowGuidance.For(status, activeRunState, selectedRun?.FailureCode);
             list.Add(new CaseGovernedFieldRowDto(
                 FactCode: code,
                 DisplayName: name,
@@ -1761,7 +1765,10 @@ public sealed partial class CasesController : ControllerBase
                 OfficerReason: verification?.Reason,
                 IsGrounded: isGrounded,
                 SourceKind: snapshotEntry?.SourceKind,
-                HumanEvidenceObservationId: snapshotEntry?.HumanEvidence?.ObservationId
+                HumanEvidenceObservationId: snapshotEntry?.HumanEvidence?.ObservationId,
+                ReasonCode: guidance.ReasonCode,
+                ReasonText: guidance.ReasonText,
+                NextAction: guidance.NextAction
             ));
         }
 

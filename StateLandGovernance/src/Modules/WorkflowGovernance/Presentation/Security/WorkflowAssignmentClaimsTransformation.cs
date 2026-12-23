@@ -1,5 +1,6 @@
 using System.Globalization;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
@@ -9,8 +10,13 @@ using StateLandGovernance.WorkflowGovernance.Application.Commands;
 namespace StateLandGovernance.WorkflowGovernance.Presentation.Security;
 
 /// <summary>Trusted deployment-owned assignments; never reads browser headers or request bodies.</summary>
-public sealed class WorkflowAssignmentClaimsTransformation(IConfiguration configuration, IHttpContextAccessor? accessor = null, ICaseAssignmentStore? assignments = null) : IClaimsTransformation
+public sealed class WorkflowAssignmentClaimsTransformation(IConfiguration configuration, IHttpContextAccessor? accessor = null, ICaseAssignmentStore? assignments = null,
+    IHostEnvironment? environment = null) : IClaimsTransformation
 {
+    // Same condition the local development sign-in itself uses: Development environment AND the explicit opt-in flag.
+    private bool LocalDevelopmentSignInOn => environment?.IsDevelopment() == true &&
+        bool.TryParse(configuration["LocalDevelopmentSignIn:Enabled"], out var on) && on;
+
     public async Task<ClaimsPrincipal> TransformAsync(ClaimsPrincipal principal)
     {
         if (principal.Identity is not ClaimsIdentity { IsAuthenticated: true } identity)
@@ -38,6 +44,8 @@ public sealed class WorkflowAssignmentClaimsTransformation(IConfiguration config
                 Add("authority_case_id", routeCase.ToString("D")); Add("authority_document_id", active.DocumentId.ToString("D"));
                 Add("institution", active.OfficeCode);
                 foreach (var capability in active.Capabilities.Intersect(CaseAssignmentService.ProposalReviewCapabilities)) Add("capability", capability);
+                // Development-only: the responsible DS reviewer may also configure role documents. Off in every other mode.
+                foreach (var capability in CaseAssignmentService.DevelopmentOnlyCapabilities(LocalDevelopmentSignInOn, active.Capabilities)) Add("capability", capability);
                 foreach (var claim in identity.FindAll("exp").ToArray()) identity.RemoveClaim(claim);
                 Add("exp", Math.Min(tokenExpiry, active.ValidUntil.ToUnixTimeSeconds()).ToString(CultureInfo.InvariantCulture));
                 Add("authority_assignment_source", "Persisted intake assignment " + active.Id.ToString("D"));
@@ -87,7 +95,24 @@ public sealed class WorkflowAssignmentClaimsTransformation(IConfiguration config
             Add("authority_assignment_source", grant["SourceReference"]!);
             break;
         }
+        // Development only, and only away from case routes: the local sign-in token carries identity only, so cross-case pages
+        // (the institution inbox) would otherwise never learn the account's institution. Case routes are deliberately untouched:
+        // there an institution claim changes workspace access (CasesController.IsOfficer) and is always the case assignment's.
+        if (!hasRouteCase) AddDevelopmentInstitution(principal, actorId);
         return principal;
+        void AddDevelopmentInstitution(ClaimsPrincipal user, Guid actor)
+        {
+            if (!LocalDevelopmentSignInOn || user.HasClaim(c => c.Type == "institution")) return;
+            var account = user.FindFirstValue("development_account");
+            if (string.IsNullOrWhiteSpace(account)) return;
+            var profile = configuration.GetSection("LocalDevelopmentSignIn:Accounts").GetChildren()
+                .FirstOrDefault(a => string.Equals(a["Username"], account, StringComparison.OrdinalIgnoreCase));
+            // The account must exist, belong to this very actor, and name an institution. The value is the account's own name
+            // (for example COMMISSIONER); matching against stage codes goes through InstitutionAliases where it is used.
+            if (profile is null || !Guid.TryParse(profile["ActorId"], out var profileActor) || profileActor != actor ||
+                string.IsNullOrWhiteSpace(profile["Institution"])) return;
+            identity.AddClaim(new Claim("institution", profile["Institution"]!.Trim()));
+        }
         void Add(string type, string value) => identity.AddClaim(new Claim(type, value));
     }
 }

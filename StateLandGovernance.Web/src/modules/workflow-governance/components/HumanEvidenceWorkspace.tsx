@@ -24,7 +24,7 @@ export function HumanEvidenceWorkspace({ caseId, documentId, caseRevision, linke
   documentId: string;
   caseRevision: number;
   linkedSnapshotId?: string;
-  fields: { factCode: string; displayName: string; status: string }[];
+  fields: { factCode: string; displayName: string; status: string; valueKind?: string }[];
   onLinked: () => void;
 }) {
   const base = `/api/workflow-governance/cases/${caseId}/proposal/human-evidence`;
@@ -132,7 +132,11 @@ export function HumanEvidenceWorkspace({ caseId, documentId, caseRevision, linke
         <div className={styles.editor}>
           <div className={styles.fields}>
             <label>Fact to record
-              <select value={code} onChange={event => setCode(event.target.value)}>
+              <select value={code} onChange={event => {
+                setCode(event.target.value);
+                // Start from the value type the extractor uses for this fact; the officer can still change it.
+                setKind(candidates.find(field => field.factCode === event.target.value)?.valueKind ?? "Text");
+              }}>
                 <option value="">Choose a fact</option>
                 {candidates.map(field => <option key={field.factCode} value={field.factCode}>{field.displayName} · {field.status}</option>)}
               </select>

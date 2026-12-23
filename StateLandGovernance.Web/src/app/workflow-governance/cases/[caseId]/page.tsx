@@ -3,6 +3,7 @@ import { ProposalEvidenceViewer } from "@/modules/workflow-governance/components
 import { reviewFilters, matchesFactFilter, type ReviewFilter } from "@/modules/workflow-governance/services/reviewFilters";
 import { PostWorkflowGovernanceWorkspace } from "@/modules/workflow-governance/components/PostWorkflowGovernanceWorkspace";
 import { HumanEvidenceWorkspace } from "@/modules/workflow-governance/components/HumanEvidenceWorkspace";
+import { factRowGuidance } from "@/modules/workflow-governance/services/factRowGuidance";
 import { humanEvidenceFields } from "@/modules/workflow-governance/services/humanEvidenceFacts";
 
 import { assessmentState } from "@/modules/workflow-governance/services/assessmentState";
@@ -44,9 +45,12 @@ import { TemplateCompletenessReview } from "@/modules/workflow-governance/compon
 import { WorkflowPlanWorkspace } from "@/modules/workflow-governance/components/WorkflowPlanWorkspace";
 import { selectedProposalDocument } from "@/modules/workflow-governance/services/proposalWorkspaceSelection";
 import { EvaluationWorkspace } from "@/modules/workflow-governance/components/EvaluationWorkspace";
-import { canOpenCaseReviewStep, caseReviewSteps, caseReviewStepState, caseReviewStepSummary, isActiveCaseReviewStep, isCaseReviewStep, isScreeningAcknowledgementCurrent, type CaseReviewProgress, type CaseReviewStep } from "@/modules/workflow-governance/services/caseReviewFlow";
+import { canOpenCaseReviewStep, caseReviewSteps, caseReviewStepState, caseReviewStepSummary, isActiveCaseReviewStep, isCaseReviewStep, type CaseReviewProgress, type CaseReviewStep } from "@/modules/workflow-governance/services/caseReviewFlow";
 import { applicantCorrectionStatus, correctionPackageStatus } from "@/modules/workflow-governance/services/correctionUx";
-import { pp1MockGovernanceScreening, screeningStorageKey } from "@/modules/workflow-governance/services/mockGovernanceScreening";
+import { ScreeningResultPanel } from "@/modules/workflow-governance/components/ScreeningResultPanel";
+import { getCaseScreening, runCaseScreening } from "@/modules/workflow-governance/services/caseScreeningApi";
+import { isDemoScreeningBypassEnabled, runScreeningWithBlockFallback, screeningCanContinue, screeningStepSummary } from "@/modules/workflow-governance/services/screeningView";
+import type { CaseScreeningState } from "@/modules/workflow-governance/types/caseScreening";
 
 export default function CaseDetailPage() {
   const params = useParams();
@@ -58,12 +62,29 @@ export default function CaseDetailPage() {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<CaseReviewStep | "documents" | "execution" | "fulfillment" | "governance" | "evaluation">("facts");
-  const [screeningAcknowledged, setScreeningAcknowledged] = useState(false);
+  // Screening state comes from C3 (GET /screening). Nothing is stored in the browser.
+  const [screeningState, setScreeningState] = useState<CaseScreeningState | null>(null);
+  const [screeningLoading, setScreeningLoading] = useState(false);
+  const [screeningRunning, setScreeningRunning] = useState(false);
+  const [screeningError, setScreeningError] = useState<string | null>(null);
+  const [screeningNotice, setScreeningNotice] = useState<string | null>(null);
+  // Local demonstration only: held in memory, lost on reload, never sent to the server.
+  const [demoContinue, setDemoContinue] = useState(false);
   useEffect(()=>{const open=(event:Event)=>{const eventDetail=(event as CustomEvent<string | { view: string; factCode?: string }>).detail;const view=typeof eventDetail === "string" ? eventDetail : eventDetail.view;if(isCaseReviewStep(view))setActiveTab(view);if(typeof eventDetail !== "string" && eventDetail.factCode){const field=detail?.fieldInventory.find(item=>item.factCode===eventDetail.factCode);if(field)setSelectedField(field);}};window.addEventListener("open-case-view",open);return()=>window.removeEventListener("open-case-view",open);},[detail]);
   useEffect(()=>{const view=new URLSearchParams(window.location.search).get("view");if(isCaseReviewStep(view))setActiveTab(view);},[caseId]);
   useEffect(() => {
-    setScreeningAcknowledged(window.localStorage.getItem(screeningStorageKey(caseId)) === "passed");
+    setScreeningState(null); setScreeningError(null); setScreeningNotice(null); setDemoContinue(false);
   }, [caseId]);
+  useEffect(() => {
+    if (activeTab !== "screening" && activeTab !== "planning") return;
+    let cancelled = false;
+    setScreeningLoading(true);
+    getCaseScreening(caseId)
+      .then(state => { if (!cancelled) { setScreeningState(state); setScreeningError(null); } })
+      .catch(loadError => { if (!cancelled) setScreeningError(loadError instanceof Error ? loadError.message : "The screening state could not be loaded."); })
+      .finally(() => { if (!cancelled) setScreeningLoading(false); });
+    return () => { cancelled = true; };
+  }, [caseId, activeTab]);
   const [selectedAnalysisRunId, setSelectedAnalysisRunId] = useState<string | undefined>();
 
   // Reanalysis and action states
@@ -192,7 +213,7 @@ export default function CaseDetailPage() {
         detail.leaseCaseId,
         doc.documentId,
         doc.activeVersionId,
-        { executionMode: "ocr", semanticProvider: "gemini" },
+        { executionMode: "ocr", semanticProvider: "gemini", languageMode: "sin+eng" },
         "officer"
       );
       setActionSuccessMessage(
@@ -354,7 +375,7 @@ export default function CaseDetailPage() {
   const correctionsResolved = Boolean(completenessComplete
     && (completenessSummary?.proposalContent?.missingMandatory.length ?? 0) === 0
     && correctionRequests.every(request => request.status === "AcceptedAwaitingReassessment"));
-  const screeningPassed = isScreeningAcknowledgementCurrent(screeningAcknowledged, { factsComplete, completenessComplete, correctionsResolved, screeningPassed: false });
+  const screeningPassed = screeningCanContinue(screeningState) || demoContinue;
   const reviewProgress: CaseReviewProgress = {
     factsComplete,
     completenessComplete,
@@ -370,11 +391,18 @@ export default function CaseDetailPage() {
   const projectTitle = detail.fieldInventory.find(field => field.factCode === "project_title")?.preferredValue
     || detail.fieldInventory.find(field => field.factCode === "project_title")?.candidateValue
     || detail.purpose || "Proposal under review";
-  const acknowledgeScreening = () => {
-    window.localStorage.setItem(screeningStorageKey(caseId), "passed");
-    setScreeningAcknowledged(true);
-    setActiveTab("planning");
+  const runScreening = async () => {
+    if (!screeningState) return;
+    setScreeningRunning(true); setScreeningError(null); setScreeningNotice(null);
+    try {
+      const outcome = await runScreeningWithBlockFallback(screeningState, { run: runCaseScreening, get: getCaseScreening });
+      setScreeningState(outcome.state); setScreeningNotice(outcome.notice);
+    } catch (runError) {
+      setScreeningError(runError instanceof Error ? runError.message : "Screening could not be run.");
+    } finally { setScreeningRunning(false); }
   };
+  const continueToWorkflow = () => setActiveTab("planning");
+  const continueWithoutScreening = () => { setDemoContinue(true); setActiveTab("planning"); };
 
   return (
     <PageLayout
@@ -433,29 +461,20 @@ export default function CaseDetailPage() {
           const enabled = canOpenCaseReviewStep(step.id, reviewProgress);
           return <button key={step.id} disabled={!enabled} className={`${styles.stepButton} ${styles[`step_${state}`]}`} aria-current={isActiveCaseReviewStep(activeFlowStep, step.id) ? "step" : undefined} onClick={() => enabled && setActiveTab(step.id)}>
             <span className={styles.stepMarker}>{state === "completed" ? "✓" : state === "locked" ? "🔒" : index + 1}</span>
-            <span><strong>{step.label}</strong><small>{caseReviewStepSummary(step.id, reviewProgress, detail.fieldInventory.length)}</small></span>
+            <span><strong>{step.label}</strong><small>{step.id === "screening" ? screeningStepSummary(screeningState, demoContinue) : caseReviewStepSummary(step.id, reviewProgress, detail.fieldInventory.length)}</small></span>
           </button>;
         })}
       </nav>
       <main className={styles.stageContent}>
       {activeTab === "planning" && <aside className={styles.stageHelp}>
-        <strong>{planningAvailable ? "Generated workflow" : "Governance screening must be completed before viewing the generated workflow."}</strong>
+        <strong>{planningAvailable ? "Generated workflow" : screeningLoading && !screeningState ? "Checking the screening result…" : "Governance screening must be completed before viewing the generated workflow."}</strong>
       </aside>}
       {activeTab === "planning" && planningAvailable && <WorkflowPlanWorkspace caseId={caseId} />}
       {activeTab === "screening" && !canOpenCaseReviewStep("screening", reviewProgress) && <aside className={styles.stageHelp}><strong>Resolve fact verification, completeness review, and outstanding corrections first.</strong></aside>}
       {activeTab === "screening" && canOpenCaseReviewStep("screening", reviewProgress) && (
-        <section className={styles.screeningWorkspace}>
-          <header><h2>Governance Screening</h2><p>Review the screening results before continuing to workflow generation.</p></header>
-          <div className={styles.screeningResults}>
-            {pp1MockGovernanceScreening.results.map(result => <article key={result.id} className={styles.screeningCard}>
-              <span className={styles.screeningMarker} aria-hidden="true">✓</span>
-              <div className={styles.screeningStepContent}><div className={styles.screeningStepHeading}><h3>{result.label}</h3><StatusBadge tone="success">Passed &amp; Verified</StatusBadge></div>
-              <p>No issues identified.</p></div>
-            </article>)}
-          </div>
-          <div className={`${styles.screeningCard} ${styles.overallScreening}`}><span className={styles.screeningMarker} aria-hidden="true">✓</span><div className={styles.screeningStepContent}><h3>Overall Result</h3><strong>{pp1MockGovernanceScreening.overallResult}</strong><p>This application may proceed to workflow generation.</p></div></div>
-          <Button variant="primary" onClick={acknowledgeScreening}>Continue to Workflow</Button>
-        </section>
+        <ScreeningResultPanel state={screeningState} loading={screeningLoading} running={screeningRunning} error={screeningError} notice={screeningNotice}
+          onRun={() => void runScreening()} onContinue={continueToWorkflow}
+          showDemoContinue={isDemoScreeningBypassEnabled()} onDemoContinue={continueWithoutScreening} />
       )}
       {activeTab === "execution" && <WorkflowExecutionWorkspace caseId={caseId} />}
       {activeTab === "fulfillment" && <ProjectFulfillmentWorkspace caseId={caseId} hidePostWorkflow />}
@@ -537,6 +556,8 @@ export default function CaseDetailPage() {
                     return identifiers.includes(row.factCode.replace(/[^a-z0-9]/gi, "").toLowerCase()) || identifiers.includes(row.displayName.replace(/[^a-z0-9]/gi, "").toLowerCase());
                   });
                   const isNoCandidate = row.status === "NoCandidate";
+                  const guidance = factRowGuidance(row);
+                  const canRecordFromPdf = guidance.action === "recordFromPdf" && humanEvidenceCandidates.some(field => field.factCode === row.factCode);
                   const requiresInvestmentReview = isInvestment && !acceptedInvestmentCorrection && !["Confirmed", "Corrected", "Verified"].includes(row.status);
                   const canRequestClarification = isNoCandidate || requiresInvestmentReview;
                   const proposalDoc = selectedProposalDocument(detail);
@@ -600,7 +621,7 @@ export default function CaseDetailPage() {
                             : row.status}
                         </StatusBadge>
                         {requiresInvestmentReview && <p className={styles.investmentGuidance}>{row.factCode === "investment_amount" ? "Confirm the investment amount using the proposal, or request clarification from the applicant." : "Confirm the investment currency using the proposal, or request clarification from the applicant."}</p>}
-                        {isNoCandidate && <p className={styles.investmentGuidance}>No value was extracted. Open the PDF or request applicant clarification if the proposal is missing this information.</p>}
+                        {guidance.line && <p className={styles.rowReason}>{guidance.line}</p>}
                         {acceptedInvestmentCorrection && <p className={styles.investmentResolved}>Applicant correction accepted.</p>}
                       </td>
                       <td className={styles.groundingCell}>
@@ -645,7 +666,15 @@ export default function CaseDetailPage() {
                           setDecisionType("Confirm");
                           setCorrectedValue(row.preferredValue || row.candidateValue || "");
                           setOfficerReason("");
-                        }}>Open PDF</Button>}
+                        }}>{guidance.action === "compareWithPdf" ? "Compare with PDF" : "Open PDF"}</Button>}
+                        {guidance.action === "rerun" && selectedProposalDocument(detail) && (
+                          <Button variant="secondary" disabled={isActionInProgress} onClick={() => void handleReanalyze(selectedProposalDocument(detail)!)}>
+                            {isActionInProgress ? "Running..." : "Re-run analysis"}
+                          </Button>
+                        )}
+                        {canRecordFromPdf && (
+                          <Button variant="secondary" onClick={() => document.getElementById("human-evidence-workspace")?.scrollIntoView({ behavior: "smooth", block: "start" })}>Record from PDF</Button>
+                        )}
                         {canRequestClarification && <Button variant="ghost" onClick={() => setActiveTab("completeness")}>Request clarification</Button>}
                         {proposalSnapshot && isVerified && (
                           <><span className={styles.lockedText}>Locked in snapshot</span><button type="button" onClick={()=>setSelectedField(row)}>View reviewed source</button></>
@@ -660,14 +689,16 @@ export default function CaseDetailPage() {
           </div>
 
           {humanEvidenceCandidates.length > 0 && detail.proposalSelection?.documentId && (
-            <HumanEvidenceWorkspace
-              caseId={caseId}
-              documentId={detail.proposalSelection.documentId}
-              caseRevision={detail.revision}
-              linkedSnapshotId={detail.currentVerifiedFactSnapshotId}
-              fields={humanEvidenceCandidates}
-              onLinked={() => void loadCaseData(true)}
-            />
+            <div id="human-evidence-workspace">
+              <HumanEvidenceWorkspace
+                caseId={caseId}
+                documentId={detail.proposalSelection.documentId}
+                caseRevision={detail.revision}
+                linkedSnapshotId={detail.currentVerifiedFactSnapshotId}
+                fields={humanEvidenceCandidates}
+                onLinked={() => void loadCaseData(true)}
+              />
+            </div>
           )}
         </div>
       )}

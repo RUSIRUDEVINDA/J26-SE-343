@@ -1,0 +1,1293 @@
+{
+  "identifier": "C3-ROUTING-RULES",
+  "version": "1.2",
+  "sourceReference": "Rule set supplied by the C3 owner on 2026-12-23. DEVELOPMENT: pending the owner's review. Puttalam location rules are converted from the reviewed spreadsheet in routing policy C3-PUTTALAM-LOCAL-AREA-ROUTING 3.0.",
+  "effectiveFrom": "2026-12-23T00:00:00Z",
+  "newInstitutions": [
+    {
+      "code": "AGRARIAN_DEVELOPMENT_DEPARTMENT",
+      "name": "Department of Agrarian Development",
+      "reason": "Added as data for the reviewed rule set; not an existing institution code."
+    },
+    {
+      "code": "STATE_PLANTATION_BODIES",
+      "name": "State plantation bodies",
+      "reason": "Added as data for the reviewed rule set; not an existing institution code."
+    },
+    {
+      "code": "FISHERIES_DEPARTMENT",
+      "name": "Department of Fisheries and Aquatic Resources",
+      "reason": "Added as data for the reviewed rule set; not an existing institution code."
+    },
+    {
+      "code": "BOARD_OF_INVESTMENT",
+      "name": "Board of Investment of Sri Lanka (BOI)",
+      "reason": "Added as data for the reviewed rule set; not an existing institution code."
+    },
+    {
+      "code": "NATIONAL_HOUSING_DEVELOPMENT_AUTHORITY",
+      "name": "National Housing Development Authority (NHDA)",
+      "reason": "Added as data for the reviewed rule set; not an existing institution code."
+    },
+    {
+      "code": "GEOLOGICAL_SURVEY_AND_MINES_BUREAU",
+      "name": "Geological Survey and Mines Bureau (GSMB)",
+      "reason": "Added as data for the reviewed rule set; not an existing institution code."
+    },
+    {
+      "code": "SUSTAINABLE_ENERGY_AUTHORITY",
+      "name": "Sri Lanka Sustainable Energy Authority",
+      "reason": "Added as data for the reviewed rule set; not an existing institution code."
+    },
+    {
+      "code": "CEYLON_ELECTRICITY_BOARD",
+      "name": "Ceylon Electricity Board (CEB)",
+      "reason": "Added as data for the reviewed rule set; not an existing institution code."
+    },
+    {
+      "code": "SRI_LANKA_PORTS_AUTHORITY",
+      "name": "Sri Lanka Ports Authority",
+      "reason": "Added as data for the reviewed rule set; not an existing institution code."
+    },
+    {
+      "code": "MAHAWELI_AUTHORITY",
+      "name": "Mahaweli Authority of Sri Lanka",
+      "reason": "Added as data for the reviewed rule set; not an existing institution code."
+    },
+    {
+      "code": "ROAD_DEVELOPMENT_AUTHORITY",
+      "name": "Road Development Authority (RDA)",
+      "reason": "Added as data for the reviewed rule set; not an existing institution code."
+    },
+    {
+      "code": "SRI_LANKA_RAILWAYS",
+      "name": "Sri Lanka Railways",
+      "reason": "Added as data for the reviewed rule set; not an existing institution code."
+    },
+    {
+      "code": "NATIONAL_BUILDING_RESEARCH_ORGANISATION",
+      "name": "National Building Research Organisation (NBRO)",
+      "reason": "Added as data for the reviewed rule set; not an existing institution code."
+    },
+    {
+      "code": "CABINET_OF_MINISTERS",
+      "name": "Cabinet of Ministers",
+      "reason": "Added as data for the reviewed rule set; not an existing institution code."
+    }
+  ],
+  "landUseCategories": {
+    "agriculture": [
+      "agricultur",
+      "farming",
+      "crop",
+      "paddy",
+      "cultivation",
+      "Agricultural",
+      "Coconut cultivation",
+      "කෘෂිකාර්මික",
+      "පොල් වගාව",
+      "Agriculture / Coconut Cultivation",
+      "පොල්‌ වගාව",
+      "Coconut",
+      "Cashew",
+      "Agro commercial",
+      "farmland",
+      "ගොවිපල",
+      "ගොවිපළ",
+      "ගොවිතැන",
+      "කෘෂි"
+    ],
+    "animal_husbandry": [
+      "livestock",
+      "animal husbandry",
+      "dairy",
+      "poultry",
+      "cattle",
+      "piggery",
+      "Animal husbandry",
+      "සත්ව පාලන"
+    ],
+    "plantation": [
+      "plantation",
+      "tea estate",
+      "rubber"
+    ],
+    "fisheries_aquaculture": [
+      "fisher",
+      "aquacultur",
+      "prawn",
+      "shrimp",
+      "fish farm",
+      "Fish farming",
+      "ධීවර",
+      "මත්ස්‍ය"
+    ],
+    "tourism": [
+      "tourism",
+      "tourist",
+      "hotel",
+      "resort",
+      "guesthouse",
+      "guest house",
+      "Hospitality",
+      "Hotel",
+      "Resort",
+      "holiday villa",
+      "villas",
+      "homestay",
+      "සංචාරක",
+      "හෝටලය",
+      "නවාතැන්පොළ"
+    ],
+    "commercial_industrial": [
+      "commercial",
+      "industr",
+      "factory",
+      "manufactur",
+      "Business",
+      "Public infrastructure",
+      "Mixed-use",
+      "shop",
+      "office",
+      "වාණිජ",
+      "කර්මාන්ත"
+    ],
+    "housing_residential": [
+      "residential",
+      "housing",
+      "apartment",
+      "dwelling",
+      "Housing",
+      "Mixed-use",
+      "residence",
+      "නිවාස"
+    ],
+    "mining_quarry": [
+      "mining",
+      "quarr",
+      "mineral",
+      "ඛනිජ"
+    ],
+    "renewable_energy": [
+      "solar",
+      "wind power",
+      "wind farm",
+      "wind energy",
+      "hydropower",
+      "hydro power",
+      "renewable",
+      "biomass",
+      "biogas",
+      "සූර්ය"
+    ],
+    "institutional": [
+      "religious",
+      "temple",
+      "church",
+      "mosque",
+      "kovil",
+      "school",
+      "education",
+      "social",
+      "ආගමික",
+      "පාසල",
+      "විහාර"
+    ],
+    "logistics_port": [
+      "warehous",
+      "logistic",
+      "seaport",
+      "harbour",
+      "harbor",
+      "port related",
+      "container yard",
+      "ගබඩා"
+    ],
+    "conservation": [
+      "Conservation",
+      "Restoration",
+      "conservation",
+      "restoration",
+      "සංරක්ෂණ"
+    ]
+  },
+  "applicantCategories": {
+    "company": [
+      "company",
+      "limited",
+      "ltd",
+      "plc",
+      "corporation",
+      "incorporated"
+    ]
+  },
+  "geography": null,
+  "rules": [
+    {
+      "id": "BASE-AGRICULTURE",
+      "when": {},
+      "add": [
+        "DEPARTMENT_OF_AGRICULTURE"
+      ],
+      "note": "Department of Agriculture review is part of the base chain for every case."
+    },
+    {
+      "id": "EXTENT-LE-50",
+      "when": {
+        "extent_acres": {
+          "lte": 50
+        }
+      },
+      "add": [
+        "MINISTER_OF_LANDS"
+      ],
+      "note": "The land is 50 acres or less, so the Minister of Lands approves."
+    },
+    {
+      "id": "EXTENT-GT-50",
+      "when": {
+        "extent_acres": {
+          "gt": 50
+        }
+      },
+      "add": [
+        "CABINET_OF_MINISTERS"
+      ],
+      "note": "The land is more than 50 acres, so Cabinet approval is needed."
+    },
+    {
+      "id": "LU-AGRICULTURE-AGRARIAN",
+      "when": {
+        "land_use": {
+          "anyOf": [
+            "agriculture",
+            "animal_husbandry"
+          ]
+        }
+      },
+      "add": [
+        "AGRARIAN_DEVELOPMENT_DEPARTMENT"
+      ],
+      "note": "Agriculture or animal husbandry projects need the Department of Agrarian Development."
+    },
+    {
+      "id": "LU-PLANTATION",
+      "when": {
+        "land_use": {
+          "anyOf": [
+            "plantation"
+          ]
+        }
+      },
+      "add": [
+        "STATE_PLANTATION_BODIES"
+      ],
+      "note": "Plantation projects need the state plantation bodies."
+    },
+    {
+      "id": "LU-FISHERIES",
+      "when": {
+        "land_use": {
+          "anyOf": [
+            "fisheries_aquaculture"
+          ]
+        }
+      },
+      "add": [
+        "FISHERIES_DEPARTMENT",
+        "NATIONAL_AQUACULTURE_DEVELOPMENT_AUTHORITY"
+      ],
+      "note": "Fisheries or aquaculture projects need the Fisheries Department and NAQDA."
+    },
+    {
+      "id": "LU-TOURISM",
+      "when": {
+        "land_use": {
+          "anyOf": [
+            "tourism"
+          ]
+        }
+      },
+      "add": [
+        "TOURISM_DEVELOPMENT_AUTHORITY",
+        "CENTRAL_ENVIRONMENTAL_AUTHORITY"
+      ],
+      "note": "Tourism or hotel projects need SLTDA and the Central Environmental Authority."
+    },
+    {
+      "id": "LU-COMMERCIAL-INDUSTRIAL",
+      "when": {
+        "land_use": {
+          "anyOf": [
+            "commercial_industrial"
+          ]
+        }
+      },
+      "add": [
+        "CENTRAL_ENVIRONMENTAL_AUTHORITY"
+      ],
+      "note": "Commercial or industrial projects need the Central Environmental Authority."
+    },
+    {
+      "id": "LU-HOUSING",
+      "when": {
+        "land_use": {
+          "anyOf": [
+            "housing_residential"
+          ]
+        }
+      },
+      "add": [
+        "LOCAL_AUTHORITY"
+      ],
+      "note": "Housing or residential projects need the local authority. The UDA or the NHDA is offered as a suggestion for the DS to choose between (SUG-HOUSING-UDA, SUG-HOUSING-NHDA)."
+    },
+    {
+      "id": "LU-MINING",
+      "when": {
+        "land_use": {
+          "anyOf": [
+            "mining_quarry"
+          ]
+        }
+      },
+      "add": [
+        "GEOLOGICAL_SURVEY_AND_MINES_BUREAU",
+        "CENTRAL_ENVIRONMENTAL_AUTHORITY"
+      ],
+      "note": "Mining or quarry projects need the Geological Survey and Mines Bureau and the Central Environmental Authority."
+    },
+    {
+      "id": "LU-RENEWABLE-ENERGY",
+      "when": {
+        "land_use": {
+          "anyOf": [
+            "renewable_energy"
+          ]
+        }
+      },
+      "add": [
+        "SUSTAINABLE_ENERGY_AUTHORITY",
+        "CEYLON_ELECTRICITY_BOARD"
+      ],
+      "note": "Renewable energy projects need the Sustainable Energy Authority and the CEB."
+    },
+    {
+      "id": "LU-INSTITUTIONAL-LOCAL",
+      "when": {
+        "land_use": {
+          "anyOf": [
+            "institutional"
+          ]
+        }
+      },
+      "add": [
+        "LOCAL_AUTHORITY"
+      ],
+      "note": "Religious, social or education projects need the local authority."
+    },
+    {
+      "id": "LU-LOGISTICS-PORTS",
+      "when": {
+        "land_use": {
+          "anyOf": [
+            "logistics_port"
+          ]
+        }
+      },
+      "add": [
+        "SRI_LANKA_PORTS_AUTHORITY"
+      ],
+      "note": "Warehousing, logistics or port-related projects need the Ports Authority."
+    },
+    {
+      "id": "LU-CONSERVATION-FOREST",
+      "when": {
+        "land_use": {
+          "anyOf": [
+            "conservation"
+          ]
+        }
+      },
+      "add": [
+        "FOREST_DEPARTMENT"
+      ],
+      "note": "Conservation or restoration projects need the Forest Department. Carried over from the land-use table of routing policy 3.0."
+    },
+    {
+      "id": "SUG-TOURISM-COAST",
+      "when": {
+        "land_use": {
+          "anyOf": [
+            "tourism",
+            "fisheries_aquaculture",
+            "logistics_port"
+          ]
+        }
+      },
+      "add": [
+        "COAST_CONSERVATION_DEPARTMENT"
+      ],
+      "note": "Tourism, fisheries and port land near the coast usually needs Coast Conservation approval.",
+      "mode": "suggest"
+    },
+    {
+      "id": "SUG-TOURISM-ARCHAEOLOGY",
+      "when": {
+        "land_use": {
+          "anyOf": [
+            "tourism"
+          ]
+        }
+      },
+      "add": [
+        "DEPARTMENT_OF_ARCHAEOLOGY"
+      ],
+      "note": "Tourism land near a heritage site usually needs Archaeology clearance.",
+      "mode": "suggest"
+    },
+    {
+      "id": "SUG-URBAN-UDA",
+      "when": {
+        "land_use": {
+          "anyOf": [
+            "tourism",
+            "commercial_industrial"
+          ]
+        }
+      },
+      "add": [
+        "URBAN_DEVELOPMENT_AUTHORITY"
+      ],
+      "note": "Tourism and commercial land inside an urban development area needs UDA approval.",
+      "mode": "suggest"
+    },
+    {
+      "id": "SUG-AGRICULTURE-IRRIGATION",
+      "when": {
+        "land_use": {
+          "anyOf": [
+            "agriculture",
+            "animal_husbandry"
+          ]
+        }
+      },
+      "add": [
+        "IRRIGATION_DEPARTMENT"
+      ],
+      "note": "Agriculture land near a reservoir, tank, canal or river needs Irrigation Department clearance.",
+      "mode": "suggest"
+    },
+    {
+      "id": "SUG-HOUSING-UDA",
+      "when": {
+        "land_use": {
+          "anyOf": [
+            "housing_residential"
+          ]
+        }
+      },
+      "add": [
+        "URBAN_DEVELOPMENT_AUTHORITY"
+      ],
+      "note": "Housing land may need the UDA. Choose the UDA or the NHDA, not both.",
+      "mode": "suggest"
+    },
+    {
+      "id": "SUG-HOUSING-NHDA",
+      "when": {
+        "land_use": {
+          "anyOf": [
+            "housing_residential"
+          ]
+        }
+      },
+      "add": [
+        "NATIONAL_HOUSING_DEVELOPMENT_AUTHORITY"
+      ],
+      "note": "Housing land may need the NHDA instead of the UDA. Choose the UDA or the NHDA, not both.",
+      "mode": "suggest"
+    },
+    {
+      "id": "SUG-BOI-INVESTMENT",
+      "when": {
+        "land_use": {
+          "anyOf": [
+            "commercial_industrial",
+            "tourism"
+          ]
+        }
+      },
+      "add": [
+        "BOARD_OF_INVESTMENT"
+      ],
+      "note": "Large commercial, industrial or tourism investments may need the Board of Investment.",
+      "mode": "suggest"
+    },
+    {
+      "id": "SUG-FOREST",
+      "when": {
+        "land_use": {
+          "anyOf": [
+            "agriculture",
+            "animal_husbandry",
+            "plantation",
+            "fisheries_aquaculture",
+            "tourism",
+            "commercial_industrial",
+            "housing_residential",
+            "mining_quarry",
+            "renewable_energy",
+            "institutional",
+            "logistics_port",
+            "conservation"
+          ]
+        }
+      },
+      "add": [
+        "FOREST_DEPARTMENT"
+      ],
+      "note": "Land near a forest or a forest reserve needs the Forest Department.",
+      "mode": "suggest"
+    },
+    {
+      "id": "SUG-WILDLIFE",
+      "when": {
+        "land_use": {
+          "anyOf": [
+            "agriculture",
+            "animal_husbandry",
+            "plantation",
+            "fisheries_aquaculture",
+            "tourism",
+            "commercial_industrial",
+            "housing_residential",
+            "mining_quarry",
+            "renewable_energy",
+            "institutional",
+            "logistics_port",
+            "conservation"
+          ]
+        }
+      },
+      "add": [
+        "WILDLIFE_CONSERVATION_DEPARTMENT"
+      ],
+      "note": "Land near a wildlife area or an elephant corridor needs the Department of Wildlife Conservation.",
+      "mode": "suggest"
+    },
+    {
+      "id": "SUG-MAHAWELI",
+      "when": {
+        "land_use": {
+          "anyOf": [
+            "agriculture",
+            "animal_husbandry",
+            "plantation",
+            "fisheries_aquaculture",
+            "tourism",
+            "commercial_industrial",
+            "housing_residential",
+            "mining_quarry",
+            "renewable_energy",
+            "institutional",
+            "logistics_port",
+            "conservation"
+          ]
+        },
+        "district": {
+          "anyOf": [
+            "Anuradhapura",
+            "Polonnaruwa",
+            "Matale",
+            "Kandy",
+            "Badulla",
+            "Ampara",
+            "Batticaloa",
+            "Trincomalee",
+            "Moneragala",
+            "Vavuniya",
+            "Mullaitivu"
+          ]
+        }
+      },
+      "add": [
+        "MAHAWELI_AUTHORITY"
+      ],
+      "note": "Land inside a Mahaweli development zone needs the Mahaweli Authority. The district list is from general knowledge and needs owner review.",
+      "mode": "suggest"
+    },
+    {
+      "id": "SUG-ROAD-RDA",
+      "when": {
+        "land_use": {
+          "anyOf": [
+            "agriculture",
+            "animal_husbandry",
+            "plantation",
+            "fisheries_aquaculture",
+            "tourism",
+            "commercial_industrial",
+            "housing_residential",
+            "mining_quarry",
+            "renewable_energy",
+            "institutional",
+            "logistics_port",
+            "conservation"
+          ]
+        }
+      },
+      "add": [
+        "ROAD_DEVELOPMENT_AUTHORITY"
+      ],
+      "note": "Land next to a main road may need Road Development Authority approval for the road reserve.",
+      "mode": "suggest"
+    },
+    {
+      "id": "SUG-RAIL",
+      "when": {
+        "land_use": {
+          "anyOf": [
+            "agriculture",
+            "animal_husbandry",
+            "plantation",
+            "fisheries_aquaculture",
+            "tourism",
+            "commercial_industrial",
+            "housing_residential",
+            "mining_quarry",
+            "renewable_energy",
+            "institutional",
+            "logistics_port",
+            "conservation"
+          ]
+        }
+      },
+      "add": [
+        "SRI_LANKA_RAILWAYS"
+      ],
+      "note": "Land next to a railway line may need Railways clearance for the railway reserve.",
+      "mode": "suggest"
+    },
+    {
+      "id": "SUG-LANDSLIDE-NBRO",
+      "when": {
+        "land_use": {
+          "anyOf": [
+            "agriculture",
+            "animal_husbandry",
+            "plantation",
+            "fisheries_aquaculture",
+            "tourism",
+            "commercial_industrial",
+            "housing_residential",
+            "mining_quarry",
+            "renewable_energy",
+            "institutional",
+            "logistics_port",
+            "conservation"
+          ]
+        },
+        "district": {
+          "anyOf": [
+            "Badulla",
+            "Kalutara",
+            "Kandy",
+            "Kegalle",
+            "Matale",
+            "Matara",
+            "Nuwara Eliya",
+            "Ratnapura"
+          ]
+        }
+      },
+      "add": [
+        "NATIONAL_BUILDING_RESEARCH_ORGANISATION"
+      ],
+      "note": "Land on or near steep slopes in hill districts may need NBRO landslide clearance. The district list is from general knowledge and needs owner review.",
+      "mode": "suggest"
+    },
+    {
+      "id": "SUG-WETLAND-CEA",
+      "when": {
+        "land_use": {
+          "anyOf": [
+            "agriculture",
+            "animal_husbandry",
+            "plantation",
+            "fisheries_aquaculture",
+            "tourism",
+            "commercial_industrial",
+            "housing_residential",
+            "mining_quarry",
+            "renewable_energy",
+            "institutional",
+            "logistics_port",
+            "conservation"
+          ]
+        }
+      },
+      "add": [
+        "CENTRAL_ENVIRONMENTAL_AUTHORITY"
+      ],
+      "note": "Land in or near a wetland or another environmentally sensitive area needs Central Environmental Authority clearance.",
+      "mode": "suggest"
+    },
+    {
+      "id": "SUG-COMPANY-BOI",
+      "when": {
+        "applicant_category": {
+          "anyOf": [
+            "company"
+          ]
+        }
+      },
+      "add": [
+        "BOARD_OF_INVESTMENT"
+      ],
+      "note": "A company applicant may be a foreign or large investor. Check with the Board of Investment.",
+      "mode": "suggest"
+    },
+    {
+      "id": "SUG-INSTITUTIONAL-MINISTRY",
+      "when": {
+        "land_use": {
+          "anyOf": [
+            "institutional"
+          ]
+        }
+      },
+      "add": [],
+      "note": "Religious, social or education projects need the relevant ministry. The DS picks it.",
+      "mode": "suggest",
+      "active": false,
+      "inactiveReason": "The relevant ministry depends on the purpose (religious affairs, education, social services) and no purpose-to-ministry table or institution codes have been supplied."
+    },
+    {
+      "id": "FLAG-INTER-PROVINCIAL",
+      "when": {
+        "flag.inter_provincial_scheme": {
+          "is": true
+        }
+      },
+      "add": [
+        "INTER_PROVINCIAL_LC"
+      ],
+      "note": "The land is inside an inter-provincial scheme, so the Inter-Provincial office replaces the Provincial Land Commissioner.",
+      "active": false,
+      "inactiveReason": "The DS department action can only add an external department, not replace the Provincial Land Commissioner stage, and no fact or flag says the land is inside an inter-provincial scheme.",
+      "replaces": [
+        "PROVINCIAL_LC"
+      ]
+    },
+    {
+      "id": "APPLICANT-COMPANY-DOCUMENTS",
+      "when": {
+        "applicant_category": {
+          "anyOf": [
+            "company"
+          ]
+        }
+      },
+      "add": [],
+      "note": "The applicant is a company, so company registration documents are required.",
+      "addEvidence": [
+        "Company registration documents"
+      ]
+    },
+    {
+      "id": "PUTTALAM-LOCATION-KALPITIYA",
+      "when": {
+        "district": {
+          "anyOf": [
+            "Puttalam",
+            "පුත්තලම"
+          ]
+        },
+        "land_location": {
+          "contains": [
+            "Kalpitiya",
+            "කල්පිටිය"
+          ]
+        }
+      },
+      "add": [
+        "COAST_CONSERVATION_DEPARTMENT"
+      ],
+      "note": "The local-area record explicitly identifies coastal, lagoon and setback context. (Local area Kalpitiya, Puttalam, from the reviewed local-area spreadsheet.)"
+    },
+    {
+      "id": "PUTTALAM-LOCATION-MAHAKUMBUKKADAWALA",
+      "when": {
+        "district": {
+          "anyOf": [
+            "Puttalam",
+            "පුත්තලම"
+          ]
+        },
+        "land_location": {
+          "contains": [
+            "Mahakumbukkadawala",
+            "මහකුඹුක්කඩවල"
+          ]
+        }
+      },
+      "add": [
+        "IRRIGATION_DEPARTMENT"
+      ],
+      "note": "The DS-area record explicitly identifies irrigation and water-management context. (Local area Mahakumbukkadawala, Puttalam, from the reviewed local-area spreadsheet.)"
+    },
+    {
+      "id": "PUTTALAM-LOCATION-KIWULA-KIWULAKELE",
+      "when": {
+        "district": {
+          "anyOf": [
+            "Puttalam",
+            "පුත්තලම"
+          ]
+        },
+        "land_location": {
+          "contains": [
+            "Kiwula / Kiwulakele",
+            "Kiwula",
+            "Kiwulakele",
+            "කිවුල",
+            "කිවුලකැලේ"
+          ]
+        }
+      },
+      "add": [
+        "IRRIGATION_DEPARTMENT"
+      ],
+      "note": "The Kiwula/Kiwulakele record explicitly identifies water-supply and irrigation context. (Local area Kiwula / Kiwulakele, Puttalam, from the reviewed local-area spreadsheet.)"
+    },
+    {
+      "id": "PUTTALAM-LOCATION-ANAMADUWA",
+      "when": {
+        "district": {
+          "anyOf": [
+            "Puttalam",
+            "පුත්තලම"
+          ]
+        },
+        "land_location": {
+          "contains": [
+            "Anamaduwa",
+            "ආණමඩුව"
+          ]
+        }
+      },
+      "add": [
+        "IRRIGATION_DEPARTMENT"
+      ],
+      "note": "The local-area record explicitly identifies irrigation and tank context. (Local area Anamaduwa, Puttalam, from the reviewed local-area spreadsheet.)"
+    },
+    {
+      "id": "PUTTALAM-LOCATION-KARUWALAGASWEWA",
+      "when": {
+        "district": {
+          "anyOf": [
+            "Puttalam",
+            "පුත්තලම"
+          ]
+        },
+        "land_location": {
+          "contains": [
+            "Karuwalagaswewa",
+            "කරුවලගස්වැව"
+          ]
+        }
+      },
+      "add": [
+        "IRRIGATION_DEPARTMENT"
+      ],
+      "note": "The local-area record explicitly identifies irrigation context. (Local area Karuwalagaswewa, Puttalam, from the reviewed local-area spreadsheet.)"
+    },
+    {
+      "id": "PUTTALAM-LOCATION-WANATHAVILLUWA",
+      "when": {
+        "district": {
+          "anyOf": [
+            "Puttalam",
+            "පුත්තලම"
+          ]
+        },
+        "land_location": {
+          "contains": [
+            "Wanathavilluwa",
+            "වනාතවිල්ලුව"
+          ]
+        }
+      },
+      "add": [
+        "IRRIGATION_DEPARTMENT"
+      ],
+      "note": "The local-area record explicitly identifies irrigation context. (Local area Wanathavilluwa, Puttalam, from the reviewed local-area spreadsheet.)"
+    },
+    {
+      "id": "PUTTALAM-LOCATION-MUNDEL-MUNDALAMA",
+      "when": {
+        "district": {
+          "anyOf": [
+            "Puttalam",
+            "පුත්තලම"
+          ]
+        },
+        "land_location": {
+          "contains": [
+            "Mundel / Mundalama",
+            "Mundel",
+            "Mundalama",
+            "මුන්දලම"
+          ]
+        }
+      },
+      "add": [
+        "CENTRAL_ENVIRONMENTAL_AUTHORITY"
+      ],
+      "note": "The local-area record explicitly identifies lagoon, wetland, mangrove and salt-marsh context. (Local area Mundel / Mundalama, Puttalam, from the reviewed local-area spreadsheet.)"
+    },
+    {
+      "id": "PUTTALAM-LOCATION-PALLAMA",
+      "when": {
+        "district": {
+          "anyOf": [
+            "Puttalam",
+            "පුත්තලම"
+          ]
+        },
+        "land_location": {
+          "contains": [
+            "Pallama",
+            "පල්ලම"
+          ]
+        }
+      },
+      "add": [
+        "IRRIGATION_DEPARTMENT"
+      ],
+      "note": "The local-area record explicitly identifies irrigation and minor-tank context. (Local area Pallama, Puttalam, from the reviewed local-area spreadsheet.)"
+    },
+    {
+      "id": "PUTTALAM-LOCATION-ARACHCHIKATTUWA",
+      "when": {
+        "district": {
+          "anyOf": [
+            "Puttalam",
+            "පුත්තලම"
+          ]
+        },
+        "land_location": {
+          "contains": [
+            "Arachchikattuwa",
+            "ආරච්චිකට්ටුව"
+          ]
+        }
+      },
+      "add": [
+        "IRRIGATION_DEPARTMENT"
+      ],
+      "note": "The local-area record explicitly identifies irrigation context. (Local area Arachchikattuwa, Puttalam, from the reviewed local-area spreadsheet.)"
+    },
+    {
+      "id": "PUTTALAM-LOCATION-CHILAW",
+      "when": {
+        "district": {
+          "anyOf": [
+            "Puttalam",
+            "පුත්තලම"
+          ]
+        },
+        "land_location": {
+          "contains": [
+            "Chilaw",
+            "හලාවත"
+          ]
+        }
+      },
+      "add": [
+        "COAST_CONSERVATION_DEPARTMENT"
+      ],
+      "note": "The local-area record explicitly identifies coastal and setback context. (Local area Chilaw, Puttalam, from the reviewed local-area spreadsheet.)"
+    },
+    {
+      "id": "PUTTALAM-LOCATION-MARAWILA-MAHAWEWA",
+      "when": {
+        "district": {
+          "anyOf": [
+            "Puttalam",
+            "පුත්තලම"
+          ]
+        },
+        "land_location": {
+          "contains": [
+            "Marawila / Mahawewa",
+            "Marawila",
+            "Mahawewa",
+            "මාරවිල",
+            "මහවැව"
+          ]
+        }
+      },
+      "add": [
+        "COAST_CONSERVATION_DEPARTMENT"
+      ],
+      "note": "The local-area record explicitly identifies coastal and setback context. (Local area Marawila / Mahawewa, Puttalam, from the reviewed local-area spreadsheet.)"
+    },
+    {
+      "id": "PUTTALAM-LOCATION-UDAPPUWA",
+      "when": {
+        "district": {
+          "anyOf": [
+            "Puttalam",
+            "පුත්තලම"
+          ]
+        },
+        "land_location": {
+          "contains": [
+            "Udappuwa",
+            "උඩප්පුව"
+          ]
+        }
+      },
+      "add": [
+        "COAST_CONSERVATION_DEPARTMENT"
+      ],
+      "note": "The locality record explicitly identifies beach, coastal-setback and lagoon-adjacent context. (Local area Udappuwa, Puttalam, from the reviewed local-area spreadsheet.)"
+    },
+    {
+      "id": "PUTTALAM-LOCATION-KUDAWA",
+      "when": {
+        "district": {
+          "anyOf": [
+            "Puttalam",
+            "පුත්තලම"
+          ]
+        },
+        "land_location": {
+          "contains": [
+            "Kudawa",
+            "කුඩාව"
+          ]
+        }
+      },
+      "add": [
+        "COAST_CONSERVATION_DEPARTMENT"
+      ],
+      "note": "The locality record explicitly identifies beach, coastal-setback, marine and lagoon context. (Local area Kudawa, Puttalam, from the reviewed local-area spreadsheet.)"
+    },
+    {
+      "id": "PUTTALAM-DS-KALPITIYA-KALPITIYA",
+      "when": {
+        "district": {
+          "anyOf": [
+            "Puttalam",
+            "පුත්තලම"
+          ]
+        },
+        "divisional_secretariat_division": {
+          "anyOf": [
+            "Kalpitiya",
+            "කල්පිටිය"
+          ]
+        }
+      },
+      "add": [
+        "COAST_CONSERVATION_DEPARTMENT"
+      ],
+      "note": "The local-area record explicitly identifies coastal, lagoon and setback context. (DS division Kalpitiya, Puttalam, from the reviewed local-area spreadsheet.)"
+    },
+    {
+      "id": "PUTTALAM-DS-MAHAKUMBUKKADAWALA-MAHAKUMBUKKADAWALA",
+      "when": {
+        "district": {
+          "anyOf": [
+            "Puttalam",
+            "පුත්තලම"
+          ]
+        },
+        "divisional_secretariat_division": {
+          "anyOf": [
+            "Mahakumbukkadawala",
+            "මහකුඹුක්කඩවල"
+          ]
+        }
+      },
+      "add": [
+        "IRRIGATION_DEPARTMENT"
+      ],
+      "note": "The DS-area record explicitly identifies irrigation and water-management context. (DS division Mahakumbukkadawala, Puttalam, from the reviewed local-area spreadsheet.)"
+    },
+    {
+      "id": "PUTTALAM-DS-ANAMADUWA-ANAMADUWA",
+      "when": {
+        "district": {
+          "anyOf": [
+            "Puttalam",
+            "පුත්තලම"
+          ]
+        },
+        "divisional_secretariat_division": {
+          "anyOf": [
+            "Anamaduwa",
+            "ආණමඩුව"
+          ]
+        }
+      },
+      "add": [
+        "IRRIGATION_DEPARTMENT"
+      ],
+      "note": "The local-area record explicitly identifies irrigation and tank context. (DS division Anamaduwa, Puttalam, from the reviewed local-area spreadsheet.)"
+    },
+    {
+      "id": "PUTTALAM-DS-KARUWALAGASWEWA-KARUWALAGASWEWA",
+      "when": {
+        "district": {
+          "anyOf": [
+            "Puttalam",
+            "පුත්තලම"
+          ]
+        },
+        "divisional_secretariat_division": {
+          "anyOf": [
+            "Karuwalagaswewa",
+            "කරුවලගස්වැව"
+          ]
+        }
+      },
+      "add": [
+        "IRRIGATION_DEPARTMENT"
+      ],
+      "note": "The local-area record explicitly identifies irrigation context. (DS division Karuwalagaswewa, Puttalam, from the reviewed local-area spreadsheet.)"
+    },
+    {
+      "id": "PUTTALAM-DS-WANATHAVILLUWA-WANATHAVILLUWA",
+      "when": {
+        "district": {
+          "anyOf": [
+            "Puttalam",
+            "පුත්තලම"
+          ]
+        },
+        "divisional_secretariat_division": {
+          "anyOf": [
+            "Wanathavilluwa",
+            "වනාතවිල්ලුව"
+          ]
+        }
+      },
+      "add": [
+        "IRRIGATION_DEPARTMENT"
+      ],
+      "note": "The local-area record explicitly identifies irrigation context. (DS division Wanathavilluwa, Puttalam, from the reviewed local-area spreadsheet.)"
+    },
+    {
+      "id": "PUTTALAM-DS-MUNDEL-MUNDEL-MUNDALAMA",
+      "when": {
+        "district": {
+          "anyOf": [
+            "Puttalam",
+            "පුත්තලම"
+          ]
+        },
+        "divisional_secretariat_division": {
+          "anyOf": [
+            "Mundel",
+            "Mundalama",
+            "මුන්දලම"
+          ]
+        }
+      },
+      "add": [
+        "CENTRAL_ENVIRONMENTAL_AUTHORITY"
+      ],
+      "note": "The local-area record explicitly identifies lagoon, wetland, mangrove and salt-marsh context. (DS division Mundel, Puttalam, from the reviewed local-area spreadsheet.)"
+    },
+    {
+      "id": "PUTTALAM-DS-PALLAMA-PALLAMA",
+      "when": {
+        "district": {
+          "anyOf": [
+            "Puttalam",
+            "පුත්තලම"
+          ]
+        },
+        "divisional_secretariat_division": {
+          "anyOf": [
+            "Pallama",
+            "පල්ලම"
+          ]
+        }
+      },
+      "add": [
+        "IRRIGATION_DEPARTMENT"
+      ],
+      "note": "The local-area record explicitly identifies irrigation and minor-tank context. (DS division Pallama, Puttalam, from the reviewed local-area spreadsheet.)"
+    },
+    {
+      "id": "PUTTALAM-DS-ARACHCHIKATTUWA-ARACHCHIKATTUWA",
+      "when": {
+        "district": {
+          "anyOf": [
+            "Puttalam",
+            "පුත්තලම"
+          ]
+        },
+        "divisional_secretariat_division": {
+          "anyOf": [
+            "Arachchikattuwa",
+            "ආරච්චිකට්ටුව"
+          ]
+        }
+      },
+      "add": [
+        "IRRIGATION_DEPARTMENT"
+      ],
+      "note": "The local-area record explicitly identifies irrigation context. (DS division Arachchikattuwa, Puttalam, from the reviewed local-area spreadsheet.)"
+    },
+    {
+      "id": "PUTTALAM-DS-CHILAW-CHILAW",
+      "when": {
+        "district": {
+          "anyOf": [
+            "Puttalam",
+            "පුත්තලම"
+          ]
+        },
+        "divisional_secretariat_division": {
+          "anyOf": [
+            "Chilaw",
+            "හලාවත"
+          ]
+        }
+      },
+      "add": [
+        "COAST_CONSERVATION_DEPARTMENT"
+      ],
+      "note": "The local-area record explicitly identifies coastal and setback context. (DS division Chilaw, Puttalam, from the reviewed local-area spreadsheet.)"
+    },
+    {
+      "id": "PUTTALAM-DS-MAHAWEWA-MARAWILA-MAHAWEWA",
+      "when": {
+        "district": {
+          "anyOf": [
+            "Puttalam",
+            "පුත්තලම"
+          ]
+        },
+        "divisional_secretariat_division": {
+          "anyOf": [
+            "Mahawewa",
+            "Nattandiya",
+            "මහවැව",
+            "නාත්තන්ඩිය"
+          ]
+        }
+      },
+      "add": [
+        "COAST_CONSERVATION_DEPARTMENT"
+      ],
+      "note": "The local-area record explicitly identifies coastal and setback context. (DS division Mahawewa, Puttalam, from the reviewed local-area spreadsheet.)"
+    }
+  ]
+}

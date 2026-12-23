@@ -16,16 +16,189 @@ public sealed class WorkflowPlanningService(ILeaseCaseRepository cases, IDocumen
     IWorkflowPlanningStore store, IWorkflowGovernanceUnitOfWork unitOfWork, TimeProvider clock,
     ICorrectionRepository? corrections = null, ICaseScreeningReadiness? screening = null)
 {
+    /// <summary>
+    /// Institutions the reviewed rules suggest but do not add, for the DS to consider. Computed on read from the verified facts and
+    /// the plan's own stored policy: never written to the plan, never part of its binding, and never a reason to block anything.
+    /// </summary>
+    public static IReadOnlyList<PlanSuggestion> BuildSuggestions(RoutingPolicyDto? policy, IReadOnlyDictionary<string, string> facts,
+        IEnumerable<string> participating)
+    {
+        if (policy?.ProjectRouting?.RuleSet is not { } ruleSet) return [];
+        RuleEvaluation evaluation;
+        try { evaluation = RoutingRuleEngine.Evaluate(ruleSet, facts); }
+        catch (InvalidOperationException) { return []; }   // the area check already reports this as a planning blocker
+        var taken = new HashSet<string>(participating, StringComparer.OrdinalIgnoreCase);
+        return (evaluation.Suggested ?? new Dictionary<string, IReadOnlyList<RuleCause>>())
+            .Where(entry => policy.Institutions.Contains(entry.Key, StringComparer.OrdinalIgnoreCase)
+                && !ProjectWorkflowGraph.IsReservedStage(entry.Key)
+                && !taken.Contains(entry.Key) && !evaluation.Added.ContainsKey(entry.Key))
+            .OrderBy(entry => entry.Key, StringComparer.Ordinal)
+            .Select(entry => new PlanSuggestion(entry.Key, entry.Value.Select(c => c.RuleId).Distinct().ToList(),
+                string.Join(" ", entry.Value.Select(c => c.Note).Distinct())))
+            .ToList();
+    }
+
+    private async Task<IReadOnlyList<PlanSuggestion>> SuggestionsAsync(LeaseCase leaseCase, RoutingPolicyDto? policy, WorkflowPlanDto? active, CancellationToken ct)
+    {
+        // Use the policy the active plan was built from when there is one, so a later publication cannot change what the DS is offered.
+        var effective = policy;
+        if (active is not null && !string.IsNullOrWhiteSpace(active.InputBindingsJson))
+        {
+            try
+            {
+                using var stored = JsonDocument.Parse(active.InputBindingsJson);
+                if (stored.RootElement.TryGetProperty("policy", out var element))
+                    effective = element.Deserialize<RoutingPolicyDto>(CaseScreeningService.JsonOptions) ?? policy;
+            }
+            catch (JsonException) { }
+        }
+        if (effective?.ProjectRouting?.RuleSet is null || leaseCase.CurrentVerifiedFactSnapshotId == Guid.Empty) return [];
+        var snapshot = await analyses.GetSnapshotByIdAsync(new(leaseCase.CurrentVerifiedFactSnapshotId), ct);
+        if (snapshot is null) return [];
+        var facts = FactVerificationMapper.ToDto(snapshot).Entries.Where(e => e.EffectiveValue is not null)
+            .ToDictionary(e => e.FactCode, e => e.EffectiveValue!.CanonicalValue);
+        return BuildSuggestions(effective, facts, active?.Stages.Select(s => s.Institution) ?? []);
+    }
+
+    /// <summary>Suggestions for the DS during execution. Read-only.</summary>
+    public async Task<IReadOnlyList<PlanSuggestion>> GetSuggestionsAsync(Guid caseId, CancellationToken ct)
+    {
+        var (leaseCase, policy, _, _, _) = await PrepareAsync(caseId, null, ct);
+        var history = await store.GetPlansAsync(caseId, ct);
+        var active = history.SingleOrDefault(p => p.Id == leaseCase.ActiveWorkflowPlan?.Id.Value);
+        return await SuggestionsAsync(leaseCase, policy, active, ct);
+    }
+
     public async Task<WorkflowPlanningState> GetAsync(Guid caseId, VerifiedAuthorityContext? authority, CancellationToken ct)
     {
-        var (leaseCase, policy, binding, _, missing) = await PrepareAsync(caseId, authority, ct);
+        var (leaseCase, policy, binding, inputBindings, missing) = await PrepareAsync(caseId, authority, ct);
         var history = await store.GetPlansAsync(caseId, ct);
         var active = history.SingleOrDefault(p => p.Id == leaseCase.ActiveWorkflowPlan?.Id.Value);
         if (leaseCase.ActiveWorkflowPlan is not null && active is null) missing.Add("The active plan has no durable input bindings; an authorized governed revision is required.");
-        if (active is not null && active.Binding != binding) missing.Add("The active workflow plan is stale; generate a governed revision before approval.");
+        if (active is not null && active.Binding != ExpectedBinding(binding, inputBindings, active)) missing.Add("The active workflow plan is stale; generate a governed revision before approval.");
         return new(caseId, leaseCase.Revision, leaseCase.CurrentVerifiedFactSnapshotId == Guid.Empty ? null : leaseCase.CurrentVerifiedFactSnapshotId,
             policy is not null && missing.Count == 0, missing.Distinct().ToList(), binding, active, history,
-            authority?.Capabilities.Contains("WorkflowPlanApprover") == true && missing.Count == 0 && active?.Status == "Draft");
+            authority?.Capabilities.Contains("WorkflowPlanApprover") == true && missing.Count == 0 && active?.Status == "Draft",
+            await SuggestionsAsync(leaseCase, policy, active, ct),
+            AddableInstitutions(policy, active),
+            await AdditionAvailabilityAsync(caseId, authority, active, missing, ct));
+    }
+
+    private const string AdditionsKey = "departmentAdditions";
+
+    /// <summary>Institutions in the plan's own policy pool that the DS could still add: not already in the plan, and not part of the fixed approval chain.</summary>
+    private static IReadOnlyList<string> AddableInstitutions(RoutingPolicyDto? freshPolicy, WorkflowPlanDto? active)
+    {
+        var policy = StoredPolicy(active) ?? freshPolicy;
+        if (policy?.ProjectRouting is null || active is null) return [];
+        var taken = new HashSet<string>(active.Stages.Select(s => s.Institution), StringComparer.OrdinalIgnoreCase);
+        return policy.Institutions.Where(i => !ProjectWorkflowGraph.IsReservedStage(i) && !taken.Contains(i))
+            .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(i => i, StringComparer.Ordinal).ToList();
+    }
+
+    private static RoutingPolicyDto? StoredPolicy(WorkflowPlanDto? plan)
+    {
+        if (plan is null || string.IsNullOrWhiteSpace(plan.InputBindingsJson)) return null;
+        try
+        {
+            using var stored = JsonDocument.Parse(plan.InputBindingsJson);
+            return stored.RootElement.TryGetProperty("policy", out var element) ? element.Deserialize<RoutingPolicyDto>(CaseScreeningService.JsonOptions) : null;
+        }
+        catch (JsonException) { return null; }
+    }
+
+    private async Task<PlanAdditionAvailability> AdditionAvailabilityAsync(Guid caseId, VerifiedAuthorityContext? authority, WorkflowPlanDto? active,
+        IReadOnlyList<string> missing, CancellationToken ct)
+    {
+        if (await store.HasExecutionAsync(caseId, ct))
+            return new(false, "The workflow has started. Add a department from the execution workspace instead. That is possible only after the DS decision and before the Survey or regional stage starts.");
+        if (active is null) return new(false, "Generate a workflow plan first. Institutions can be added to a plan once it exists.");
+        if (active.Status != "Draft")
+            return new(false, "This plan is already approved, so it cannot be changed. Start the workflow and add a department there, or generate a governed revision (a revision rebuilds the plan from the rules, so earlier DS additions must be added again).");
+        if (missing.Count > 0) return new(false, "Resolve the items listed above first. Institutions can be added while the plan is a draft and up to date.");
+        if (authority?.Capabilities.Contains("WorkflowPlanner") != true) return new(false, "Only the DS reviewer responsible for this case can add institutions to the plan.");
+        return new(true, "You can add institutions until the plan is approved. The plan then needs approval again.");
+    }
+
+    /// <summary>The binding the active plan should carry now: the fresh input binding, plus the DS additions the plan itself records.</summary>
+    private static string? ExpectedBinding(string? freshBinding, string? freshInputs, WorkflowPlanDto? active)
+    {
+        if (freshInputs is null || active is null || string.IsNullOrWhiteSpace(active.InputBindingsJson)) return freshBinding;
+        try
+        {
+            using var stored = JsonDocument.Parse(active.InputBindingsJson);
+            if (!stored.RootElement.TryGetProperty(AdditionsKey, out var additions)) return freshBinding;
+            return Fingerprint(WithAdditions(freshInputs, additions));
+        }
+        catch (JsonException) { return freshBinding; }
+    }
+
+    private static string WithAdditions(string inputs, JsonElement additions)
+    {
+        var map = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(inputs)!;
+        map[AdditionsKey] = additions.Clone();
+        return JsonSerializer.Serialize(map);
+    }
+
+    private static List<PlanAddition> ReadAdditions(string? inputs)
+    {
+        if (string.IsNullOrWhiteSpace(inputs)) return [];
+        using var document = JsonDocument.Parse(inputs);
+        return document.RootElement.TryGetProperty(AdditionsKey, out var element)
+            ? element.Deserialize<List<PlanAddition>>(CaseScreeningService.JsonOptions) ?? [] : [];
+    }
+
+    /// <summary>
+    /// Before approval: the DS adds an institution to the draft plan. This is a governed revision (a new plan revision with a new
+    /// fingerprint that records who, when, why and the rule ids) and the plan then needs the normal approval step again.
+    /// The institution joins the external-review group: it runs in parallel with the other reviews, after DS and before Survey.
+    /// </summary>
+    public async Task<WorkflowPlanningState> AddInstitutionAsync(Guid caseId, AddPlanInstitutionRequest request,
+        VerifiedAuthorityContext authority, CancellationToken ct)
+    {
+        if (await store.HasExecutionAsync(caseId, ct))
+            throw new InvalidOperationException("The workflow has started. Add a department through the execution workspace instead.");
+        var (leaseCase, _, binding, inputBindings, missing) = await PrepareAsync(caseId, authority, ct);
+        CheckVersion(leaseCase, request.VerifiedFactSnapshotId, request.ExpectedCaseRevision);
+        if (missing.Count > 0 || binding is null || inputBindings is null) throw new InvalidOperationException(string.Join(" ", missing));
+        CheckPlan(leaseCase, request.ExpectedPlanId, request.ExpectedPlanRevision);
+        var history = await store.GetPlansAsync(caseId, ct);
+        var old = history.SingleOrDefault(p => p.Id == leaseCase.ActiveWorkflowPlan!.Id.Value)
+            ?? throw new InvalidOperationException("The active plan has no durable input bindings; an authorized governed revision is required.");
+        if (old.Status != "Draft") throw new InvalidOperationException("The plan is already approved and cannot be changed. Start the workflow and add a department there.");
+        if (old.Binding != ExpectedBinding(binding, inputBindings, old)) throw new InvalidOperationException("The active workflow plan is stale; generate a governed revision first.");
+        var reason = request.Reason?.Trim() ?? "";
+        if (reason.Length == 0) throw new InvalidOperationException("Adding an institution requires a reason.");
+        if (reason.Length > 400) throw new InvalidOperationException("The reason must be 400 characters or fewer.");
+        var policy = StoredPolicy(old) ?? throw new InvalidOperationException("The plan has no stored routing policy.");
+        var institution = new InstitutionCode(request.Institution).Value;
+        if (policy.ProjectRouting is null || !policy.Institutions.Contains(institution, StringComparer.OrdinalIgnoreCase) || ProjectWorkflowGraph.IsReservedStage(institution))
+            throw new InvalidOperationException("That institution is not in this plan's versioned pool of institutions that can be added.");
+        if (old.Stages.Any(s => string.Equals(s.Institution, institution, StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException("That institution is already in the plan.");
+        var now = clock.GetUtcNow().UtcDateTime;
+        var active = leaseCase.ActiveWorkflowPlan!;
+        var ds = active.Stages.Single(s => s.StageCode.Value == "DS");
+        var added = new WorkflowStage(new(StableId(old.Binding + ":EXTERNAL_" + institution)), new("EXTERNAL_" + institution), new(institution),
+            WorkflowStageType.Review, policy.StandardCapability, new("DS_GOVERNED_ADDITION"), "Added by DS: " + reason, null, false, new[] { ds.Id });
+        var stages = active.Stages.Select(s => s.StageCode.Value == "SURVEY"
+            ? new WorkflowStage(s.Id, s.StageCode, s.InstitutionCode, s.StageType, s.RequiredOfficerCapability, s.RoutingReasonCode,
+                s.ReasonDescription, s.TargetDurationDays, s.IsFinalDecision, s.Prerequisites.Append(added.Id)) : s).Append(added).ToList();
+        var replacement = new WorkflowPlan(new(Guid.NewGuid()), leaseCase.Id, WorkflowPlanSource.RuleBased, active.VerifiedFactSnapshotId,
+            active.DocumentCompletenessAssessmentId, active.RuleSetReference, null, now, stages);
+        leaseCase.ReviseWorkflowPlan(replacement, authority.ToDomain(), reason);
+        var additions = ReadAdditions(old.InputBindingsJson);
+        additions.Add(new PlanAddition(institution, reason, request.RuleIds?.Where(r => !string.IsNullOrWhiteSpace(r)).Distinct().ToList() ?? [], authority.ActorId, now));
+        var inputJson = WithAdditions(inputBindings, JsonSerializer.SerializeToElement(additions, CaseScreeningService.JsonOptions));
+        await store.SaveAsync(caseId, old with { Status = "Superseded", Revision = leaseCase.WorkflowPlanHistory.Single(p => p.Id.Value == old.Id).Revision,
+            RevisionReason = reason, SupersededBy = authority.ActorId, SupersededAt = now }, ct);
+        await store.SaveAsync(caseId, old with { Id = replacement.Id.Value, Revision = replacement.Revision, Status = "Draft", GeneratedBy = authority.ActorId,
+            ApprovedBy = null, ApprovedAt = null, CreatedAt = now, SupersededAt = null, SupersededBy = null, RevisionReason = reason,
+            Binding = Fingerprint(inputJson), InputBindingsJson = inputJson,
+            Stages = stages.Select(s => new PlanStageDto(s.Id.Value, s.StageCode.Value, s.InstitutionCode.Value, s.RequiredOfficerCapability,
+                s.StageType.ToString(), s.Prerequisites.Select(p => p.Value).ToList(), s.TargetDurationDays, s.ReasonDescription)).ToList() }, ct);
+        await unitOfWork.CommitAsync(ct);
+        return await GetAsync(caseId, authority, ct);
     }
 
     private async Task<(LeaseCase Case, RoutingPolicyDto? Policy, string? Binding, string? InputBindings, List<string> Missing)> PrepareAsync(
@@ -148,7 +321,8 @@ public sealed class WorkflowPlanningService(ILeaseCaseRepository cases, IDocumen
         var old = (await store.GetPlansAsync(caseId, ct)).SingleOrDefault(p => p.Id == request.ExpectedPlanId);
         if (old is not null) await store.SaveAsync(caseId, old with { Status = "Superseded", Revision = leaseCase.WorkflowPlanHistory.Single(p => p.Id.Value == old.Id).Revision,
             RevisionReason = request.RevisionReason, SupersededBy = authority.ActorId, SupersededAt = now }, ct);
-        await store.SaveAsync(caseId, ToDto(plan, binding, authority.ActorId, null, request.RevisionReason, policy.RequiredEvidence, inputBindings!), ct);
+        await store.SaveAsync(caseId, ToDto(plan, binding, authority.ActorId, null, request.RevisionReason,
+            policy.RequiredEvidence.Concat(ProjectWorkflowGraph.RuleEvidence(policy, facts)).Distinct(StringComparer.OrdinalIgnoreCase).ToList(), inputBindings!), ct);
         await unitOfWork.CommitAsync(ct);
         return await GetAsync(caseId, authority, ct);
     }

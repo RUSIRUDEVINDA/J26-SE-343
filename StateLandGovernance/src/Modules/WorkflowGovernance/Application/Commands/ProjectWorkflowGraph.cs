@@ -12,6 +12,34 @@ public static class ProjectWorkflowGraph
 {
     private static readonly string[] MandatorySequence =
         ["DS", "SURVEY_DEPARTMENT", "PROVINCIAL_LC", "INTER_PROVINCIAL_LC", "VALUATION_DEPARTMENT", "LCGD", "MINISTRY_OF_LANDS", "MINISTER_OF_LANDS"];
+    private const string InterProvincialCode = "INTER_PROVINCIAL_LC";
+    private const string MinisterCode = "MINISTER_OF_LANDS";
+    private const string CabinetCode = "CABINET_OF_MINISTERS";
+
+    /// <summary>The fixed approval chain and Cabinet. These are never added or suggested as external departments.</summary>
+    public static bool IsReservedStage(string code) =>
+        MandatorySequence.Contains(code, StringComparer.OrdinalIgnoreCase) || string.Equals(code, CabinetCode, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Evidence strings that matching rules add to the plan (for example company registration documents).</summary>
+    public static IReadOnlyList<string> RuleEvidence(RoutingPolicyDto policy, IReadOnlyDictionary<string, string> facts) =>
+        policy.ProjectRouting?.RuleSet is { } ruleSet ? RoutingRuleEngine.Evaluate(ruleSet, facts).AddedEvidence : [];
+
+    private static string CauseText(IEnumerable<RuleCause> causes) =>
+        string.Join(" ", causes.Select(c => $"Added by rule {c.RuleId}: {c.Note}"));
+
+    private static ProjectRoutingContext ApplyRules(ProjectRoutingContext configured, RuleEvaluation rules, IReadOnlyDictionary<string, string> facts)
+    {
+        // Institutions that are part of the fixed chain or the final decision are handled by the graph itself; every other
+        // institution a rule adds becomes a parallel external review after DS, with the rule ids that caused it.
+        var reasons = rules.Added
+            .Where(entry => !MandatorySequence.Contains(entry.Key, StringComparer.OrdinalIgnoreCase)
+                && !string.Equals(entry.Key, CabinetCode, StringComparison.OrdinalIgnoreCase))
+            .ToDictionary(entry => entry.Key, entry => CauseText(entry.Value), StringComparer.OrdinalIgnoreCase);
+        facts.TryGetValue("district", out var district);
+        var province = rules.Province ?? (string.IsNullOrWhiteSpace(district) ? null : district.Trim());
+        return configured with { Provinces = province is null ? configured.Provinces : [province], SelectedDepartmentReasons = reasons };
+    }
+
     public static string? SourceBindingError(ProjectRoutingContext context, StoredCaseScreening? assessment, bool isDevelopmentMock)
     {
         if (context.IsDevelopmentMock != isDevelopmentMock)
@@ -39,7 +67,10 @@ public static class ProjectWorkflowGraph
         IReadOnlyDictionary<string, string> facts)
     {
         var configured = policy.ProjectRouting ?? throw new InvalidOperationException("Project routing context is unavailable.");
-        var context = ResolveDatasetContext(configured, facts);
+        // A policy that carries a reviewed rule set is driven by it. A policy without one keeps the original dataset behaviour,
+        // so policies already published are unchanged.
+        var rules = configured.RuleSet is { } ruleSet ? RoutingRuleEngine.Evaluate(ruleSet, facts) : null;
+        var context = rules is null ? ResolveDatasetContext(configured, facts) : ApplyRules(configured, rules, facts);
         if (string.IsNullOrWhiteSpace(context.SourceReference) || string.IsNullOrWhiteSpace(context.Version) ||
             string.IsNullOrWhiteSpace(context.SpatialVersion) || context.Provinces.Count == 0 ||
             context.Provinces.Any(string.IsNullOrWhiteSpace) || context.Provinces.Distinct(StringComparer.OrdinalIgnoreCase).Count() != context.Provinces.Count)
@@ -67,17 +98,40 @@ public static class ProjectWorkflowGraph
         var afterExternal = external.Count > 0 ? external.Select(s => s.Id) : new[] { ds.Id };
         var survey = Add("SURVEY", "SURVEY_DEPARTMENT", "SurveyReviewer", afterExternal,
             "Mandatory Survey Department review follows DS and all applicable external-agency reviews.");
-        var regional = context.Provinces.Count == 1 ? "PROVINCIAL_LC" : "INTER_PROVINCIAL_LC";
+        var interProvincialByRule = rules?.Added.ContainsKey(InterProvincialCode) == true;
+        var single = !interProvincialByRule && context.Provinces.Count == 1;
+        var regional = single ? "PROVINCIAL_LC" : "INTER_PROVINCIAL_LC";
         var province = Add(regional, regional, "ProvincialReviewer", new[] { survey.Id },
-            context.Provinces.Count == 1 ? "DS and every configured external review must complete before the provincial land commissioner review." : "DS and every configured external review must complete before the inter-provincial land commissioner review.");
+            (single ? "DS and every configured external review must complete before the provincial land commissioner review." : "DS and every configured external review must complete before the inter-provincial land commissioner review.")
+            + (interProvincialByRule ? " " + CauseText(rules!.Added[InterProvincialCode]) : ""));
         var valuation = Add("VALUATION", "VALUATION_DEPARTMENT", "ValuationReviewer", new[] { province.Id },
             "Mandatory Valuation Department review follows the applicable provincial land commissioner stage.");
         var lcgd = Add("LCGD", "LCGD", "LandCommissionerGeneralReviewer", new[] { valuation.Id },
             "Mandatory Land Commissioner General's Department review follows valuation.");
         var ministry = Add("MINISTRY", "MINISTRY_OF_LANDS", "MinistryReviewer", new[] { lcgd.Id },
             "Mandatory Ministry of Lands review follows the Land Commissioner General's Department.");
-        Add("MINISTER", "MINISTER_OF_LANDS", "MinisterReviewer", new[] { ministry.Id },
-            "Mandatory Minister of Lands final decision follows Ministry review.", true);
+        // Without a rule set the Minister of Lands is the final decision, as before. With one, up to 50 acres ends with the
+        // Minister and more than 50 acres ends with Cabinet. If the extent cannot be read, the standing Minister stage is
+        // kept and no Cabinet stage is invented.
+        var cabinet = rules?.Added.ContainsKey(CabinetCode) == true;
+        var minister = rules is null || !cabinet || rules.Added.ContainsKey(MinisterCode);
+        var last = ministry;
+        if (minister)
+        {
+            var why = "Mandatory Minister of Lands final decision follows Ministry review.";
+            if (rules is not null && rules.Added.TryGetValue(MinisterCode, out var ministerCauses)) why += " " + CauseText(ministerCauses);
+            else if (rules is not null && rules.ExtentAcres is null)
+                why += " The land extent could not be read from the verified facts, so this standing approval is kept and no Cabinet stage is added.";
+            last = Add("MINISTER", MinisterCode, "MinisterReviewer", new[] { ministry.Id }, why, !cabinet);
+        }
+        if (cabinet)
+        {
+            if (!policy.Institutions.Contains(CabinetCode, StringComparer.OrdinalIgnoreCase))
+                throw new InvalidOperationException("The routing policy adds Cabinet approval but does not list the Cabinet institution.");
+            // Cabinet approval is recorded by the Minister's office, so it uses the existing Minister capability.
+            Add("CABINET", CabinetCode, "MinisterReviewer", new[] { last.Id },
+                $"Cabinet approval follows {(minister ? "Minister of Lands" : "Ministry of Lands")} review. {CauseText(rules!.Added[CabinetCode])}", true);
+        }
         return stages;
     }
 
@@ -196,14 +250,14 @@ public static class ProjectWorkflowGraph
         string.Equals(Normalize(actual), Normalize(canonical), StringComparison.Ordinal)
         || aliases.Any(alias => string.Equals(Normalize(actual), Normalize(alias), StringComparison.Ordinal));
 
-    private static bool ContainsValue(string actual, string canonical, IEnumerable<string> aliases)
+    internal static bool ContainsValue(string actual, string canonical, IEnumerable<string> aliases)
     {
         var value = Normalize(actual);
         return new[] { canonical }.Concat(aliases).Select(Normalize)
             .Any(candidate => candidate.Length > 1 && value.Contains(candidate, StringComparison.Ordinal));
     }
 
-    private static string Normalize(string value) => string.Concat(value.Normalize(NormalizationForm.FormKC)
+    internal static string Normalize(string value) => string.Concat(value.Normalize(NormalizationForm.FormKC)
         .Where(c => !char.IsWhiteSpace(c) && !char.IsPunctuation(c) && CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.Format))
         .ToLowerInvariant();
 }

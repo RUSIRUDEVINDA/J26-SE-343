@@ -75,14 +75,13 @@ test("case screen replaces snapshot terminology and removes technical template d
   assert.doesNotMatch(source,/Snapshot Published|Pending Snapshot|All persisted template findings and configuration sources/);
 });
 
-test("screening is presented as a connected checklist with one combined result badge",()=>{
+test("screening shows C3's own result through the ScreeningResultPanel, not a fixed checklist",()=>{
   const source=readFileSync(new URL("../../src/app/workflow-governance/cases/[caseId]/page.tsx",import.meta.url),"utf8");
-  const css=readFileSync(new URL("../../src/app/workflow-governance/cases/[caseId]/CaseDetailPage.module.css",import.meta.url),"utf8");
-  assert.match(source,/screeningResults/);
-  assert.match(source,/Passed &amp; Verified/);
-  assert.match(source,/Overall Result/);
-  assert.doesNotMatch(source,/Screening results prepared for the PP1 demonstration/);
-  assert.match(css,/\.screeningCard:not\(:last-child\)::after/);
+  const panel=readFileSync(new URL("../../src/modules/workflow-governance/components/ScreeningResultPanel.tsx",import.meta.url),"utf8");
+  assert.match(source,/<ScreeningResultPanel/);
+  assert.doesNotMatch(source,/Passed &amp; Verified|Overall Result|screeningResults/);
+  assert.match(panel,/Missing inputs/);
+  assert.match(panel,/Run screening/);
 });
 
 test("correction cards keep response, supporting file, history and status in aligned sections",()=>{

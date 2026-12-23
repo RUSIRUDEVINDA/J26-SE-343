@@ -7,6 +7,9 @@ import { apiDownloadBlob, apiGet, apiPost, apiPostFormData } from "@/lib/apiClie
 import { workflowAuthRole, workflowDevelopmentHeaders } from "../services/workflowDevelopmentHeaders";
 import { isInstitutionalDecisionSubmittable } from "../services/institutionalDecision";
 import { Button } from "@/shared/components/Button";
+import { SuggestedInstitutions } from "./SuggestedInstitutions";
+import { RequiredDocumentsPanel } from "./RequiredDocumentsPanel";
+import { addDepartmentBody, EXECUTION_ADDITION_MESSAGE, suggestionsPath, type PlanSuggestion } from "../services/suggestedInstitutions";
 
 type Decision = { id: string; outcome: string; reason?: string; conditions: string[]; actorId: string; at: string };
 type History = { previous: Decision; replacement: Decision; reason: string; revision: number };
@@ -66,9 +69,27 @@ export function InstitutionalRequestWorkspace({ caseId, stageId }: { caseId: str
   const [conditions, setConditions] = useState(""); const [revisionReason, setRevisionReason] = useState("");
   const [file, setFile] = useState<File>(); const [evidence, setEvidence] = useState<{ documentId: string; versionId: string }>();
   const [department, setDepartment] = useState(""); const [departmentReason, setDepartmentReason] = useState("");
+  const [suggestions, setSuggestions] = useState<PlanSuggestion[]>([]);
   const refresh = useCallback(async () => { try { setState(await apiGet<Restricted>(path, init(), role())); setDocuments(await apiGet(`${path}/documents`, init(), role())); }
     catch (e) { setError(e instanceof Error ? e.message : "Authenticated institutional access required"); } }, [path]);
   useEffect(() => { void refresh(); }, [refresh]);
+  const isDs = state?.institution === "DS";
+  useEffect(() => {
+    // Suggestions are advisory: if they cannot be loaded the DS simply sees none, and nothing else is affected.
+    if (!isDs) { setSuggestions([]); return; }
+    let live = true;
+    apiGet<PlanSuggestion[]>(suggestionsPath(caseId), init(), role()).then(items => { if (live) setSuggestions(items); }).catch(() => { if (live) setSuggestions([]); });
+    return () => { live = false; };
+  }, [caseId, isDs, state?.revision]);
+  async function addSuggested(suggestion: PlanSuggestion) {
+    if (!state) return; setBusy(true); setError("");
+    try {
+      // The existing governed action. It records who, when and the reason, and creates a draft revision that still needs approval.
+      await apiPost(`${base(caseId)}/workflow-execution/departments`, addDepartmentBody(suggestion, state.revision, state.caseRevision), init(), role());
+      setSuggestions(current => current.filter(item => item.institution !== suggestion.institution));
+    } catch (e) { setError(e instanceof Error ? e.message : "The department could not be added."); }
+    finally { await refresh(); setBusy(false); }
+  }
   async function submit(action: "start" | "decision" | "upload" | "department") {
     if (!state) return; setBusy(true); setError("");
     try {
@@ -90,6 +111,7 @@ export function InstitutionalRequestWorkspace({ caseId, stageId }: { caseId: str
   return <section aria-label="Restricted institutional request"><h1>Restricted institutional request</h1>
     <p>This view contains the institution&apos;s request and its own decision history. Internal C4 findings and unrelated case documents are withheld by the API.</p>
     {error && <p role="alert">{error}</p>}{state && <><h2>{state.institution} · {state.status}</h2><p>{state.request}</p>
+      <RequiredDocumentsPanel />
       <DecisionView decision={state.ownDecision} history={state.ownDecisionHistory} />
       <h3>Evidence explicitly assigned to this request</h3>
       {documents.length === 0 && <p>No scoped evidence files have been supplied.</p>}
@@ -113,7 +135,9 @@ export function InstitutionalRequestWorkspace({ caseId, stageId }: { caseId: str
         })}
         onClick={() => void submit("decision")}>{state.ownDecision ? "Submit authorized decision revision" : "Record explicit decision"}</Button>
       <ProjectFulfillmentWorkspace caseId={caseId} assignedOnly institutionAccess institutionCode={state.institution} institutionDecisionId={state.ownDecision?.id} /><InstitutionPostWorkflowWorkspace caseId={caseId} institution={state.institution} evidence={evidence} />
+      {state.institution === "DS" && <SuggestedInstitutions caseId={caseId} suggestions={suggestions} canAdd busy={busy} onAdd={addSuggested} />}
       {state.institution === "DS" && <fieldset><legend>Governed department addition</legend>
+        <p data-testid="execution-addition-note">{EXECUTION_ADDITION_MESSAGE}</p>
         <p>Select a code from the configured department pool. No selection criterion is inferred. The replacement preview requires separate approval.</p>
         <label>Department code <input value={department} onChange={e => setDepartment(e.target.value)} /></label>
         <label>Reason <textarea value={departmentReason} onChange={e => setDepartmentReason(e.target.value)} /></label>

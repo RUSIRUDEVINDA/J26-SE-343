@@ -92,12 +92,13 @@ export async function reanalyzeDocument(
   caseId: string,
   docId: string,
   versionId: string,
-  options?: { executionMode?: string; semanticProvider?: string },
+  options?: { executionMode?: string; semanticProvider?: string; languageMode?: string },
   authRole: LandIntelligenceApiAuthRole = "officer"
 ): Promise<{ message: string; analysisId: string; candidatesCount: number }> {
   const query = new URLSearchParams();
   if (options?.executionMode) query.set("executionMode", options.executionMode);
   if (options?.semanticProvider) query.set("semanticProvider", options.semanticProvider);
+  if (options?.languageMode) query.set("languageMode", options.languageMode);
 
   const queryString = query.toString() ? `?${query.toString()}` : "";
   return await apiPost<{ message: string; analysisId: string; candidatesCount: number }>(

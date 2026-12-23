@@ -13,6 +13,15 @@ public sealed class CaseAssignmentService(ICaseAssignmentStore store, IIntakeAss
         // persisted grant against this array, so a capability absent here never reaches a token.
         "WorkflowPlanApprover",
         "WorkflowExecutor"];
+    /// <summary>
+    /// Development-only extra capability for the responsible DS reviewer: lets the DS configure which role documents the
+    /// case needs, so the fulfillment catalogue is not stuck at "Configuration still needed" in local demos.
+    /// Granted only when the local development sign-in is on and the assignment already carries the reviewer capability;
+    /// it is never part of <see cref="ProposalReviewCapabilities"/> and never granted in any other mode.
+    /// </summary>
+    public static IReadOnlyList<string> DevelopmentOnlyCapabilities(bool localDevelopmentSignInOn, IEnumerable<string> granted) =>
+        localDevelopmentSignInOn && granted.Contains("CaseWorkspaceReviewer") ? ["FulfillmentConfigurator"] : [];
+
     public static IntakeJurisdictionPolicy? ResolveJurisdiction(IEnumerable<IntakeJurisdictionPolicy> policies,
         string? declaredJurisdiction, DateTimeOffset intakeTime)
     {

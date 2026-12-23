@@ -67,6 +67,14 @@ public sealed partial class CasesController
         await service.AddDepartmentAsync(caseId, request, actor, ct);
         return Ok(new { status = "DraftRevisionAwaitingApproval", detail = "The added review is not activated until authorized revision approval." });
     }
+    /// <summary>Institutions the reviewed rules suggest for this case. DS only, read-only; adding one still goes through the governed department action.</summary>
+    [Authorize(Policy = "WorkflowGovernance.Institution")]
+    [HttpGet("{caseId:guid}/workflow-execution/suggestions")]
+    public async Task<IActionResult> ExecutionSuggestions(Guid caseId, [FromServices] WorkflowPlanningService planning, CancellationToken ct)
+    {
+        if (InstitutionActor(caseId) is not { } actor || actor.Institution != "DS") return StatusCode(403);
+        return Ok(await planning.GetSuggestionsAsync(caseId, ct));
+    }
     public sealed record ApproveExecutionRevisionRequest(int ExpectedCaseRevision, int ExpectedPlanRevision, int ExpectedExecutionRevision);
     [Authorize(Policy = "WorkflowGovernance.Officer")]
     [HttpPost("{caseId:guid}/workflow-execution/plans/{planId:guid}/approve")]
