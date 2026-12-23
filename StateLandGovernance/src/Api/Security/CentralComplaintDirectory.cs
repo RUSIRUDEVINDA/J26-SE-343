@@ -2,6 +2,8 @@ using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using StateLandGovernance.GovernanceIntelligence.Application.Complaints;
+using StateLandGovernance.Identity.Domain;
+using StateLandGovernance.Identity.Persistence;
 namespace StateLandGovernance.Api.Security;
 
 public sealed class ComplaintHttpActor(IHttpContextAccessor http) : IComplaintActorContext
@@ -11,8 +13,40 @@ public sealed class ComplaintHttpActor(IHttpContextAccessor http) : IComplaintAc
 }
 
 // A host adapter: reads only accounts/settings, never C3 code or assignment writes.
-public sealed class CentralComplaintDirectory(IConfiguration configuration) : IComplaintOfficerDirectory
+// Identity-store users (Identity:Mode Dual or Standard) are merged in read-only; with no identity store (Legacy) nothing changes.
+public sealed class CentralComplaintDirectory(IConfiguration configuration, IServiceProvider? services = null) : IComplaintOfficerDirectory
 {
+    /// <summary>Merges identity-store profiles into the legacy ones. The same actor with a different role or institution fails closed.</summary>
+    public static Dictionary<Guid, (string Role, string Institution)> MergeProfiles(
+        IReadOnlyDictionary<Guid, (string Role, string Institution)> legacy,
+        IEnumerable<(Guid Id, string Role, string? Institution)> identity)
+    {
+        var merged = new Dictionary<Guid, (string Role, string Institution)>(legacy);
+        foreach (var user in identity)
+        {
+            var profile = (user.Role ?? "", user.Institution ?? "");
+            if (merged.TryGetValue(user.Id, out var existing))
+            {
+                if (existing != profile) throw new CentralComplaintUnavailableException();
+                continue;
+            }
+            merged.Add(user.Id, profile);
+        }
+        return merged;
+    }
+
+    private async Task<(Guid Id, string Role, string? Institution)[]> LoadIdentityProfilesAsync(CancellationToken ct)
+    {
+        var identity = services?.GetService(typeof(AuthDbContext)) as AuthDbContext;
+        if (identity == null) return [];
+        await using var tx = await identity.Database.BeginTransactionAsync(ct);
+        await identity.Database.ExecuteSqlRawAsync("SET TRANSACTION READ ONLY", ct);
+        var rows = await identity.Users.AsNoTracking().Where(u => u.Status == UserStatus.Active)
+            .Select(u => new { u.Id, u.Role, u.InstitutionCode }).ToArrayAsync(ct);
+        await tx.CommitAsync(ct);
+        return rows.Select(r => (r.Id, r.Role, r.InstitutionCode)).ToArray();
+    }
+
     private async Task<(Dictionary<Guid, (string Role, string Institution)> Profiles, JsonElement Reviewers)> LoadAsync(CancellationToken ct)
     {
         try { return await LoadCoreAsync(ct); }
@@ -43,7 +77,7 @@ public sealed class CentralComplaintDirectory(IConfiguration configuration) : IC
         using var document = JsonDocument.Parse(setting.Json);
         var reviewers = document.RootElement.GetProperty("IntakeReviewers").Clone();
         await tx.CommitAsync(ct);
-        return (profiles, reviewers);
+        return (MergeProfiles(profiles, await LoadIdentityProfilesAsync(ct)), reviewers);
     }
     public async Task<bool> IsCommissionerAsync(Guid actor, CancellationToken ct)
     {
