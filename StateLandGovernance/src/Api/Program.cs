@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.OpenApi.Models;
 using StateLandGovernance.Api.Observability;
+using StateLandGovernance.Api.Identity;
 using StateLandGovernance.Api.Security;
 using StateLandGovernance.BuildingBlocks.DependencyInjection;
 using StateLandGovernance.BuildingBlocks.Observability;
@@ -183,17 +184,25 @@ builder.Services.AddScoped<
     )
 );
 
+// Development-only policy. Identity:AllowedOrigins (default http://localhost:3000) is merged in so a second web
+// origin, e.g. a worktree build on :3001, can be tested by setting Identity__AllowedOrigins__0 on that API process only.
+var developmentOrigins = new[]
+{
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+}
+    .Concat(builder.Configuration.GetSection("Identity:AllowedOrigins").Get<string[]>() ?? [])
+    .Distinct(StringComparer.Ordinal)
+    .ToArray();
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy(
         "DevelopmentFrontend",
         policy => policy
-            .WithOrigins(
-                "http://localhost:3000",
-                "http://127.0.0.1:3000",
-                "http://localhost:5173",
-                "http://127.0.0.1:5173"
-            )
+            .WithOrigins(developmentOrigins)
             .WithExposedHeaders("X-Correlation-ID")
             .AllowAnyHeader()
             .AllowAnyMethod()
@@ -208,6 +217,9 @@ builder.Services.AddLandIntelligenceAuthentication(
     builder.Configuration,
     builder.Environment
 );
+
+// Standard login (Identity:Mode = Legacy | Dual | Standard). Legacy, the default, changes nothing.
+builder.Services.AddIdentityHost(builder.Configuration);
 
 builder.Services.AddScoped<
     StateLandGovernance.WorkflowGovernance.Application.Interfaces.IIntakeAssignmentDirectory,
@@ -306,6 +318,17 @@ builder.Services.PostConfigure<JwtBearerOptions>(
             if (previous != null)
             {
                 await previous(context);
+            }
+
+            // Standard-login sessions are validated by the identity hook registered before this one.
+            if (
+                context.Principal?.HasClaim(c => c.Type == "identity_session") == true
+                && context.HttpContext.RequestServices
+                    .GetRequiredService<IOptions<StateLandGovernance.Identity.Services.IdentityOptions>>()
+                    .Value.Mode != StateLandGovernance.Identity.Services.IdentityMode.Legacy
+            )
+            {
+                return;
             }
 
             if (
@@ -524,8 +547,13 @@ app.Use(async (context, next) =>
 
     if (accounts.Enabled)
     {
+        // Block the legacy LI session mint only when the portal auth server is enabled.
+        // LocalDevelopmentSignIn still needs research-demo sessions for Land Intelligence.
         if (
-            context.Request.Path.Equals(
+            context.RequestServices
+                .GetRequiredService<IConfiguration>()
+                .GetValue<bool>("PortalAuthentication:Enabled")
+            && context.Request.Path.Equals(
                 "/api/v1/land/auth/session",
                 StringComparison.OrdinalIgnoreCase
             )
@@ -548,7 +576,11 @@ app.Use(async (context, next) =>
     await next(context);
 });
 
+// Identity:Mode=Standard only: strips spoofable actor headers and blocks the development sign-in routes.
+app.UseStandardIdentityHardening();
+
 app.UseAuthentication();
+app.UseStandardIdentityAuthenticationGuards();
 
 if (app.Environment.IsDevelopment())
 {

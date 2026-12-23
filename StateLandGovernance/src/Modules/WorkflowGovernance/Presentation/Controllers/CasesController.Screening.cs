@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 namespace StateLandGovernance.WorkflowGovernance.Presentation.Controllers;
 
 using Microsoft.AspNetCore.Mvc;
@@ -6,6 +7,7 @@ using StateLandGovernance.WorkflowGovernance.Application.DTOs;
 
 public sealed partial class CasesController
 {
+    [Authorize(Policy = "WorkflowGovernance.Officer")]
     [HttpGet("{caseId:guid}/screening")]
     public async Task<IActionResult> GetCaseScreening(Guid caseId, [FromServices] CaseScreeningService screening,
         [FromQuery] Guid? snapshotId = null, [FromQuery] Guid? parcelId = null, CancellationToken cancellationToken = default)
@@ -14,6 +16,7 @@ public sealed partial class CasesController
         return Ok(await screening.GetAsync(caseId, snapshotId, parcelId, cancellationToken));
     }
 
+    [Authorize(Policy = "WorkflowGovernance.Officer")]
     [HttpPost("{caseId:guid}/screening")]
     public async Task<IActionResult> RequestCaseScreening(Guid caseId, [FromBody] StartCaseScreeningRequest request,
         [FromServices] CaseScreeningService screening, CancellationToken cancellationToken = default)

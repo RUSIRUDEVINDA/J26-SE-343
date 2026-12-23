@@ -15,6 +15,8 @@ export type LandIntelligenceApiAuthRole =
   | "officer"
   | "authority"
   | "none";
+import { identityMode } from "../modules/identity/identityMode";
+import { currentIdentitySession, identityAwareFetch } from "../modules/identity/session";
 import { landIntelligenceOwnerHeaders } from "../modules/component-01-land-intelligence/utils/landIntelligenceOwner";
 
 const baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "").replace("http://127.0.0.1:", "http://localhost:") ?? "";
@@ -59,6 +61,10 @@ async function resolveAccessToken(
 ): Promise<string | null> {
   if (authRole === "none") {
     return null;
+  }
+  // Standard: never mint C1 demo/research tokens; the identity session is the only credential.
+  if (identityMode() === "standard") {
+    return currentIdentitySession()?.accessToken ?? null;
   }
   if (authRole === "officer") {
     return await ensureOfficerAccessToken();
@@ -216,7 +222,7 @@ async function authorizedFetch(
     async () => {
       const request = await buildInit();
       if (request.signal?.aborted) throw new DOMException("The operation was aborted.", "AbortError");
-      return fetch(url, request);
+      return identityAwareFetch(url, request);
     },
   );
 

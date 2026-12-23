@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 namespace StateLandGovernance.WorkflowGovernance.Presentation.Controllers;
 using Microsoft.AspNetCore.Mvc;
 using StateLandGovernance.WorkflowGovernance.Application.Commands;
@@ -5,6 +6,7 @@ using StateLandGovernance.WorkflowGovernance.Application.DTOs;
 
 public sealed partial class CasesController
 {
+    [Authorize(Policy = "WorkflowGovernance.Officer")]
     [HttpGet("{caseId:guid}/completeness/proposal/{assessmentId:guid}/observations")]
     public async Task<IActionResult> ReadProposalObservations(Guid caseId, Guid assessmentId, [FromServices] Application.Interfaces.ICorrectionRepository records, CancellationToken ct)
     {
@@ -58,6 +60,7 @@ public sealed partial class CasesController
     public sealed record ReviewClassificationRequest(Guid ClassifiedDocumentId, Guid DocumentId, int ExpectedAssessmentRevision,
         string Decision, string? CorrectedClassificationCode, string? Reason);
 
+    [Authorize(Policy = "WorkflowGovernance.Officer")]
     [HttpPost("{caseId:guid}/completeness/proposal/{assessmentId:guid}/confirm")]
     public async Task<IActionResult> ConfirmProposalAssessment(Guid caseId, Guid assessmentId, ConfirmProposalRequest request,
         [FromServices] CompletenessReviewService service, CancellationToken ct)
@@ -65,6 +68,7 @@ public sealed partial class CasesController
         if (!IsOfficer() || ExecutionAuthority(caseId, "ProposalReviewer") is not { } authority) return StatusCode(403);
         return Ok(await service.ConfirmAsync(new(caseId, assessmentId, authority.ActorId, authority, request.ExpectedCaseRevision, request.Notes), ct));
     }
+    [Authorize(Policy = "WorkflowGovernance.Officer")]
     [HttpPost("{caseId:guid}/completeness/proposal/{assessmentId:guid}/correct")]
     public async Task<IActionResult> CorrectProposalAssessment(Guid caseId, Guid assessmentId, CorrectProposalRequest request,
         [FromServices] CompletenessReviewService service, CancellationToken ct)
@@ -73,6 +77,7 @@ public sealed partial class CasesController
         return Ok(await service.CorrectAsync(new(caseId, assessmentId, authority.ActorId, authority, request.ExpectedCaseRevision,
             request.Reason, request.EvidenceReference, request.Observations), ct));
     }
+    [Authorize(Policy = "WorkflowGovernance.Officer")]
     [HttpPost("{caseId:guid}/completeness/documents/{assessmentId:guid}/review")]
     public async Task<IActionResult> ReviewDocumentAssessment(Guid caseId, Guid assessmentId, ReviewClassificationRequest request,
         [FromServices] CompletenessReviewService service, CancellationToken ct)

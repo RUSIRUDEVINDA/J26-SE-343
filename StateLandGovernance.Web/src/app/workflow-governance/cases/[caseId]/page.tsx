@@ -2,6 +2,8 @@
 import { ProposalEvidenceViewer } from "@/modules/workflow-governance/components/ProposalEvidenceViewer";
 import { reviewFilters, matchesFactFilter, type ReviewFilter } from "@/modules/workflow-governance/services/reviewFilters";
 import { PostWorkflowGovernanceWorkspace } from "@/modules/workflow-governance/components/PostWorkflowGovernanceWorkspace";
+import { HumanEvidenceWorkspace } from "@/modules/workflow-governance/components/HumanEvidenceWorkspace";
+import { humanEvidenceFields } from "@/modules/workflow-governance/services/humanEvidenceFacts";
 
 import { assessmentState } from "@/modules/workflow-governance/services/assessmentState";
 import React, { useEffect, useState, useId, useTransition } from "react";
@@ -339,6 +341,8 @@ export default function CaseDetailPage() {
   const unverifiedFacts = detail.fieldInventory.filter(
     (f) => f.extractedFactId && (f.status === "Extracted" || f.status === "Unavailable")
   );
+  // Facts C4 or routing needs that the extractor left empty; offered to the source-backed review below.
+  const humanEvidenceCandidates = humanEvidenceFields(detail.fieldInventory);
   const isSnapshotPublishable = unverifiedFacts.length === 0 && detail.fieldInventory.some((f) => ["Confirmed", "Corrected"].includes(f.status));
   const factsComplete = Boolean(proposalSnapshot);
   const completenessComplete = Boolean(completenessSummary?.proposalContent
@@ -654,6 +658,17 @@ export default function CaseDetailPage() {
               </tbody>
             </table>
           </div>
+
+          {humanEvidenceCandidates.length > 0 && detail.proposalSelection?.documentId && (
+            <HumanEvidenceWorkspace
+              caseId={caseId}
+              documentId={detail.proposalSelection.documentId}
+              caseRevision={detail.revision}
+              linkedSnapshotId={detail.currentVerifiedFactSnapshotId}
+              fields={humanEvidenceCandidates}
+              onLinked={() => void loadCaseData(true)}
+            />
+          )}
         </div>
       )}
 

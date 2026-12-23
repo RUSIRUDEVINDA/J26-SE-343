@@ -536,31 +536,40 @@ export function RecommendationsView() {
       </section>
 
       {response.recommendations.length === 0 ? (
-        <EmptyState
-          title="No matching parcels"
-          description="No parcels in the current dataset matched your search criteria. Broaden the location, target area, or land-use filters and try again. Missing GIS coverage is not treated as a match."
-          action={
-            <div className={styles.emptyActions}>
-              <Button
-                type="button"
-                variant="primary"
-                onClick={goToEditSearch}
-              >
-                Edit search
-              </Button>
+        <div className={styles.layout}>
+          <div className={styles.listColumn}>
+            <EmptyState
+              title="No matching parcels"
+              description="No parcels in the current dataset matched your search criteria. Broaden the location, target area, or land-use filters and try again. Missing GIS coverage is not treated as a match."
+              action={
+                <div className={styles.emptyActions}>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    onClick={goToEditSearch}
+                  >
+                    Edit search
+                  </Button>
 
-              {canClearFilters ? (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={clearRestrictiveFilters}
-                >
-                  Clear restrictive filters
-                </Button>
-              ) : null}
-            </div>
-          }
-        />
+                  {canClearFilters ? (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={clearRestrictiveFilters}
+                    >
+                      Clear restrictive filters
+                    </Button>
+                  ) : null}
+                </div>
+              }
+            />
+          </div>
+          <RecommendationAssessmentPanel
+            candidateCount={response.candidateCount}
+            resultCount={response.recommendations.length}
+            transparency={response.transparency ?? null}
+          />
+        </div>
       ) : (
         <div className={styles.layout}>
           <div className={styles.listColumn}>
@@ -585,7 +594,7 @@ export function RecommendationsView() {
           <RecommendationAssessmentPanel
             candidateCount={response.candidateCount}
             resultCount={response.recommendations.length}
-            transparency={transparency}
+            transparency={response.transparency ?? null}
           />
         </div>
       )}

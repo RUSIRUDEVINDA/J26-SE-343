@@ -3,6 +3,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using Microsoft.IdentityModel.Tokens;
+using StateLandGovernance.LandIntelligence.Application.Security;
 using StateLandGovernance.LandIntelligence.Presentation.Security;
 
 namespace StateLandGovernance.Api.Security;
@@ -96,7 +97,18 @@ public sealed class DevelopmentAccounts(
         var marker = principal.FindFirstValue("development_account");
         if (marker is null)
         {
-            return !Enabled; // Opt-in mode cannot be bypassed by the old arbitrary-profile issuer.
+            if (!Enabled)
+            {
+                return true;
+            }
+
+            // Component 1 research-demo JWTs are module-scoped; portal sessions carry development_account.
+            return principal.HasClaim(c => c.Type == LandIntelligenceAuth.ClaimTypes.OwnerId)
+                && (
+                    principal.IsInRole(LandIntelligenceAuth.Roles.Applicant)
+                    || principal.IsInRole(LandIntelligenceAuth.Roles.Officer)
+                    || principal.IsInRole(LandIntelligenceAuth.Roles.Authority)
+                    || principal.IsInRole(LandIntelligenceAuth.Roles.InternalMaintainer));
         }
 
         if (!CanSignIn(http))

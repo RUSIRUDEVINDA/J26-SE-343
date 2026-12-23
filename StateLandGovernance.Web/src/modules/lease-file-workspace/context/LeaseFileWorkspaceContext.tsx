@@ -14,17 +14,20 @@ import { getChecklistForPurpose } from "../data/documentChecklists";
 import type { ProcedureStageId } from "../data/leaseProcedure";
 import {
   isIntakeEssentialsComplete,
+  MAX_CHECKLIST_ATTACHMENT_BYTES,
+  type ChecklistAttachmentMeta,
   type DsRecommendation,
   type LeaseFileSessionState,
   type LeaseWorkflowStepId,
 } from "../data/leaseWorkflow";
+import type {
+  CreateLeaseFileInput,
+  LeaseFilePurpose,
+  LeaseFileRecord,
+} from "../data/leaseFileTypes";
 import {
-  getLeaseFileById,
-  MOCK_LEASE_FILES,
-  type LeaseFilePurpose,
-  type MockLeaseFileRecord,
-} from "../data/mockLeaseFiles";
-import {
+  createLeaseFile,
+  deleteChecklistAttachment,
   fetchLeaseFileCapabilities,
   fetchLeaseFileDetail,
   fetchLeaseFileWorkflow,
@@ -32,6 +35,7 @@ import {
   mapSummaryToPartialRecord,
   putLeaseFileWorkflow,
   searchLeaseFiles,
+  uploadChecklistAttachment,
   workflowToSessionState,
 } from "../services/leaseFileWorkspaceApi";
 import {
@@ -45,9 +49,10 @@ const PURPOSE_STORAGE_KEY = "lease-file-workspace:purposeOverride";
 
 type LeaseFileWorkspaceContextValue = {
   selectedFileId: string | null;
-  selectedRecord: MockLeaseFileRecord | null;
-  leaseFiles: MockLeaseFileRecord[];
+  selectedRecord: LeaseFileRecord | null;
+  leaseFiles: LeaseFileRecord[];
   apiPersistence: boolean;
+  apiReachable: boolean;
   purpose: LeaseFilePurpose;
   procedureStage: ProcedureStageId | null;
   fileSession: LeaseFileSessionState;
@@ -56,6 +61,14 @@ type LeaseFileWorkspaceContextValue = {
   setAccessChecked: (itemId: string, checked: boolean) => void;
   setIncludeChecked: (itemId: string, checked: boolean) => void;
   setDsRecommendation: (value: DsRecommendation) => void;
+  attachChecklistDocument: (itemId: string, file: File) => Promise<string | null>;
+  removeChecklistDocument: (
+    itemId: string,
+    attachment: ChecklistAttachmentMeta,
+  ) => Promise<void>;
+  createLeaseFileRecord: (
+    input: CreateLeaseFileInput,
+  ) => Promise<LeaseFileRecord | null>;
   completeIntakeAndContinue: () => boolean;
   completeClearanceAndContinue: () => boolean;
   isStepComplete: (stepId: LeaseWorkflowStepId) => boolean;
@@ -74,7 +87,7 @@ export type LeaseFileSearchQuery = {
 const LeaseFileWorkspaceContext =
   createContext<LeaseFileWorkspaceContextValue | null>(null);
 
-function readStoredFileId(catalog: MockLeaseFileRecord[]): string | null {
+function readStoredFileId(catalog: LeaseFileRecord[]): string | null {
   if (typeof window === "undefined") {
     return catalog[0]?.id ?? null;
   }
@@ -105,7 +118,7 @@ function readStoredPurposeOverride(): LeaseFilePurpose | null {
 }
 
 function seedAccessFromMock(
-  record: MockLeaseFileRecord,
+  record: LeaseFileRecord,
   purpose: LeaseFilePurpose,
 ): Record<string, boolean> {
   const intakeItems = getChecklistForPurpose(purpose);
@@ -117,8 +130,8 @@ function seedAccessFromMock(
 
 export function LeaseFileWorkspaceProvider({ children }: { children: ReactNode }) {
   const [apiPersistence, setApiPersistence] = useState(false);
-  const [leaseFiles, setLeaseFiles] =
-    useState<MockLeaseFileRecord[]>(MOCK_LEASE_FILES);
+  const [apiReachable, setApiReachable] = useState(false);
+  const [leaseFiles, setLeaseFiles] = useState<LeaseFileRecord[]>([]);
   const [selectedFileId, setSelectedFileIdState] = useState<string | null>(null);
   const [purposeOverride, setPurposeOverrideState] =
     useState<LeaseFilePurpose | null>(null);
@@ -128,6 +141,7 @@ export function LeaseFileWorkspaceProvider({ children }: { children: ReactNode }
     dsRecommendation: "",
     intakeStepDone: false,
     clearanceStepDone: false,
+    itemAttachments: {},
   });
   const [hydrated, setHydrated] = useState(false);
   const [catalogVersion, setCatalogVersion] = useState(0);
@@ -135,7 +149,7 @@ export function LeaseFileWorkspaceProvider({ children }: { children: ReactNode }
   const sessionRef = useRef(fileSession);
   sessionRef.current = fileSession;
 
-  const mergeRecord = useCallback((record: MockLeaseFileRecord) => {
+  const mergeRecord = useCallback((record: LeaseFileRecord) => {
     setLeaseFiles((prev) => {
       const index = prev.findIndex((f) => f.id === record.id);
       if (index < 0) {
@@ -162,7 +176,10 @@ export function LeaseFileWorkspaceProvider({ children }: { children: ReactNode }
           clearanceStepDone: session.clearanceStepDone,
           purposeOverride: purposeOverride,
         });
-        setFileSession(workflowToSessionState(workflow));
+        setFileSession((prev) => ({
+          ...workflowToSessionState(workflow),
+          itemAttachments: prev.itemAttachments,
+        }));
       } catch {
         writeFileSession(fileId, session);
       }
@@ -172,8 +189,8 @@ export function LeaseFileWorkspaceProvider({ children }: { children: ReactNode }
 
   const scheduleWorkflowSave = useCallback(
     (fileId: string, session: LeaseFileSessionState) => {
+      writeFileSession(fileId, session);
       if (!apiPersistence) {
-        writeFileSession(fileId, session);
         return;
       }
       if (saveTimerRef.current) {
@@ -189,14 +206,15 @@ export function LeaseFileWorkspaceProvider({ children }: { children: ReactNode }
   const refreshLeaseFiles = useCallback(
     async (query: LeaseFileSearchQuery = {}) => {
       if (!apiPersistence) {
-        setLeaseFiles(MOCK_LEASE_FILES);
         return;
       }
       try {
         const summaries = await searchLeaseFiles(query);
         setLeaseFiles(summaries.map(mapSummaryToPartialRecord));
+        setApiReachable(true);
       } catch {
-        setLeaseFiles(MOCK_LEASE_FILES);
+        setLeaseFiles([]);
+        setApiReachable(false);
       }
     },
     [apiPersistence],
@@ -209,16 +227,19 @@ export function LeaseFileWorkspaceProvider({ children }: { children: ReactNode }
       const enabled = caps?.enabled === true;
       if (!cancelled) {
         setApiPersistence(enabled);
+        setApiReachable(enabled);
       }
       if (enabled) {
         try {
           const summaries = await searchLeaseFiles({});
           if (!cancelled) {
             setLeaseFiles(summaries.map(mapSummaryToPartialRecord));
+            setApiReachable(true);
           }
         } catch {
           if (!cancelled) {
-            setLeaseFiles(MOCK_LEASE_FILES);
+            setLeaseFiles([]);
+            setApiReachable(false);
           }
         }
       }
@@ -243,11 +264,7 @@ export function LeaseFileWorkspaceProvider({ children }: { children: ReactNode }
     if (!selectedFileId) {
       return null;
     }
-    return (
-      leaseFiles.find((f) => f.id === selectedFileId) ??
-      getLeaseFileById(selectedFileId) ??
-      null
-    );
+    return leaseFiles.find((f) => f.id === selectedFileId) ?? null;
   }, [leaseFiles, selectedFileId]);
 
   const purpose: LeaseFilePurpose = useMemo(() => {
@@ -398,6 +415,90 @@ export function LeaseFileWorkspaceProvider({ children }: { children: ReactNode }
     [persistSession],
   );
 
+  const refreshWorkflowFromApi = useCallback(
+    async (fileId: string) => {
+      const workflow = await fetchLeaseFileWorkflow(fileId);
+      if (workflow) {
+        setFileSession(workflowToSessionState(workflow));
+      }
+    },
+    [],
+  );
+
+  const createLeaseFileRecord = useCallback(
+    async (input: CreateLeaseFileInput): Promise<LeaseFileRecord | null> => {
+      if (!apiPersistence) {
+        return null;
+      }
+      try {
+        const detail = await createLeaseFile(input);
+        const record = mapApiDetailToRecord(detail);
+        mergeRecord(record);
+        setSelectedFileId(record.id);
+        await refreshLeaseFiles({});
+        return record;
+      } catch {
+        return null;
+      }
+    },
+    [apiPersistence, mergeRecord, refreshLeaseFiles, setSelectedFileId],
+  );
+
+  const attachChecklistDocument = useCallback(
+    async (itemId: string, file: File): Promise<string | null> => {
+      if (file.size > MAX_CHECKLIST_ATTACHMENT_BYTES) {
+        return `File is too large (max ${Math.round(MAX_CHECKLIST_ATTACHMENT_BYTES / (1024 * 1024))} MB).`;
+      }
+      if (!selectedFileId || !apiPersistence) {
+        return "Connect to the API to upload attachments.";
+      }
+      try {
+        await uploadChecklistAttachment(selectedFileId, itemId, file);
+        await refreshWorkflowFromApi(selectedFileId);
+        persistSession((prev) => ({
+          ...prev,
+          accessChecked: { ...prev.accessChecked, [itemId]: true },
+        }));
+        return null;
+      } catch {
+        return "Upload failed. Check the API and try again.";
+      }
+    },
+    [selectedFileId, apiPersistence, refreshWorkflowFromApi, persistSession],
+  );
+
+  const removeChecklistDocument = useCallback(
+    async (itemId: string, attachment: ChecklistAttachmentMeta) => {
+      if (!selectedFileId) {
+        return;
+      }
+      if (apiPersistence && attachment.attachmentId) {
+        try {
+          await deleteChecklistAttachment(
+            selectedFileId,
+            attachment.attachmentId,
+          );
+          await refreshWorkflowFromApi(selectedFileId);
+          return;
+        } catch {
+          return;
+        }
+      }
+      persistSession((prev) => {
+        const list = prev.itemAttachments[itemId] ?? [];
+        const nextList = list.filter((a) => a.fileName !== attachment.fileName);
+        const nextAttachments = { ...prev.itemAttachments };
+        if (nextList.length === 0) {
+          delete nextAttachments[itemId];
+        } else {
+          nextAttachments[itemId] = nextList;
+        }
+        return { ...prev, itemAttachments: nextAttachments };
+      });
+    },
+    [selectedFileId, apiPersistence, refreshWorkflowFromApi, persistSession],
+  );
+
   const completeIntakeAndContinue = useCallback(() => {
     if (!intakeEssentialsComplete) {
       return false;
@@ -463,6 +564,7 @@ export function LeaseFileWorkspaceProvider({ children }: { children: ReactNode }
       selectedRecord,
       leaseFiles,
       apiPersistence,
+      apiReachable,
       purpose,
       procedureStage,
       fileSession,
@@ -471,17 +573,21 @@ export function LeaseFileWorkspaceProvider({ children }: { children: ReactNode }
       setAccessChecked,
       setIncludeChecked,
       setDsRecommendation,
+      attachChecklistDocument,
+      removeChecklistDocument,
       completeIntakeAndContinue,
       completeClearanceAndContinue,
       isStepComplete,
       intakeEssentialsComplete,
       refreshLeaseFiles,
+      createLeaseFileRecord,
     }),
     [
       selectedFileId,
       selectedRecord,
       leaseFiles,
       apiPersistence,
+      apiReachable,
       purpose,
       procedureStage,
       fileSession,
@@ -490,11 +596,14 @@ export function LeaseFileWorkspaceProvider({ children }: { children: ReactNode }
       setAccessChecked,
       setIncludeChecked,
       setDsRecommendation,
+      attachChecklistDocument,
+      removeChecklistDocument,
       completeIntakeAndContinue,
       completeClearanceAndContinue,
       isStepComplete,
       intakeEssentialsComplete,
       refreshLeaseFiles,
+      createLeaseFileRecord,
     ],
   );
 

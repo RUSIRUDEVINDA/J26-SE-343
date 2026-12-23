@@ -99,7 +99,7 @@ export function leaseInterestApplicantOutcome(status: LeaseInterestRequestStatus
     case 2:
       return "Submitted — awaiting officer queue (preliminary interest only).";
     case 3:
-      return "";
+      return "Submitted — awaiting officer verification (preliminary interest only).";
     case 4:
       return "More information is required before officer verification can continue.";
     case 5:
