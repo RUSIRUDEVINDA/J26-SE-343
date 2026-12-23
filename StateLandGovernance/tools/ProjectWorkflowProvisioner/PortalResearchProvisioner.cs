@@ -28,13 +28,13 @@ internal static class PortalResearchProvisioner
   if(target.Host is not ("localhost" or "127.0.0.1") || target.Database!="state_land_governance")throw new InvalidOperationException("Local Development database only.");
   var projectRoot=Path.GetFullPath("StateLandGovernance");
   using var config=JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(projectRoot,"src/Api/development-accounts.local.json")));
-  var account=config.RootElement.GetProperty("LocalDevelopmentSignIn").GetProperty("Accounts").EnumerateArray().Single(a=>a.GetProperty("Username").GetString()==(reviewFixture ? "reviewapplicant" : "research"));
-  var caseId=Guid.Parse(reviewFixture ? "de4c0000-0000-4000-8000-000000000021" : "de4c0000-0000-4000-8000-000000000001"); var docId=Guid.Parse(reviewFixture ? "de4c0000-0000-4000-8000-000000000024" : "de4c0000-0000-4000-8000-000000000004");var actor=Guid.Parse(account.GetProperty("ActorId").GetString()!);
+  var account=config.RootElement.GetProperty("LocalDevelopmentSignIn").GetProperty("Accounts").EnumerateArray().SingleOrDefault(a=>a.GetProperty("Username").GetString()==(reviewFixture ? "reviewapplicant" : "research"));
+  var caseId=Guid.Parse(reviewFixture ? "de4c0000-0000-4000-8000-000000000021" : "de4c0000-0000-4000-8000-000000000001"); var docId=Guid.Parse(reviewFixture ? "de4c0000-0000-4000-8000-000000000024" : "de4c0000-0000-4000-8000-000000000004");var actor=Guid.TryParse(Environment.GetEnvironmentVariable("PROVISION_ACTOR_ID"),out var actorOverride)&&actorOverride!=Guid.Empty?actorOverride:Guid.Parse(account.GetProperty("ActorId").GetString()!);
   var sc=new ServiceCollection();sc.AddLogging();sc.AddWorkflowGovernanceApplication().AddWorkflowGovernanceInfrastructure(true).AddWorkflowGovernancePostgresPersistence(connection);
   sc.AddWorkflowGovernanceLocalDocumentStorage(configureOptions:o=>o.RootPath=Path.Combine(projectRoot,"src/Api/.local-data/workflow-governance"));
   using var sp=sc.BuildServiceProvider();using var scope=sp.CreateScope();var services=scope.ServiceProvider;
   var cases=services.GetRequiredService<ILeaseCaseRepository>();
-  if(await cases.GetByIdAsync(new(caseId)) is not null){Console.WriteLine("Separate Development research case already exists; preserved without replacement.");return;}
+  if(await cases.GetByIdAsync(new(caseId)) is not null){Console.WriteLine("Separate Development research case already exists; preserved without replacement.");await EnsureAssignmentAsync(services,caseId,docId,reviewFixture?Guid.Parse("de4c0000-0000-4000-8000-000000000025"):actor);return;}
   var db=services.GetRequiredService<WorkflowGovernanceDbContext>();await using var tx=await db.Database.BeginTransactionAsync();
   var now=DateTime.UtcNow;const string label="DEVELOPMENT RESEARCH FIXTURE ONLY; synthetic source, not OCR/Gemini, not an actual applicant or approval";
   var caseAuthority=new VerifiedAuthorityContext(actor,["LeaseInitiator","DocumentSubmitter","ProposalReviewer"],"LeaseCase",caseId.ToString("D"),now.AddMinutes(-1),now,now.AddHours(1));
@@ -69,7 +69,17 @@ internal static class PortalResearchProvisioner
   await writer.PublishTemplateAsync(template,actor);
   var p=await services.GetRequiredService<ICommandHandler<AssessProposalContentCommand,ProposalContentAssessmentDto>>().HandleAsync(new(caseId,docId,version,receipt.ChecksumAlgorithm,receipt.ChecksumValue,"DEV-RESEARCH-TEMPLATE","1",runId.Value.ToString("D"),[new("DEVELOPMENT_CONTENT","Present",1,label,artifactKey,runId.Value.ToString("D"))],c.Revision));
   await services.GetRequiredService<ICommandHandler<ConfirmProposalContentAssessmentCommand,ProposalContentAssessmentDto>>().HandleAsync(new(caseId,p.Id,actor,caseAuthority,c.Revision,label));
-  await tx.CommitAsync();Console.WriteLine(JsonSerializer.Serialize(new{label,caseId,documentId=docId,version,analysisId=analysis.Id.Value,snapshotId=c.CurrentVerifiedFactSnapshotId,reference=c.ApplicationReference,realCaseModified=false,c4AssessmentCreated=false}));
+  await tx.CommitAsync();await EnsureAssignmentAsync(services,caseId,docId,reviewFixture?Guid.Parse("de4c0000-0000-4000-8000-000000000025"):actor);Console.WriteLine(JsonSerializer.Serialize(new{label,caseId,documentId=docId,version,analysisId=analysis.Id.Value,snapshotId=c.CurrentVerifiedFactSnapshotId,reference=c.ApplicationReference,realCaseModified=false,c4AssessmentCreated=false}));
+ }
+ /// <summary>Development fixture only: gives the development account the same reviewer grant AssignDirectAtIntake would give.</summary>
+ private static async Task EnsureAssignmentAsync(IServiceProvider services,Guid caseId,Guid docId,Guid actor)
+ {
+  var store=services.GetRequiredService<ICaseAssignmentStore>();var state=await store.EnsureAsync(caseId);var now=DateTimeOffset.UtcNow;
+  if(state.Active is {} current&&current.ActorId==actor&&current.RevokedAt==null&&current.ValidUntil>now){Console.WriteLine("Assignment already active for the development actor.");return;}
+  var history=state.History.ToList();if(state.Active is {} prior)history.Add(prior with{RevokedAt=now,RevokedBy=Guid.Empty,RevocationReason="Replaced by the development fixture assignment."});
+  var grant=new CaseReviewerGrant(Guid.NewGuid(),actor,"DS",docId,CaseAssignmentService.ProposalReviewCapabilities.ToArray(),Guid.Empty,"DEVELOPMENT RESEARCH FIXTURE ONLY: synthetic assignment of the development account to the synthetic fixture case.",now,now,now.AddYears(1));
+  await store.SaveAsync(state with{Revision=state.Revision+1,OfficeCode="DS",RoutingState="DirectDsIntake",Active=grant,History=history},state.Revision);
+  Console.WriteLine("Assigned the development actor to the synthetic fixture case.");
  }
  private static byte[] Pdf(IEnumerable<string> lines)
  {

@@ -61,3 +61,14 @@
 - Documented the proposed idempotent Component 3 boundary, including exact case/run matching, stale-run handling, retry semantics, and the requirement to return the distinct Commissioner review process reference only after the transition is confirmed.
 - Added orchestration, policy, failure/retry, stale-run, persistence, migration, history, database-constraint, and DI coverage. All 515 non-PostgreSQL GovernanceIntelligence tests passed, and Infrastructure/API builds completed with zero warnings and errors.
 - PostgreSQL referral tests compile but were not executed: the local PostgreSQL 17 service is running, while neither `COMPONENT4_TEST_POSTGRES_CONNECTION`, an application development connection, a user-secrets store, nor a PostgreSQL password file is available in this session. No database was created or modified.
+
+## 2026-12-23 — Anomaly v3 candidate on a simulated population
+
+- v1 and the v2 candidate are unchanged. The v1 population was supplied without a generator, and its test split was already scored, so no unspent test split existed.
+- Added `anomaly_detection/data/simulated_workflow_v3` (seeded generator, 1,888 cases, README, manifest, checksums). The population is simulated, not departmental data; labels are scenario labels, not findings of misconduct.
+- Study-owner duration rules: whole case over 60 days or under 14 days is anomalous. The official source reference is still to be cited. The v1 population does not follow these rules (71% of its reference-normal cases exceed 60 days), so v1 and v3 are not comparable.
+- Added `experiments/v3_candidate.py`. Feature set, threshold and detector variant were chosen on validation only and written to `frozen_choice.json` before the test split was opened. The threshold rule was revised from plain max-F1 to a target-constrained max-F1 after reading the validation grid in a dry run; the test split was not opened for that revision.
+- Test split scored once: precision 0.817, recall 0.868, F1 0.842, accuracy 0.914 for Isolation Forest plus the duration rule. The Isolation Forest alone scored precision 0.796 and recall 0.757; the 9-feature baseline under the v1 threshold rule scored 0.831 and 0.681. Most of the gain comes from the duration rule, whose two types are defined by that same rule.
+- Limits: generator-made data, the same author wrote the generator and the experiment, per-type counts are 24, and mild anomalies are caught 50 of 66 times. Not real-world accuracy.
+- Complaint classifier: not retrained. v2 evidence re-read: 0.800 accuracy and 0.7989 macro-F1 out-of-fold on the 200 baseline records; 0.887 combined; 0.942 on the prospective synthetic test. No unspent held-out set exists for it.
+- `tests/test_promotion_v2.py` now skips with a visible reason when the private 200-record baseline file is absent, instead of erroring.
