@@ -9,6 +9,7 @@ import {statusLabel,sriLankaTime} from "../services/presentation";
 import Link from "next/link";
 import type {RequestReport,AnomalyResult} from "../services/officerFlows";
 import styles from "./KiwulaAssessmentWorkspace.module.css";
+import {anomalyHeadline} from "../services/workflowDuration";
 const readable=statusLabel;
 export function OfficerAssessmentResult({report,currentWorkflow=false}:{report:RequestReport;currentWorkflow?:boolean}){
  const result=report.result;
@@ -21,5 +22,5 @@ export function OfficerAssessmentResult({report,currentWorkflow=false}:{report:R
  <details><summary>Technical details and action history</summary><p>Request: {report.id}</p><p>Assessment: {report.earlyAssessmentId??report.anomalyAssessmentId??"Not confirmed"}</p><p>Source version: {report.sourceVersion}</p><ProgressiveSteps label="Recorded assessment actions">{report.audit.map(a=><ProgressiveStep key={a.operation} title={readable(a.operation)} description={sriLankaTime(a.createdAtUtc)} status="Recorded" tone="neutral"/>)}</ProgressiveSteps></details></section>;
 }
 function AnomalyDetails({result,timeline,showSavedReport}:{result:AnomalyResult;timeline?:{eventTimeZone?:string;events:{timestamp:string}[]};showSavedReport:boolean}){
- return <><p><strong>{result.flagged?"Unusual workflow activity flagged":"No unusual workflow activity flagged"}</strong></p><p className={styles.secondary}>Advisory sequence assessment; not a probability or finding of misconduct.</p><MeasuredWorkflowFeatures result={result} timeline={timeline}/>{showSavedReport&&<div className={styles.toolbar}><button type="button" disabled title="Workflow Governance handoff is not available yet">Send results to Workflow Governance</button></div>}</>;
+ return <><p><strong>{anomalyHeadline(result.flagged,result.elapsedDays,"Unusual workflow activity flagged")}</strong></p><p className={styles.secondary}>Advisory sequence assessment; not a probability or finding of misconduct.</p><MeasuredWorkflowFeatures result={result} timeline={timeline}/>{showSavedReport&&<div className={styles.toolbar}><button type="button" disabled title="Workflow Governance handoff is not available yet">Send results to Workflow Governance</button></div>}</>;
 }

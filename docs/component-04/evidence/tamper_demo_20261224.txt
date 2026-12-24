@@ -1,0 +1,81 @@
+On-chain tamper demonstration - Component 4 governance audit trail
+Captured: 2026-12-24 01:26 (local). Network: Hyperledger Besu QBFT, chainId 1337, single machine.
+Ledger service: real Besu mode. This run is against a service instance started before the shared-token check was added,
+so it shows tamper evidence only, not API authentication. No keys or tokens appear in this output.
+A mismatch is an integrity divergence, not evidence of misconduct.
+
+=== 1. Service health (note the blockchainMode) ===
+
+blockchainMode  : besu
+chainId         : 1337
+ledgerConnected : True
+network         : Hyperledger Besu (QBFT)
+status          : Healthy
+
+
+=== 2. Create a sample audit record and its SHA-256 digest (no personal data) ===
+auditRecordId : d88d8524-1e7b-45ac-828a-3287cbf33437
+canonical text: DEMO-AUDIT|case=DEMO-CASE-001|engine=Regulatory|outcome=Compliant|at=2026-12-23T19:56:10.2628132Z
+sha256        : 78b8bad34b7592066e7bdd1f1e4158ed75dfd99495ec2b0006a785700af837b9
+
+=== 3. Anchor the digest on the ledger ===
+
+auditRecordId        : d88d8524-1e7b-45ac-828a-3287cbf33437
+recordHash           : 78b8bad34b7592066e7bdd1f1e4158ed75dfd99495ec2b0006a785700af837b9
+anchorStatus         : Anchored
+transactionReference : 0xe25abc00723a5f17b252875e4e8b940472cff7ca8d9c9bd14100f9d33558d002
+blockNumber          : 40745
+anchoredAtUtc        : 12/23/2026 7:56:11 PM
+
+Keep the transactionReference: it can be looked up on the Besu node (see step 9).
+
+=== 4. Verify with the ORIGINAL digest -> expect Match ===
+
+verificationStatus : Match
+anchoredHash       : 78b8bad34b7592066e7bdd1f1e4158ed75dfd99495ec2b0006a785700af837b9
+currentHash        : 78b8bad34b7592066e7bdd1f1e4158ed75dfd99495ec2b0006a785700af837b9
+explanation        : The current off-chain record digest matches the anchored blockchain ledger record.
+
+
+=== 5. TAMPER: change one character of the record and verify -> expect Mismatch ===
+tampered text : DEMO-AUDIT|case=DEMO-CASE-001|engine=Regulatory|outcome=Compliaat|at=2026-12-23T19:56:10.2628132Z
+tampered hash : 8432b59e906326155d54b082c8186e455aaa3be722856101332cbbcc57b93b7c
+
+verificationStatus : Mismatch
+anchoredHash       : 78b8bad34b7592066e7bdd1f1e4158ed75dfd99495ec2b0006a785700af837b9
+currentHash        : 8432b59e906326155d54b082c8186e455aaa3be722856101332cbbcc57b93b7c
+explanation        : The current off-chain record does not match the anchored record version.
+
+
+=== 6. Try to overwrite the anchored record with the tampered hash -> expect rejection ===
+
+auditRecordId : d88d8524-1e7b-45ac-828a-3287cbf33437
+recordHash    : 8432b59e906326155d54b082c8186e455aaa3be722856101332cbbcc57b93b7c
+anchorStatus  : Failed
+errorMessage  : Tamper protection: audit record ID was previously anchored with a different hash.
+
+
+=== 7. Re-send the ORIGINAL anchor -> expect idempotent success (outbox retries are safe) ===
+
+anchorStatus         : Anchored
+transactionReference : 0xe25abc00723a5f17b252875e4e8b940472cff7ca8d9c9bd14100f9d33558d002
+
+
+=== 8. A record that was never anchored -> expect NotAnchored (never 'verified') ===
+
+verificationStatus : NotAnchored
+explanation        : This governance record has not been anchored onto the blockchain ledger.
+
+
+=== 9. Optional: look the transaction up on the Besu node (uses the RPC node on port 8545) ===
+
+hash        : 0xe25abc00723a5f17b252875e4e8b940472cff7ca8d9c9bd14100f9d33558d002
+blockNumber : 0x9f29
+from        : 0xfe3b557e8fb62b89f4916b721be55ceb828dbd73
+to          : 0x42699a7612a82f1d9c36148af9c77354759b210b
+
+
+Failure demo (do by hand): stop the Besu network, then run step 3 again.
+Expected: anchorStatus Unavailable. The system must never show a record as verified when the ledger cannot confirm it.
+Done.
+

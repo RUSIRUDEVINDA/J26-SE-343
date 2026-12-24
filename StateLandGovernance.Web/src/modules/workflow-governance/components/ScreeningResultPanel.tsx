@@ -123,7 +123,7 @@ export function ScreeningResultPanel(props: ScreeningResultPanelProps) {
                       <div className={styles.findingHeading}>
                         <strong>{finding.itemName}</strong>
                         <StatusBadge tone={finding.isBlocking ? "danger" : finding.requiresHumanReview ? "warning" : "neutral"}>
-                          {finding.isBlocking ? "Blocking" : finding.requiresHumanReview ? "Needs review" : finding.status}
+                          {finding.isBlocking ? "Blocking" : finding.status === "InsufficientInformation" ? "Missing information" : finding.requiresHumanReview ? "Needs review" : finding.status}
                         </StatusBadge>
                       </div>
                       <p>{finding.details}</p>

@@ -53,3 +53,10 @@ test("Workflow duration display recommends review only outside the 14 to 60 day 
  assert.match(html,/<section class="durationCard"[^>]*><h4>Workflow duration<\/h4>/);
  assert.match(html,/Timing guide: a recorded workflow is within the expected range when it takes from 14 to 60 days\./);
 });
+
+test("The headline shows the duration rule even when the model did not flag the sequence",async()=>{
+ const {anomalyHeadline}=await import("../src/modules/component-04/services/workflowDuration");
+ for(const days of [13,61])assert.match(anomalyHeadline(false,days,"FLAGGED"),/Review recommended: case duration/);
+ for(const days of [14,60])assert.equal(anomalyHeadline(false,days,"FLAGGED"),"No unusual workflow activity flagged");
+ assert.equal(anomalyHeadline(true,90,"FLAGGED"),"FLAGGED");
+});
