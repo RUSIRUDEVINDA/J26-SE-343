@@ -160,7 +160,7 @@ public sealed class ConsolidatedCaseScreeningAdapter(HttpClient http, IOptions<C
         var parcelEvidence = new C1ParcelEvidenceDto(source.ParcelId!.Value.ToString("D"),
             parcel.GetProperty("identifier").GetProperty("cadastralNumber").GetString()!, parcelExtent.Value,
             loc.GetProperty("province").GetString()!, loc.GetProperty("district").GetString()!, loc.GetProperty("divisionalSecretariat").GetString()!,
-            loc.TryGetProperty("gramaNiladhariDivision", out var gn) ? gn.GetString() : null,
+            ResolveGnDivision(parcel, loc),
             spatial.GetProperty("coordinateSystem").GetString()!, spatial.GetProperty("centroidLatitude").GetDouble(),
             spatial.GetProperty("centroidLongitude").GetDouble(), spatial.TryGetProperty("boundaryPolygon", out var boundary) && boundary.ValueKind != JsonValueKind.Null ? boundary.GetRawText() : null,
             SpatialConstraints: spatialReview.SpatialConstraints, AdjacentLeases: spatialReview.AdjacentLeases,
@@ -179,6 +179,44 @@ public sealed class ConsolidatedCaseScreeningAdapter(HttpClient http, IOptions<C
             governance.ContemporaneousComplaints, governance.FinancialAssessmentReference, parcelEvidence, governance.ConcurrentApplications,
             LeaseFacts: governance.LeaseFacts);
         return JsonSerializer.Serialize(input, Json);
+    }
+
+    // C1's ParcelGnDivisionMappingStatus.SourceCodeAndMapMarkerAgree (StateLandGovernance.LandIntelligence.Domain.Enums, value 1).
+    // C3 must not reference C1 code, so the published contract value is repeated here. C1 returns the enum as a number;
+    // the name is accepted as well. Any other status (differ, outside Colombo, missing code) is NOT used.
+    private const int GnMappingAgreeStatusCode = 1;
+    private const string GnMappingAgreeStatusName = "SourceCodeAndMapMarkerAgree";
+
+    /// <summary>
+    /// The parcel's own Grama Niladhari division is used as before. Only when it is blank, the GN name from C1's
+    /// own division mapping is used, and only when C1 marks that mapping as agreed by the source code and the map marker.
+    /// Everything else keeps today's value (null or blank). Nothing is guessed or fuzzy-matched, and a missing or malformed
+    /// mapping never throws.
+    /// </summary>
+    internal static string? ResolveGnDivision(JsonElement parcel, JsonElement location)
+    {
+        var own = location.TryGetProperty("gramaNiladhariDivision", out var gn) ? gn.GetString() : null;
+        return string.IsNullOrWhiteSpace(own) ? AgreedMappedGnName(parcel) ?? own : own;
+    }
+
+    private static string? AgreedMappedGnName(JsonElement parcel)
+    {
+        try
+        {
+            if (parcel.ValueKind != JsonValueKind.Object || !parcel.TryGetProperty("gnDivisionMapping", out var mapping)
+                || mapping.ValueKind != JsonValueKind.Object || !mapping.TryGetProperty("status", out var status)) return null;
+            var agreed = status.ValueKind switch
+            {
+                JsonValueKind.Number => status.TryGetInt32(out var code) && code == GnMappingAgreeStatusCode,
+                JsonValueKind.String => string.Equals(status.GetString(), GnMappingAgreeStatusName, StringComparison.OrdinalIgnoreCase),
+                _ => false
+            };
+            if (!agreed || !mapping.TryGetProperty("primaryAssignment", out var primary) || primary.ValueKind != JsonValueKind.Object
+                || !primary.TryGetProperty("gnName", out var name) || name.ValueKind != JsonValueKind.String) return null;
+            var value = name.GetString();
+            return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        }
+        catch (Exception e) when (e is InvalidOperationException or FormatException) { return null; }
     }
 
     public async Task EnsureCanEvaluateAsync(PreparedCaseScreening prepared, CancellationToken ct)

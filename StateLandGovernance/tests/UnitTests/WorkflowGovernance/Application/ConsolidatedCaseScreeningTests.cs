@@ -314,6 +314,84 @@ public sealed class ConsolidatedCaseScreeningTests
         Assert.Equal(snapshot.DocumentVersionId.ToString("D"), input.ProposalVersion);
     }
 
+    // ---- GN division: the parcel's own value wins; C1's agreed mapping fills a blank one; nothing else is used ----------------
+
+    private static string? GnDivisionFromBuildInput(string? gnMappingJson, bool parcelHasGnProperty = false, string? parcelGn = null)
+    {
+        var source = Source();
+        var facts = new Dictionary<string, string> { ["applicant_name"] = "TEST ONLY", ["proposed_land_use"] = "Agriculture",
+            ["land_extent"] = "10", ["land_extent_unit"] = "acres", ["requested_lease_period"] = "30 years",
+            ["investment_amount"] = "250000", ["investment_currency"] = "LKR", ["district"] = "Colombo", ["divisional_secretariat_division"] = "Colombo" };
+        var entries = facts.Select(f => new { sourceExtractedFactId = Guid.NewGuid(), factCode = f.Key, effectiveValue = new { canonicalValue = f.Value } }).ToArray();
+        var snapshot = JsonSerializer.Deserialize<VerifiedFactSnapshotDto>(JsonSerializer.Serialize(new {
+            id = source.Snapshot!.Id, governedDocumentId = Guid.NewGuid(), documentVersionId = Guid.NewGuid(), publishedAt = DateTime.UtcNow, entries }), CaseScreeningService.JsonOptions)!;
+        var pages = entries.Select(e => JsonSerializer.Deserialize<CandidateFactDto>(JsonSerializer.Serialize(new { id = e.sourceExtractedFactId, factCode = e.factCode, pageNumber = 7 }), CaseScreeningService.JsonOptions)!).ToList();
+        source = source with { Snapshot = snapshot, FactEvidence = pages };
+        var location = new Dictionary<string, object?> { ["province"] = "Western", ["district"] = "Colombo", ["divisionalSecretariat"] = "Colombo" };
+        if (parcelHasGnProperty) location["gramaNiladhariDivision"] = parcelGn;
+        var parcelFields = new Dictionary<string, object?> { ["id"] = source.ParcelId, ["identifier"] = new { cadastralNumber = "TEST-C1" },
+            ["area"] = new { value = 100m, unit = 2 }, ["location"] = location,
+            ["spatial"] = new { coordinateSystem = "EPSG:4326", centroidLatitude = 7d, centroidLongitude = 80d } };
+        if (gnMappingJson is not null) parcelFields["gnDivisionMapping"] = JsonDocument.Parse(gnMappingJson).RootElement;
+        var parcel = JsonSerializer.SerializeToElement(parcelFields);
+        var governance = new GovernanceEvidence("TEST-ONLY-SOURCE", false, false, false, false, false,
+            Array.Empty<ScreeningComplaintEvidenceDto>(), Array.Empty<ConcurrentApplicationEvidenceDto>());
+        var spatial = new SpatialReviewEvidence("TEST-ONLY-SURVEY", false, Array.Empty<C1AdjacentLeaseEvidenceDto>(), Array.Empty<C1SpatialConstraintItemDto>());
+        var context = new ScreeningEvidenceContext("TEST-v1", JsonSerializer.Serialize(governance, CaseScreeningService.JsonOptions),
+            JsonSerializer.Serialize(spatial, CaseScreeningService.JsonOptions), Array.Empty<string>(), source.CaseId, source.ParcelId);
+        var input = JsonSerializer.Deserialize<GovernanceScreeningCaseInputDto>(
+            ConsolidatedCaseScreeningAdapter.BuildInput(source, parcel, context, "full-digest"), CaseScreeningService.JsonOptions)!;
+        return input.SpatialEvidence!.GramaNiladhariDivision;
+    }
+
+    private const string AgreedMapping = "{\"status\":1,\"primaryAssignment\":{\"gnName\":\"TEST GN NAME\",\"gnNumber\":\"1\",\"divisionalSecretariat\":\"TEST DS\"}}";
+
+    [Theory]
+    [InlineData(false, null)]   // the parcel has no GN property at all
+    [InlineData(true, null)]    // JSON null
+    [InlineData(true, "   ")]   // blank text
+    public void EmptyParcelGn_WithAgreeingMapping_UsesTheMappedGnName(bool parcelHasGnProperty, string? parcelGn) =>
+        Assert.Equal("TEST GN NAME", GnDivisionFromBuildInput(AgreedMapping, parcelHasGnProperty, parcelGn));
+
+    [Fact]
+    public void EmptyParcelGn_WithAgreeingMappingGivenByName_UsesTheMappedGnName() =>
+        Assert.Equal("TEST GN NAME", GnDivisionFromBuildInput(
+            "{\"status\":\"SourceCodeAndMapMarkerAgree\",\"primaryAssignment\":{\"gnName\":\" TEST GN NAME \"}}"));
+
+    [Theory]
+    [InlineData("{\"status\":2,\"primaryAssignment\":{\"gnName\":\"TEST GN NAME\"}}")]   // source code and map marker differ
+    [InlineData("{\"status\":3,\"primaryAssignment\":{\"gnName\":\"TEST GN NAME\"}}")]   // source code outside Colombo
+    [InlineData("{\"status\":4,\"primaryAssignment\":{\"gnName\":\"TEST GN NAME\"}}")]   // source GN code missing
+    [InlineData("{\"status\":\"SourceCodeAndMapMarkerDifferReview\",\"primaryAssignment\":{\"gnName\":\"TEST GN NAME\"}}")]
+    [InlineData("{\"status\":1,\"primaryAssignment\":null}")]                                // agreeing status but no assignment
+    [InlineData("{\"status\":1,\"primaryAssignment\":{\"gnName\":\"  \"}}")]                 // agreeing status but blank name
+    public void EmptyParcelGn_WithNonAgreeingMapping_StaysNull(string mappingJson) =>
+        Assert.Null(GnDivisionFromBuildInput(mappingJson));
+
+    [Fact]
+    public void EmptyParcelGn_WithoutAnyMapping_StaysNull()
+    {
+        Assert.Null(GnDivisionFromBuildInput(null));
+        Assert.Null(GnDivisionFromBuildInput("null", parcelHasGnProperty: true, parcelGn: null));
+    }
+
+    [Fact]
+    public void ParcelGnAlreadyPresent_IsKept_AndTheMappingIsIgnored() =>
+        Assert.Equal("PARCEL OWN GN", GnDivisionFromBuildInput(AgreedMapping, parcelHasGnProperty: true, parcelGn: "PARCEL OWN GN"));
+
+    [Theory]
+    [InlineData("\"not an object\"")]
+    [InlineData("[1,2,3]")]
+    [InlineData("{}")]
+    [InlineData("{\"status\":{\"nested\":true},\"primaryAssignment\":{\"gnName\":\"TEST GN NAME\"}}")]
+    [InlineData("{\"status\":1.5,\"primaryAssignment\":{\"gnName\":\"TEST GN NAME\"}}")]
+    [InlineData("{\"status\":99999999999999999999,\"primaryAssignment\":{\"gnName\":\"TEST GN NAME\"}}")]
+    [InlineData("{\"status\":1,\"primaryAssignment\":\"oops\"}")]
+    [InlineData("{\"status\":1,\"primaryAssignment\":{\"gnName\":5}}")]
+    [InlineData("{\"status\":1,\"primaryAssignment\":{\"gnName\":[\"TEST GN NAME\"]}}")]
+    public void MalformedMapping_DoesNotThrow_AndLeavesGnNull(string mappingJson) =>
+        Assert.Null(GnDivisionFromBuildInput(mappingJson));
+
     private sealed class NoDispatchAdapter : IConsolidatedCaseScreeningAdapter
     {
         public int Calls;
