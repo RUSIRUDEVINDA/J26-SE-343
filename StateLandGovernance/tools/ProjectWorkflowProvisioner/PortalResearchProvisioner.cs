@@ -25,7 +25,11 @@ internal static class PortalResearchProvisioner
   EnvFileLoader.LoadFromRepositoryRoot();
   var connection=Environment.GetEnvironmentVariable("WORKFLOW_GOVERNANCE_CONNECTION")??throw new InvalidOperationException("Missing C3 connection");
   var target=new Npgsql.NpgsqlConnectionStringBuilder(connection);
-  if(target.Host is not ("localhost" or "127.0.0.1") || target.Database!="state_land_governance")throw new InvalidOperationException("Local Development database only.");
+  // The 12-acre fixture may also go into an explicitly enabled local c3_* copy, so a teammate need not touch their main database.
+  var isolatedCopy=twelveAcre && string.Equals(Environment.GetEnvironmentVariable("C3_PROVISIONING_ALLOW_ISOLATED_DB"),"true",StringComparison.OrdinalIgnoreCase)
+    && target.Database?.StartsWith("c3_",StringComparison.OrdinalIgnoreCase)==true;
+  if(target.Host is not ("localhost" or "127.0.0.1") || (target.Database!="state_land_governance" && !isolatedCopy))
+    throw new InvalidOperationException("Local Development database only; the 12-acre fixture also accepts an explicitly enabled local c3_* copy.");
   var projectRoot=Path.GetFullPath("StateLandGovernance");
   using var config=JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(projectRoot,"src/Api/development-accounts.local.json")));
   var account=config.RootElement.GetProperty("LocalDevelopmentSignIn").GetProperty("Accounts").EnumerateArray().SingleOrDefault(a=>a.GetProperty("Username").GetString()==(reviewFixture ? "reviewapplicant" : "research"));
