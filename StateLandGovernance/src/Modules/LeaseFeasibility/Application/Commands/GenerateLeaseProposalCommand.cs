@@ -1,9 +1,5 @@
 using System.Globalization;
 using System.Text;
-using StateLandGovernance.LeaseFeasibility.Domain.Enums;
-using StateLandGovernance.LeaseFeasibility.Domain.Exceptions;
-using StateLandGovernance.LeaseFeasibility.Domain.Services;
-using StateLandGovernance.LeaseFeasibility.Domain.ValueObjects;
 using StateLandGovernance.LeaseFeasibility.Application.Proposals;
 
 namespace StateLandGovernance.LeaseFeasibility.Application.Commands;
@@ -16,8 +12,8 @@ public sealed class GenerateLeaseProposalCommandHandler(
     public async Task<ProposalDraft> HandleAsync(GenerateLeaseProposalCommand command, CancellationToken cancellationToken = default)
     {
         var input = command.Input;
-        Validate(input);
-        var reviewedEvidence = ReviewedEvidence(input.ReviewedFinancials);
+        var consistencyReview = Review(input);
+        var reviewedEvidence = ReviewedEvidence(consistencyReview.Snapshot);
         if (input.UseAi && !narratives.IsConfigured)
             throw new InvalidOperationException("AI drafting is not configured. Use structured drafting or configure the server model settings.");
         var facts = input.Facts;
@@ -36,19 +32,23 @@ public sealed class GenerateLeaseProposalCommandHandler(
         var financials = Calculate(budget);
         AddFinancial(7, "Applicant-estimated monthly sales", budget?.MonthlySales, "Annual sales assuming 12 identical operating months", financials.AnnualSales);
         AddFinancial(8, "Applicant-estimated monthly production costs", budget?.MonthlyProductionCosts, "Applicant-estimated monthly operating costs", budget?.MonthlyOperatingCosts);
-        AddFinancial(8, "Monthly working capital subtotal (production + operating costs)", budget?.MonthlyProductionCosts + budget?.MonthlyOperatingCosts);
+        AddFinancial(8, "Monthly working capital subtotal (production + operating costs + lease)", budget?.MonthlyProductionCosts + budget?.MonthlyOperatingCosts + budget?.MonthlyLeasePayment);
         AddFinancial(9, "Initial investment", budget?.InitialInvestment, "Planned own funding", budget?.OwnFunding);
         AddFinancial(9, "Remaining funding requirement", financials.FundingGap);
         AddFinancial(11, "Monthly gross profit", financials.MonthlyGrossProfit, "Monthly net profit", financials.MonthlyNetProfit);
         AddFinancial(11, "Annual production costs (12 equal months)", financials.AnnualProductionCosts, "Annual operating costs (12 equal months)", financials.AnnualOperatingCosts);
         AddFinancial(11, "Annual net profit (12 equal months)", financials.AnnualNetProfit);
+        AddFinancial(11, "Separately estimated monthly lease payment", budget?.MonthlyLeasePayment);
+        AddFinancial(11, "Monthly operating costs including lease", budget?.MonthlyOperatingCosts + budget?.MonthlyLeasePayment);
+        AddFinancial(11, "Monthly surplus after estimated lease (before other unpriced costs)", consistencyReview.MonthlySurplusAfterLease);
         var warnings = new List<string> {
             "Draft for human review, not an approval decision or approval probability.",
             "Example proposal approval outcomes are unverified. Sources are reviewed summaries, not verbatim OCR.",
             "Project budgets are applicant estimates. They do not establish verified personal income or lease affordability.",
             "Annual projections assume 12 identical operating months; revise for harvest delays, cycles, seasonality and startup periods.",
             "Attachment references are statements supplied by the applicant; this generator does not verify attached survey plans or permissions.",
-            "Drafts are not stored on the server. Export before leaving the session."
+            "Drafts are not stored on the server. Export before leaving the session.",
+            "Enter operating costs excluding the separately entered lease payment. Surplus calculations exclude unpriced tax, financing, depreciation and startup effects; they are not a full cash-flow forecast."
         };
         if (sections.Any(s => s.MissingFields.Count > 0)) warnings.Add("Required information is missing. Complete every flagged field before submission.");
         if (input.UseAi)
@@ -61,6 +61,9 @@ public sealed class GenerateLeaseProposalCommandHandler(
         // Append personal financial evidence after the model call; it never enters model context.
         if (reviewedEvidence != null) sections[10] = sections[10] with { Content = sections[10].Content + "\n\n" + reviewedEvidence };
         else warnings.Add("No user-confirmed financial assessment was included in this proposal.");
+        sections[10] = sections[10] with { Content = sections[10].Content + "\n\nUser-confirmed financial consistency review (advisory):\n" +
+            string.Join("\n", consistencyReview.Findings.Select(f => $"[{f.Severity}] {f.Code}: {f.Message}")) };
+        warnings.AddRange(consistencyReview.Findings.Select(f => $"{f.Code}: {f.Message}"));
         var id = Guid.NewGuid().ToString("N");
         var now = timeProvider.GetUtcNow();
         var body = new StringBuilder($"{input.ProjectName.Trim()}\nPROJECT PROPOSAL - DRAFT FOR REVIEW\nApplication: {input.ApplicationId.Trim()}\nTemplate: {LandDepartmentProposalTemplate.Version}\nGenerated: {now:O}\n\n");
@@ -75,7 +78,7 @@ public sealed class GenerateLeaseProposalCommandHandler(
         body.AppendLine("REVIEW NOTES");
         foreach (var warning in warnings) body.AppendLine("- " + warning);
         return new ProposalDraft(id, input.ApplicationId.Trim(), input.ProjectName.Trim(), LandDepartmentProposalTemplate.Version,
-            input.UseAi ? "retrieval-augmented-ai" : "source-linked-structured-draft", now, sections, financials, warnings, body.ToString());
+            input.UseAi ? "retrieval-augmented-ai" : "source-linked-structured-draft", now, sections, financials, warnings, body.ToString()) { ConsistencyReview = consistencyReview };
 
         void AddFinancial(int number, string label, decimal? value, string? secondLabel = null, decimal? secondValue = null)
         {
@@ -88,32 +91,29 @@ public sealed class GenerateLeaseProposalCommandHandler(
             sections[i] = sections[i] with { Content = content, MissingFields = missing };
         }
     }
-    private static string? ReviewedEvidence(ReviewedProposalFinancialInput? input)
+    public static ProposalConsistencyReview Review(ProposalGenerationRequest input)
     {
-        if (input == null) return null;
-        if (!input.Confirmed || input.Income == null || input.Balance == null || input.Debt == null || input.Lease == null ||
-            input.Consistency == null || input.Overdrafts == null || input.DefaultHistory == null ||
-            !Enum.TryParse<CreditRiskGrade>(input.Grade, out var grade) || !Enum.IsDefined(grade))
-            throw new ArgumentException("Confirm every financial assessment input. Missing evidence cannot be treated as zero or false.");
-        try
-        {
-            var result = new FinancialFeasibilityScoringEngine().EvaluateFeasibility(new FinancialFeasibilityScoringInput(
-                "proposal-review", "proposal-applicant", input.Income.Value, input.Consistency.Value, input.Lease.Value,
-                input.Debt.Value, input.Balance.Value, input.Overdrafts.Value, grade, input.DefaultHistory.Value), DateTimeOffset.UtcNow);
-            return $"User-confirmed financial assessment inputs (separate from projected farm revenue):\n" +
-                $"Monthly income: {Amount(input.Income)}\nExisting monthly debt repayments: {Amount(input.Debt)}\nRequested monthly lease payment: {Amount(input.Lease)}\n" +
-                $"Financial grade: {result.Grade}; assessment action: {result.Action}. This is financial decision support, not government approval.";
-        }
-        catch (InvalidFinancialProfileException ex) { throw new ArgumentException(ex.Message); }
-        catch (OverflowException) { throw new ArgumentException("Financial assessment inputs exceed the supported range."); }
+        Validate(input);
+        return ProposalFinancialConsistency.Review(input);
+    }
+    private static string? ReviewedEvidence(ProposalReviewedSnapshot? snapshot)
+    {
+        if (snapshot == null) return null;
+        return $"User-confirmed financial assessment inputs (separate from projected farm revenue):\n" +
+            $"Monthly income: {Amount(snapshot.MonthlyIncome)}\nHistorical average bank balance: {Amount(snapshot.AverageBankBalance)}\n" +
+            $"Existing monthly debt repayments: {Amount(snapshot.MonthlyDebt)}\nRequested monthly lease payment: {Amount(snapshot.AssessedLeasePayment)}\n" +
+            $"Available monthly lease capacity (research rule): {Amount(snapshot.AvailableMonthlyLeasePayment)}\n" +
+            $"Original CRIB subgrade: {snapshot.OriginalCribGrade}\nFinancial grade: {snapshot.Grade}; score: {snapshot.Score}; assessment action: {snapshot.Action}. This is financial decision support, not government approval.\n" +
+            "User-reported document references (not server-verified identity or persisted evidence): " +
+            string.Join("; ", snapshot.Documents.Select(d => $"{d.FileName} ({d.Kind}, {d.PagesRead}/{d.TotalPages} pages)"));
     }
     private static string Amount(decimal? value) => value.HasValue ? "LKR " + value.Value.ToString("N2", CultureInfo.InvariantCulture) : "[TO BE CONFIRMED]";
     public static ProposalFinancialSummary Calculate(ProposalBudget? budget) => new(
         budget?.InitialInvestment.HasValue == true && budget.OwnFunding.HasValue ? Math.Max(0, budget.InitialInvestment.Value - budget.OwnFunding.Value) : null,
         budget?.MonthlySales - budget?.MonthlyProductionCosts,
-        budget?.MonthlySales - budget?.MonthlyProductionCosts - budget?.MonthlyOperatingCosts,
-        budget?.MonthlySales * 12, budget?.MonthlyProductionCosts * 12, budget?.MonthlyOperatingCosts * 12,
-        (budget?.MonthlySales - budget?.MonthlyProductionCosts - budget?.MonthlyOperatingCosts) * 12);
+        budget?.MonthlySales - budget?.MonthlyProductionCosts - budget?.MonthlyOperatingCosts - budget?.MonthlyLeasePayment,
+        budget?.MonthlySales * 12, budget?.MonthlyProductionCosts * 12, (budget?.MonthlyOperatingCosts + budget?.MonthlyLeasePayment) * 12,
+        (budget?.MonthlySales - budget?.MonthlyProductionCosts - budget?.MonthlyOperatingCosts - budget?.MonthlyLeasePayment) * 12);
     private static void Validate(ProposalGenerationRequest input)
     {
         if (string.IsNullOrWhiteSpace(input.ApplicationId) || input.ApplicationId.Length > 120 ||
@@ -125,7 +125,7 @@ public sealed class GenerateLeaseProposalCommandHandler(
         if (input.Facts == null || input.Facts.Count > allowed.Count || input.Facts.Any(f => !allowed.Contains(f.Key) || f.Value == null || f.Value.Length > 4000))
             throw new ArgumentException("Use known proposal fields with at most 4000 characters each.");
         if (input.Budget != null && new[] { input.Budget.InitialInvestment, input.Budget.OwnFunding, input.Budget.MonthlySales,
-            input.Budget.MonthlyProductionCosts, input.Budget.MonthlyOperatingCosts }.Any(v => v is < 0 or > 1_000_000_000_000m))
+            input.Budget.MonthlyProductionCosts, input.Budget.MonthlyOperatingCosts, input.Budget.MonthlyLeasePayment }.Any(v => v is < 0 or > 1_000_000_000_000m))
             throw new ArgumentException("Budget estimates must be between zero and LKR 1 trillion. Leave unknown amounts blank.");
     }
 }

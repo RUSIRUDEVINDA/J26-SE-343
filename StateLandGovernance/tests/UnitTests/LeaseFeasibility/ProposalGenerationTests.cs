@@ -46,7 +46,7 @@ public sealed class ProposalGenerationTests
     [Fact]
     public void CalculatesBudgetAndRetainsNegativeProfit()
     {
-        var result = GenerateLeaseProposalCommandHandler.Calculate(new(100000, 40000, 10000, 9000, 3000));
+        var result = GenerateLeaseProposalCommandHandler.Calculate(new(100000, 40000, 10000, 9000, 3000, 0));
         Assert.Equal(60000, result.FundingGap);
         Assert.Equal(1000, result.MonthlyGrossProfit);
         Assert.Equal(-2000, result.MonthlyNetProfit);
@@ -87,9 +87,17 @@ public sealed class ProposalGenerationTests
             ["ProposalGeneration:ApiKey"] = "fake-test-key", ["ProposalGeneration:Model"] = "test-model"
         }).Build();
         var draft = await Handler(new OpenAiProposalNarrativeGenerator(new HttpClient(http), configuration)).HandleAsync(
-            new(Input() with { UseAi = true, Facts = new() { ["nic"] = "PRIVATE-ID-123", ["applicantName"] = "PRIVATE-NAME" } }));
+            new(Input() with { UseAi = true, Facts = new() { ["nic"] = "PRIVATE-ID-123", ["applicantName"] = "PRIVATE-NAME" },
+                ReviewedFinancials = new(200000, 100000, 20000, 10000, 1, 0, "A1", false, true,
+                    new[] { new ProposalEvidenceDocument("PRIVATE-BANK.pdf", "bank", 6, 6, true) },
+                    new Dictionary<string, string> { ["income"] = "PRIVATE-INCOME-SOURCE" }) }));
         Assert.DoesNotContain("PRIVATE-ID-123", http.Body);
         Assert.DoesNotContain("PRIVATE-NAME", http.Body);
+        Assert.DoesNotContain("PRIVATE-BANK", http.Body);
+        Assert.DoesNotContain("PRIVATE-INCOME-SOURCE", http.Body);
+        Assert.DoesNotContain("Monthly income: LKR", http.Body);
+        Assert.Contains("PRIVATE-BANK.pdf", draft.Text);
+        Assert.NotNull(draft.ConsistencyReview!.Snapshot);
         using var body = JsonDocument.Parse(http.Body);
         Assert.False(body.RootElement.GetProperty("store").GetBoolean());
         Assert.Equal(13, draft.Sections.Count(s => s.SuggestedNarrative != null));
@@ -107,11 +115,15 @@ public sealed class ProposalGenerationTests
     public async Task RecalculatesReviewedFinancialsSeparatelyFromProjectRevenue()
     {
         var input = Input() with { ReviewedFinancials = new(200000, 100000, 20000, 10000, 1, 0, "A", false, true),
-            Budget = new(1000000, 500000, 800000, 500000, 100000) };
+            Budget = new(1000000, 500000, 800000, 500000, 100000, 0) };
         var draft = await Handler().HandleAsync(new(input));
         Assert.Equal(200000, draft.Financials.MonthlyNetProfit);
         Assert.Contains("Monthly income: LKR 200,000.00", draft.Sections[10].Content);
         Assert.Contains("separate from projected farm revenue", draft.Sections[10].Content);
+        var form = LandDepartmentProposalForm.Parse(draft.Text);
+        Assert.Contains("Monthly income: LKR 200,000.00", form["annexure"]);
+        Assert.Contains("OWN_FUNDING_NOT_VERIFIED", form["annexure"]);
+        Assert.Contains("OWN_FUNDING_ABOVE_HISTORICAL_BALANCE", form["annexure"]);
     }
     [Fact]
     public async Task RejectsUnconfirmedOrIncompletePersonalFinancialEvidence()
