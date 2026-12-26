@@ -11,6 +11,15 @@ import { landIntelligenceOwnerHeaders } from "../modules/component-01-land-intel
 
 const baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "") ?? "";
 
+// Financial endpoints also run in the isolated Component 2 development host,
+// where Land Intelligence session endpoints are not registered.
+function defaultAuthRole(path: string): LandIntelligenceApiAuthRole {
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  return normalizedPath.startsWith("/api/lease-feasibility/")
+    ? "none"
+    : "applicant";
+}
+
 export class ApiClientError extends Error {
   readonly status: number;
   readonly title: string;
@@ -99,7 +108,7 @@ async function parseError(response: Response): Promise<ApiClientError> {
 export async function apiGet<T>(
   path: string,
   init?: RequestInit,
-  authRole: LandIntelligenceApiAuthRole = "applicant",
+  authRole: LandIntelligenceApiAuthRole = defaultAuthRole(path),
 ): Promise<T> {
   const url = `${ensureBaseUrl()}${path.startsWith("/") ? path : `/${path}`}`;
 
@@ -135,7 +144,7 @@ export async function apiGet<T>(
 export async function apiGetOrNull<T>(
   path: string,
   init?: RequestInit,
-  authRole: LandIntelligenceApiAuthRole = "applicant",
+  authRole: LandIntelligenceApiAuthRole = defaultAuthRole(path),
 ): Promise<T | null> {
   const result = await apiGet<T | undefined>(path, init, authRole);
   return result ?? null;
@@ -145,7 +154,7 @@ export async function apiPost<T>(
   path: string,
   body: unknown,
   init?: RequestInit,
-  authRole: LandIntelligenceApiAuthRole = "applicant",
+  authRole: LandIntelligenceApiAuthRole = defaultAuthRole(path),
 ): Promise<T> {
   const url = `${ensureBaseUrl()}${path.startsWith("/") ? path : `/${path}`}`;
   const headers = await mergeHeaders(
