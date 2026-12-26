@@ -9,7 +9,7 @@ const props = { purpose: "Nursery", setPurpose: noop, input: initialProposalInpu
 test("proposal form displays carried financial evidence and source references", () => {
   const html = renderToStaticMarkup(createElement(ProposalWorkbench, { ...props, reviewedFinancials: {
     income: 200000, balance: 162918.03, debt: 20000, lease: 20000, consistency: 1, overdrafts: 0,
-    grade: "A1", defaultHistory: false, confirmed: true,
+    grade: "A1", defaultHistory: false, confirmed: true, includeCrib: true,
     documents: [{ fileName: "TEST-BANK.pdf", kind: "bank", pagesRead: 6, totalPages: 6, isComplete: true }],
     fieldSources: { income: "Six salary credits from TEST-BANK.pdf" },
   } }));
@@ -19,6 +19,14 @@ test("proposal form displays carried financial evidence and source references", 
   assert.match(html, /Six salary credits/);
   assert.match(html, /A1/);
   assert.match(html, /Historical average balance does not establish available investment funds/);
+});
+test("proposal form says credit history was not assessed when CRIB is off", () => {
+  const html = renderToStaticMarkup(createElement(ProposalWorkbench, { ...props, reviewedFinancials: {
+    income: 200000, balance: 162918.03, debt: 20000, lease: 20000, consistency: 1, overdrafts: 0,
+    grade: null, defaultHistory: null, confirmed: true, includeCrib: false, documents: [], fieldSources: {},
+  } }));
+  assert.match(html, /CRIB not included; credit history was not assessed/);
+  assert.doesNotMatch(html, /Original CRIB grade/);
 });
 test("missing assessment is explicitly shown rather than replaced with sample finances", () => {
   const html = renderToStaticMarkup(createElement(ProposalWorkbench, { ...props, reviewedFinancials: null }));
