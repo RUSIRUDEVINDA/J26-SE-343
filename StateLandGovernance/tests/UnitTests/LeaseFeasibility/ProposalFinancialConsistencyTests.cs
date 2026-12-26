@@ -95,6 +95,18 @@ public sealed class ProposalFinancialConsistencyTests
     [InlineData("0")]
     public void RejectsUnsupportedCreditGrades(string grade) => Assert.Throws<ArgumentException>(() => Review(Request() with { ReviewedFinancials = Evidence(grade) }));
     [Fact]
+    public void CribCanBeLeftOutAndIsReportedAsNotAssessed()
+    {
+        var bankOnly = Evidence().Documents!.Where(d => d.Kind == "bank").ToArray();
+        var withoutCrib = Evidence() with { IncludeCrib = false, Grade = null, DefaultHistory = null, Documents = bankOnly };
+        var result = Review(Request() with { ReviewedFinancials = withoutCrib });
+        Assert.Null(result.Snapshot!.OriginalCribGrade);
+        Assert.Equal(100m, result.Snapshot.Score);
+        Assert.Contains(result.Findings, f => f.Code == "CREDIT_HISTORY_NOT_ASSESSED");
+        Assert.Throws<ArgumentException>(() => Review(Request() with { ReviewedFinancials = withoutCrib with { Documents = Evidence().Documents } }));
+        Assert.Throws<ArgumentException>(() => Review(Request() with { ReviewedFinancials = withoutCrib with { IncludeCrib = true } }));
+    }
+    [Fact]
     public void RejectsIncompleteDocumentCoverageAndUnconfirmedInputs()
     {
         Assert.Throws<ArgumentException>(() => Review(Request() with { ReviewedFinancials = Evidence() with { Documents = new[] { new ProposalEvidenceDocument("crib.pdf", "crib", 2, 10, false) } } }));

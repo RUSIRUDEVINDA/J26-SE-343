@@ -25,7 +25,7 @@ public static class ProposalFinancialConsistency
                 (originalGrade.Length == 1 || originalGrade[1] is >= '1' and <= '3');
             if (!evidence.Confirmed || evidence.Income == null || evidence.Balance == null || evidence.Debt == null ||
                 evidence.Lease == null || evidence.Consistency == null || evidence.Overdrafts == null ||
-                evidence.DefaultHistory == null || !validGrade)
+                (evidence.IncludeCrib && (evidence.DefaultHistory == null || !validGrade)))
                 throw new ArgumentException("Confirm every financial assessment input. Missing or XX credit evidence requires review.");
             if (new[] { evidence.Income, evidence.Balance, evidence.Debt, evidence.Lease }.Any(value => value > 1_000_000_000_000m))
                 throw new ArgumentException("Financial amounts must not exceed LKR 1 trillion.");
@@ -33,6 +33,8 @@ public static class ProposalFinancialConsistency
             if (documents.Count > 3 || documents.Any(d => d == null || string.IsNullOrWhiteSpace(d.FileName) || d.FileName.Length > 255 ||
                 d.Kind is not ("bank" or "salary" or "crib") || !d.IsComplete || d.PagesRead != d.TotalPages || d.TotalPages is < 1 or > 200))
                 throw new ArgumentException("Every referenced financial document must finish extraction before proposal generation.");
+            if (!evidence.IncludeCrib && documents.Any(d => d.Kind == "crib"))
+                throw new ArgumentException("Remove the CRIB report or include CRIB in the assessment.");
             var sources = evidence.FieldSources ?? new Dictionary<string, string>();
             var knownKeys = new[] { "income", "balance", "debt", "lease", "consistency", "overdrafts", "grade", "defaultHistory" };
             if (sources.Count > 8 || sources.Any(pair => !knownKeys.Contains(pair.Key) || pair.Value == null || pair.Value.Length > 2000))
@@ -42,11 +44,14 @@ public static class ProposalFinancialConsistency
                 var result = new FinancialFeasibilityScoringEngine().EvaluateFeasibility(new FinancialFeasibilityScoringInput(
                     input.ApplicationId, "proposal-applicant", evidence.Income.Value, evidence.Consistency.Value,
                     evidence.Lease.Value, evidence.Debt.Value, evidence.Balance.Value, evidence.Overdrafts.Value,
-                    Enum.Parse<CreditRiskGrade>(originalGrade[..1]), evidence.DefaultHistory.Value), DateTimeOffset.UtcNow);
+                    evidence.IncludeCrib ? Enum.Parse<CreditRiskGrade>(originalGrade[..1]) : null,
+                    evidence.IncludeCrib ? evidence.DefaultHistory : null), DateTimeOffset.UtcNow);
                 var capacity = result.PaymentCapacity!;
                 snapshot = new(evidence.Income.Value, evidence.Balance.Value, evidence.Debt.Value, evidence.Lease.Value,
-                    originalGrade, result.Grade.ToString(), result.ScoreBreakdown.TotalScore, result.Action.ToString(),
+                    evidence.IncludeCrib ? originalGrade : null, result.Grade.ToString(), result.ScoreBreakdown.TotalScore, result.Action.ToString(),
                     capacity.AvailableMonthlyLeasePaymentLkr, capacity.IsWithinLimit, capacity.RuleVersion, documents, sources);
+                if (!evidence.IncludeCrib)
+                    Add("CREDIT_HISTORY_NOT_ASSESSED", "warning", "CRIB was not included, so credit grade and default history were not assessed. The score uses the remaining criteria only.");
                 if (!capacity.IsWithinLimit)
                     Add("PERSONAL_LEASE_CAPACITY_EXCEEDED", "error", $"Assessed lease payment {Money(evidence.Lease.Value)} exceeds the available monthly lease capacity {Money(capacity.AvailableMonthlyLeasePaymentLkr)} under the project's research 60% rule, not government policy.");
                 if (result.Action is FeasibilityAction.Reject or FeasibilityAction.Escalate or FeasibilityAction.ManualReview)

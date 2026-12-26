@@ -47,7 +47,7 @@ public sealed class GenerateLeaseProposalCommandHandler(
             "Project budgets are applicant estimates. They do not establish verified personal income or lease affordability.",
             "Annual projections assume 12 identical operating months; revise for harvest delays, cycles, seasonality and startup periods.",
             "Attachment references are statements supplied by the applicant; this generator does not verify attached survey plans or permissions.",
-            "Drafts are not stored on the server. Export before leaving the session.",
+            "Drafts are saved for review only. They are not submitted to any government service.",
             "Enter operating costs excluding the separately entered lease payment. Surplus calculations exclude unpriced tax, financing, depreciation and startup effects; they are not a full cash-flow forecast."
         };
         if (sections.Any(s => s.MissingFields.Count > 0)) warnings.Add("Required information is missing. Complete every flagged field before submission.");
@@ -103,7 +103,7 @@ public sealed class GenerateLeaseProposalCommandHandler(
             $"Monthly income: {Amount(snapshot.MonthlyIncome)}\nHistorical average bank balance: {Amount(snapshot.AverageBankBalance)}\n" +
             $"Existing monthly debt repayments: {Amount(snapshot.MonthlyDebt)}\nRequested monthly lease payment: {Amount(snapshot.AssessedLeasePayment)}\n" +
             $"Available monthly lease capacity (research rule): {Amount(snapshot.AvailableMonthlyLeasePayment)}\n" +
-            $"Original CRIB subgrade: {snapshot.OriginalCribGrade}\nFinancial grade: {snapshot.Grade}; score: {snapshot.Score}; assessment action: {snapshot.Action}. This is financial decision support, not government approval.\n" +
+            $"Original CRIB subgrade: {snapshot.OriginalCribGrade ?? "Not included in this assessment"}\nFinancial grade: {snapshot.Grade}; score: {snapshot.Score}; assessment action: {snapshot.Action}. This is financial decision support, not government approval.\n" +
             "User-reported document references (not server-verified identity or persisted evidence): " +
             string.Join("; ", snapshot.Documents.Select(d => $"{d.FileName} ({d.Kind}, {d.PagesRead}/{d.TotalPages} pages)"));
     }
