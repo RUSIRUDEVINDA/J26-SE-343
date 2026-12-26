@@ -29,6 +29,14 @@ public sealed class LeaseProposalsController(GenerateLeaseProposalCommandHandler
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { return Problem(statusCode: 504, detail: "AI generation timed out. Retry or use structured drafting."); }
         catch (JsonException) { return Problem(statusCode: 502, detail: "AI returned malformed draft data. No draft was accepted."); }
     }
+    [HttpPost("review")]
+    [RequestSizeLimit(300_000)]
+    public IActionResult Review(ProposalGenerationRequest request)
+    {
+        Response.Headers.CacheControl = "no-store";
+        try { return Ok(GenerateLeaseProposalCommandHandler.Review(request)); }
+        catch (ArgumentException ex) { return Problem(statusCode: 400, detail: ex.Message); }
+    }
     public sealed record ExportRequest(string Text, bool BlankForm = false);
     [HttpPost("export/docx")]
     [RequestSizeLimit(1_000_000)]
