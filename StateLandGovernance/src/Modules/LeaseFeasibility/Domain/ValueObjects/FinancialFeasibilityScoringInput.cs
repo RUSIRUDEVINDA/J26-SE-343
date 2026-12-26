@@ -18,8 +18,10 @@ public sealed record FinancialFeasibilityScoringInput
     public decimal MonthlyDebtObligationsLkr { get; }
     public decimal AverageAccountBalanceLkr { get; }
     public int OverdraftCountInEvidenceWindow { get; }
-    public CreditRiskGrade CreditRiskGrade { get; }
-    public bool HasDefaultHistory { get; }
+    /// <summary>Null only when CRIB evidence was deliberately left out of the assessment.</summary>
+    public CreditRiskGrade? CreditRiskGrade { get; }
+    /// <summary>Null only when CRIB evidence was left out; it never means "no defaults".</summary>
+    public bool? HasDefaultHistory { get; }
 
     public FinancialFeasibilityScoringInput(
         string applicationId,
@@ -30,8 +32,8 @@ public sealed record FinancialFeasibilityScoringInput
         decimal monthlyDebtObligationsLkr,
         decimal averageAccountBalanceLkr,
         int overdraftCountInEvidenceWindow,
-        CreditRiskGrade creditRiskGrade,
-        bool hasDefaultHistory)
+        CreditRiskGrade? creditRiskGrade,
+        bool? hasDefaultHistory)
     {
         if (string.IsNullOrWhiteSpace(applicationId))
         {
@@ -73,7 +75,12 @@ public sealed record FinancialFeasibilityScoringInput
             throw new InvalidFinancialProfileException(applicationId, "Six-month overdraft count cannot be negative.");
         }
 
-        if (!Enum.IsDefined(creditRiskGrade))
+        if (creditRiskGrade.HasValue != hasDefaultHistory.HasValue)
+        {
+            throw new InvalidFinancialProfileException(applicationId, "Supply both the credit risk grade and default history, or leave out both.");
+        }
+
+        if (creditRiskGrade.HasValue && !Enum.IsDefined(creditRiskGrade.Value))
         {
             throw new InvalidFinancialProfileException(applicationId, "Credit risk grade must be A, B, C, D, or E.");
         }

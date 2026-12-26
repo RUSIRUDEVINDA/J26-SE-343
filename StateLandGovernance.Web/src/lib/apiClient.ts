@@ -21,6 +21,15 @@ import { landIntelligenceOwnerHeaders } from "../modules/component-01-land-intel
 
 const baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "").replace("http://127.0.0.1:", "http://localhost:") ?? "";
 
+// Financial endpoints also run in the isolated Component 2 development host,
+// where Land Intelligence session endpoints are not registered.
+function defaultAuthRole(path: string): LandIntelligenceApiAuthRole {
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  return normalizedPath.startsWith("/api/lease-feasibility/")
+    ? "none"
+    : "applicant";
+}
+
 export class ApiClientError extends Error {
   readonly status: number;
   readonly title: string;
@@ -241,7 +250,7 @@ async function authorizedFetch(
 export async function apiGet<T>(
   path: string,
   init?: RequestInit,
-  authRole: LandIntelligenceApiAuthRole = "applicant",
+  authRole: LandIntelligenceApiAuthRole = defaultAuthRole(path),
 ): Promise<T> {
   const url = `${ensureBaseUrl()}${path.startsWith("/") ? path : `/${path}`}`;
 
@@ -299,7 +308,7 @@ export async function apiDownloadBlob(
 export async function apiGetOrNull<T>(
   path: string,
   init?: RequestInit,
-  authRole: LandIntelligenceApiAuthRole = "applicant",
+  authRole: LandIntelligenceApiAuthRole = defaultAuthRole(path),
 ): Promise<T | null> {
   const result = await apiGet<T | undefined>(path, init, authRole);
   return result ?? null;
@@ -309,7 +318,7 @@ export async function apiPost<T>(
   path: string,
   body: unknown,
   init?: RequestInit,
-  authRole: LandIntelligenceApiAuthRole = "applicant",
+  authRole: LandIntelligenceApiAuthRole = defaultAuthRole(path),
 ): Promise<T> {
   const url = `${ensureBaseUrl()}${path.startsWith("/") ? path : `/${path}`}`;
   if (init?.signal?.aborted) {
@@ -335,6 +344,24 @@ export async function apiPost<T>(
   );
 
   return (await response.json()) as T;
+}
+
+export async function apiUpload<T>(path: string, body: FormData): Promise<T> {
+  const response = await fetch(`${ensureBaseUrl()}${path}`, {
+    method: "POST", headers: { Accept: "application/json" }, body,
+  });
+  if (!response.ok) throw await parseError(response);
+  return await response.json() as T;
+}
+
+export async function apiDownload(path: string, body: unknown, filename: string): Promise<void> {
+  const response = await fetch(`${ensureBaseUrl()}${path}`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+  if (!response.ok) throw await parseError(response);
+  const url = URL.createObjectURL(await response.blob());
+  const anchor = document.createElement("a"); anchor.href = url; anchor.download = filename;
+  document.body.appendChild(anchor); anchor.click(); anchor.remove(); URL.revokeObjectURL(url);
 }
 
 export async function apiPostFormData<T>(
