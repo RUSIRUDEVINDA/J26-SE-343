@@ -34,6 +34,8 @@ builder.Services.AddSingleton<StateLandGovernance.LeaseFeasibility.Application.P
 builder.Services.AddHttpClient<StateLandGovernance.LeaseFeasibility.Application.Proposals.IProposalNarrativeGenerator,
     StateLandGovernance.LeaseFeasibility.Infrastructure.Proposals.OpenAiProposalNarrativeGenerator>(client => client.Timeout = TimeSpan.FromSeconds(120));
 builder.Services.AddTransient<StateLandGovernance.LeaseFeasibility.Application.Commands.GenerateLeaseProposalCommandHandler>();
+builder.Services.AddSingleton<StateLandGovernance.LeaseFeasibility.Application.Interfaces.IFinancialWorkspaceStore>(services =>
+    new StateLandGovernance.LeaseFeasibility.Infrastructure.Persistence.SqliteFinancialWorkspaceStore(services.GetRequiredService<IConfiguration>()));
 
 // The document review flow can run locally without the other modules' databases.
 if (builder.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("FinancialDocumentsOnly"))
