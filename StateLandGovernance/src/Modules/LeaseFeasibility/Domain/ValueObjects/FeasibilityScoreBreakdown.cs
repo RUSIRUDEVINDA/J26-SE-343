@@ -9,7 +9,8 @@ public sealed record FeasibilityScoreBreakdown
     public decimal DebtServiceRatioScore { get; }
     public decimal IncomeConsistencyScore { get; }
     public decimal LiquidityBufferScore { get; }
-    public decimal CreditHistoryScore { get; }
+    /// <summary>Null when CRIB evidence was not included, so it is not mistaken for zero points.</summary>
+    public decimal? CreditHistoryScore { get; }
     public decimal PenaltyScore { get; }
     public decimal TotalScore { get; }
 
@@ -19,7 +20,7 @@ public sealed record FeasibilityScoreBreakdown
         decimal debtServiceRatioScore,
         decimal incomeConsistencyScore,
         decimal liquidityBufferScore,
-        decimal creditHistoryScore,
+        decimal? creditHistoryScore,
         decimal penaltyScore,
         decimal totalScore)
     {
@@ -28,7 +29,7 @@ public sealed record FeasibilityScoreBreakdown
         ValidateContribution(debtServiceRatioScore, nameof(debtServiceRatioScore));
         ValidateContribution(incomeConsistencyScore, nameof(incomeConsistencyScore));
         ValidateContribution(liquidityBufferScore, nameof(liquidityBufferScore));
-        ValidateContribution(creditHistoryScore, nameof(creditHistoryScore));
+        ValidateContribution(creditHistoryScore ?? 0m, nameof(creditHistoryScore));
 
         if (penaltyScore > 0m)
         {

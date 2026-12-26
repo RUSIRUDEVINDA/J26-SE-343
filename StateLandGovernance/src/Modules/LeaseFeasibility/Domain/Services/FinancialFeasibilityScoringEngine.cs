@@ -40,11 +40,16 @@ public sealed class FinancialFeasibilityScoringEngine : IFinancialFeasibilitySco
             2,
             MidpointRounding.AwayFromZero);
         var liquidityBufferScore = ScoreLiquidityBuffer(liquidityBufferMonths);
-        var creditHistoryScore = ScoreCreditHistory(input.CreditRiskGrade);
+        decimal? creditHistoryScore = input.CreditRiskGrade is { } creditGrade
+            ? ScoreCreditHistory(creditGrade)
+            : null;
         var penaltyScore = ScorePenalties(input);
 
-        var rawScore = debtServiceRatioScore + incomeConsistencyScore + liquidityBufferScore +
-                       creditHistoryScore + penaltyScore;
+        var otherPoints = debtServiceRatioScore + incomeConsistencyScore + liquidityBufferScore;
+        var positivePoints = creditHistoryScore.HasValue
+            ? otherPoints + creditHistoryScore.Value
+            : _contract.RescaleWithoutCrib(otherPoints);
+        var rawScore = positivePoints + penaltyScore;
         var totalScore = Math.Clamp(rawScore, 0m, 100m);
         var grade = _contract.DeriveGrade(totalScore);
         var action = _contract.DeriveAction(grade);
@@ -68,7 +73,7 @@ public sealed class FinancialFeasibilityScoringEngine : IFinancialFeasibilitySco
         return new FinancialFeasibilityAssessment(
             applicationId: input.ApplicationId,
             applicantId: input.ApplicantId,
-            contractVersion: _contract.Version,
+            contractVersion: creditHistoryScore.HasValue ? _contract.Version : _contract.VersionWithoutCrib,
             grade: grade,
             action: action,
             scoreBreakdown: breakdown,
@@ -128,7 +133,7 @@ public sealed class FinancialFeasibilityScoringEngine : IFinancialFeasibilitySco
 
     private decimal ScorePenalties(FinancialFeasibilityScoringInput input)
     {
-        var penalty = input.HasDefaultHistory ? _contract.DefaultHistoryPenalty : 0m;
+        var penalty = input.HasDefaultHistory == true ? _contract.DefaultHistoryPenalty : 0m;
 
         if (input.OverdraftCountInEvidenceWindow > _contract.FrequentOverdraftThreshold)
         {

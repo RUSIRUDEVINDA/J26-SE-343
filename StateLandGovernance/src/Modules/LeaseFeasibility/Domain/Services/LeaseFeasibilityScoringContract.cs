@@ -80,6 +80,15 @@ public sealed record LeaseFeasibilityScoringContract(
         GradeDAction: FeasibilityAction.Escalate,
         GradeEAction: FeasibilityAction.Reject);
 
+    /// <summary>Version recorded on assessments that leave out CRIB evidence.</summary>
+    public string VersionWithoutCrib => Version + "-without-crib";
+
+    /// <summary>
+    /// Rescales points earned on the remaining criteria to 100, so leaving out CRIB is neither a penalty nor a bonus.
+    /// </summary>
+    public decimal RescaleWithoutCrib(decimal points) =>
+        Math.Round(points * 100m / (100m - CreditHistoryWeight), 2, MidpointRounding.AwayFromZero);
+
     public void Validate()
     {
         if (string.IsNullOrWhiteSpace(Version)) throw new InvalidOperationException("Scoring contract version is required.");
