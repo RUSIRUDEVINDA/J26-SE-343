@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using StateLandGovernance.LeaseFeasibility.Domain.Enums;
+using StateLandGovernance.LeaseFeasibility.Domain.Exceptions;
 using StateLandGovernance.LeaseFeasibility.Domain.Services;
 using StateLandGovernance.LeaseFeasibility.Domain.ValueObjects;
 using Xunit;
@@ -160,6 +161,45 @@ public class FinancialFeasibilityScoringEngineTests
             CreateInput(monthlyDebtObligationsLkr: 70000m, hasDefaultHistory: true), EvaluationTime);
         Assert.Equal(FeasibilityAction.Reject, result.Action);
         Assert.Equal(0m, result.PaymentCapacity!.AvailableMonthlyLeasePaymentLkr);
+    }
+
+    [Theory]
+    [InlineData(0, 60_000, 0, "100", FeasibilityGrade.A)]
+    [InlineData(18_000, 40_000, 0, "81.25", FeasibilityGrade.B)] // (25 + 25 + 15) x 100 / 80
+    [InlineData(18_000, 40_000, 4, "66.25", FeasibilityGrade.C)] // overdraft penalty is not rescaled
+    public void EvaluateFeasibility_WithoutCrib_RescalesRemainingCriteria(
+        int debt, int balance, int overdrafts, string expectedScore, FeasibilityGrade expectedGrade)
+    {
+        var result = new FinancialFeasibilityScoringEngine().EvaluateFeasibility(
+            new FinancialFeasibilityScoringInput("LEASE-001", "PERSON-001", 100_000m, 1m, 10_000m,
+                debt, balance, overdrafts, null, null),
+            EvaluationTime);
+
+        Assert.Null(result.ScoreBreakdown.CreditHistoryScore);
+        Assert.Equal(decimal.Parse(expectedScore, CultureInfo.InvariantCulture), result.ScoreBreakdown.TotalScore);
+        Assert.Equal(expectedGrade, result.Grade);
+        Assert.Equal("component-2-financial-feasibility-v1-without-crib", result.ContractVersion);
+    }
+
+    [Fact]
+    public void EvaluateFeasibility_WithoutCrib_StillEscalatesOverCapacity()
+    {
+        var result = new FinancialFeasibilityScoringEngine().EvaluateFeasibility(
+            new FinancialFeasibilityScoringInput("LEASE-001", "PERSON-001", 100_000m, 1m, 10_000m,
+                55_000m, 60_000m, 0, null, null),
+            EvaluationTime);
+
+        Assert.False(result.PaymentCapacity!.IsWithinLimit);
+        Assert.Equal(FeasibilityAction.Escalate, result.Action);
+    }
+
+    [Fact]
+    public void ScoringInput_RejectsHalfSuppliedCreditEvidence()
+    {
+        Assert.Throws<InvalidFinancialProfileException>(() => new FinancialFeasibilityScoringInput(
+            "LEASE-001", "PERSON-001", 100_000m, 1m, 10_000m, 0m, 60_000m, 0, null, false));
+        Assert.Throws<InvalidFinancialProfileException>(() => new FinancialFeasibilityScoringInput(
+            "LEASE-001", "PERSON-001", 100_000m, 1m, 10_000m, 0m, 60_000m, 0, CreditRiskGrade.A, null));
     }
 
     private static FinancialFeasibilityScoringInput CreateInput(
