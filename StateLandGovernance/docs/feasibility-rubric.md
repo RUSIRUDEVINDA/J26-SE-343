@@ -58,6 +58,17 @@ The liquidity buffer is:
 | C | 5 |
 | D or E | 0 |
 
+## Assessments without CRIB
+
+CRIB is included by default. When it is switched off, credit grade and default history are not assessed (they are not treated as zero or as "no defaults"):
+
+- The other three criteria (80 points) are rescaled: `points x 100 / 80`, rounded to two decimal places.
+- The default-history penalty cannot apply. The overdraft penalty still applies at its normal value.
+- Grades, actions and the 60% payment-capacity rule are unchanged.
+- The assessment records version `component-2-financial-feasibility-v1-without-crib`, and the credit history score is empty.
+
+This rescaling is a research design choice and needs expert review with the rest of the rubric.
+
 ## Approved penalties
 
 | Indicator | Penalty |
