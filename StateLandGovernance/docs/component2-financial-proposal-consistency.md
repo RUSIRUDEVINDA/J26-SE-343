@@ -1,6 +1,6 @@
 # Financial evidence carried into proposal review
 
-The Component 2 browser flow keeps uploaded documents, extraction results, field-source notes, user confirmation and the financial assessment in its shared layout state. Route navigation within the module preserves that state; a reload clears it. This is a development session flow, not durable or authenticated evidence storage.
+The Component 2 browser flow keeps uploaded documents, extraction results, field-source notes, user confirmation and the financial assessment in its shared layout state. Reviewed values, the assessment and the draft are saved and restored after a reload; original files and OCR text are not (see "Saved work" in `component2-document-flow.md`). This is not authenticated evidence storage.
 
 ## User flow
 
