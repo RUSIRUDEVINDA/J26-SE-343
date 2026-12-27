@@ -11,6 +11,11 @@ const {
   "../src/modules/component-01-land-intelligence/utils/mockLandIntelligenceAuth.ts"
 );
 
+const {
+  landIntelligenceFullNavItems,
+  landIntelligenceNavItemsForPlatformUser,
+} = await import("../src/shared/constants/navigation.ts");
+
 const parcelId = "380bd64e-699c-61fd-227e-1a7611f70c36";
 
 test("validateMockCredentials accepts demo users case-insensitively", () => {
@@ -124,6 +129,30 @@ test("officer path allow-list", () => {
 function navHrefs(role) {
   return landIntelligenceNavItemsForRole(role).map((item) => item.href);
 }
+
+test("officer and authority nav requires valuation or commissioner platform sign-in", () => {
+  const officerPath = (hrefs) =>
+    hrefs.some((href) => href.includes("/officer/") || href.includes("/authority/"));
+
+  assert.ok(!officerPath(landIntelligenceNavItemsForPlatformUser(null).map((i) => i.href)));
+  assert.ok(!officerPath(landIntelligenceNavItemsForPlatformUser("applicant").map((i) => i.href)));
+  assert.ok(officerPath(landIntelligenceNavItemsForPlatformUser("valuation").map((i) => i.href)));
+  assert.ok(officerPath(landIntelligenceNavItemsForPlatformUser("commissioner").map((i) => i.href)));
+  assert.ok(
+    landIntelligenceNavItemsForPlatformUser("Commissioner")
+      .map((i) => i.href)
+      .includes("/land-intelligence/authority/lease-interest-queue"),
+  );
+});
+
+test("land intelligence sidebar lists direct URLs for all demo routes", () => {
+  const hrefs = landIntelligenceFullNavItems().map((item) => item.href);
+  assert.ok(hrefs.includes("/land-intelligence/officer/lease-interest-queue"));
+  assert.ok(
+    hrefs.includes("/land-intelligence/officer/lease-interest-valuation-queue"),
+  );
+  assert.ok(hrefs.includes("/land-intelligence/authority/lease-interest-queue"));
+});
 
 test("sidebar nav is filtered per demo role", () => {
   const customer = navHrefs("customer");
