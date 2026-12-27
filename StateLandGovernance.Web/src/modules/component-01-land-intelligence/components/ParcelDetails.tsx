@@ -163,7 +163,6 @@ export function ParcelDetails({
                 )}
               />
               <DetailRow label="Source parcel status code" value={displayOrUnavailable(parcel.cadastralSource.sourceParcelStatusCode)} />
-              <DetailRow label="Research record ID" value={displayOrUnavailable(parcel.cadastralSource.researchRecordId ?? parcel.availability?.researchRecordId)} />
               <DetailRow label="Cadastral source GN index" value={displayOrUnavailable(parcel.cadastralSource.gnIndex)} />
             </>
           ) : null}

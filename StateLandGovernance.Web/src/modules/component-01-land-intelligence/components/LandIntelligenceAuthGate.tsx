@@ -12,8 +12,10 @@ import { PageLayout } from "@/shared/components/PageLayout";
 import { readDevelopmentSession } from "@/lib/developmentSession";
 import {
   canSeeLandIntelligenceOfficerAuthorityNav,
+  isLandIntelligenceApplicantWorkspaceRoute,
   isLandIntelligenceOfficerOrAuthorityRoute,
   LAND_INTELLIGENCE_BASE,
+  landIntelligenceHomeForPlatformUser,
   landIntelligenceNavItemsForPlatformUser,
 } from "@/shared/constants/navigation";
 import {
@@ -88,6 +90,14 @@ export function LandIntelligenceAuthGate({ children }: { children: ReactNode }) 
       !canSeeLandIntelligenceOfficerAuthorityNav(signedInUsername)
     ) {
       router.replace(LAND_INTELLIGENCE_BASE);
+      return;
+    }
+
+    if (
+      canSeeLandIntelligenceOfficerAuthorityNav(signedInUsername) &&
+      isLandIntelligenceApplicantWorkspaceRoute(route)
+    ) {
+      router.replace(landIntelligenceHomeForPlatformUser(signedInUsername));
       return;
     }
 
