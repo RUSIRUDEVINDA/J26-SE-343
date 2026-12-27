@@ -27,10 +27,9 @@ import {
   customerVisibleCriteria,
 } from "../utils/recommendationCardCustomer";
 import { buildParcelResultsActionHref } from "../utils/suitableLandResultsReturn";
-import { EvidenceList } from "./EvidenceList";
 import styles from "./RecommendationCard.module.css";
 
-type DetailTab = "why" | "criteria" | "restrictions" | "evidence";
+type DetailTab = "why" | "criteria" | "restrictions";
 
 function statusTone(
   status: ReturnType<typeof recommendationResultStatus>,
@@ -249,7 +248,6 @@ export function RecommendationCard({
                 ["why", "Why recommended"],
                 ["criteria", "Criteria"],
                 ["restrictions", `Restrictions${hasRestrictions ? ` (${recommendation.restrictions.length})` : ""}`],
-                ["evidence", "Evidence"],
               ] as const
             ).map(([id, label]) => (
               <button
@@ -345,7 +343,10 @@ export function RecommendationCard({
             {tab === "restrictions" ? (
               !hasRestrictions ? (
                 <p className={styles.empty}>
-                  No restrictions reported for this parcel in the API response.
+                  There are no restrictions related to this land parcel in the
+                  information available for this search. Cadastral number, survey
+                  plan reference, land use, and GN index from source records are on
+                  Parcel intelligence.
                 </p>
               ) : (
                 <ul className={styles.restrictionList}>
@@ -378,14 +379,6 @@ export function RecommendationCard({
                   ))}
                 </ul>
               )
-            ) : null}
-
-            {tab === "evidence" ? (
-              <EvidenceList
-                evidence={recommendation.evidence}
-                recommendation={recommendation}
-                variant="customer"
-              />
             ) : null}
           </div>
         </div>
