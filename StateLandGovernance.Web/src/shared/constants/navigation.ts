@@ -123,14 +123,56 @@ export function landIntelligenceFullNavItems(): NavItem[] {
   return merged;
 }
 
-/** Applicant routes for everyone; officer/authority queues only for valuation & commissioner. */
+/** Applicant sidebar for general users; queue-only sidebar for valuation & commissioner. */
 export function landIntelligenceNavItemsForPlatformUser(
   platformUsername: string | undefined | null,
 ): NavItem[] {
   if (!canSeeLandIntelligenceOfficerAuthorityNav(platformUsername)) {
     return [...component01NavItems];
   }
-  return landIntelligenceFullNavItems();
+  return [...landIntelligenceOfficerAuthorityNavExtras];
+}
+
+export function landIntelligenceHomeForPlatformUser(
+  platformUsername: string | undefined | null,
+): string {
+  const normalized = platformUsername?.trim().toLowerCase();
+  if (normalized === "commissioner") {
+    return authorityLeaseInterestQueueNavItem.href;
+  }
+  if (normalized === "valuation") {
+    return officerLeaseInterestValuationQueueNavItem.href;
+  }
+  if (canSeeLandIntelligenceOfficerAuthorityNav(platformUsername)) {
+    return officerLeaseInterestQueueNavItem.href;
+  }
+  return LAND_INTELLIGENCE_BASE;
+}
+
+/** Applicant-facing Land Intelligence routes (hidden from valuation / commissioner nav). */
+export function isLandIntelligenceApplicantWorkspaceRoute(
+  pathname: string,
+): boolean {
+  if (isLandIntelligenceOfficerOrAuthorityRoute(pathname)) {
+    return false;
+  }
+
+  const normalized = pathname.split("?")[0].replace(/\/$/, "") || "/";
+  const base = LAND_INTELLIGENCE_BASE.replace(/\/$/, "");
+  if (!normalized.startsWith(base)) {
+    return false;
+  }
+
+  const rest = normalized.slice(base.length);
+  if (!rest || rest === "") {
+    return true;
+  }
+
+  if (rest.startsWith("/parcels") || rest.startsWith("/parcel-intelligence")) {
+    return false;
+  }
+
+  return true;
 }
 
 export const LEASE_FILE_WORKSPACE_BASE = "/lease-file-workspace";

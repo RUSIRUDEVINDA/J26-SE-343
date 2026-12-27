@@ -143,6 +143,13 @@ test("officer and authority nav requires valuation or commissioner platform sign
       .map((i) => i.href)
       .includes("/land-intelligence/authority/lease-interest-queue"),
   );
+
+  const valuationNav = landIntelligenceNavItemsForPlatformUser("valuation").map(
+    (i) => i.href,
+  );
+  assert.ok(!valuationNav.includes("/land-intelligence"));
+  assert.ok(!valuationNav.includes("/land-intelligence/find-suitable-land"));
+  assert.ok(!valuationNav.includes("/land-intelligence/my-requests"));
 });
 
 test("land intelligence sidebar lists direct URLs for all demo routes", () => {
