@@ -73,23 +73,64 @@ export const authorityLeaseInterestQueueNavItem: NavItem = {
   icon: "⚖",
 };
 
+const landIntelligenceOfficerAuthorityNavExtras: NavItem[] = [
+  officerLeaseInterestQueueNavItem,
+  officerLeaseInterestValuationQueueNavItem,
+  officerLeaseInterestLookupNavItem,
+  authorityLeaseInterestQueueNavItem,
+];
+
+/** Platform sign-in usernames allowed to see officer / authority Land Intelligence queues. */
+export const LAND_INTELLIGENCE_PRIVILEGED_PLATFORM_USERNAMES = new Set([
+  "valuation",
+  "commissioner",
+]);
+
+export function canSeeLandIntelligenceOfficerAuthorityNav(
+  platformUsername: string | undefined | null,
+): boolean {
+  if (!platformUsername?.trim()) {
+    return false;
+  }
+  return LAND_INTELLIGENCE_PRIVILEGED_PLATFORM_USERNAMES.has(
+    platformUsername.trim().toLowerCase(),
+  );
+}
+
+export function isLandIntelligenceOfficerOrAuthorityRoute(pathname: string): boolean {
+  const normalized = pathname.split("?")[0].replace(/\/$/, "") || "/";
+  const base = LAND_INTELLIGENCE_BASE.replace(/\/$/, "");
+  if (!normalized.startsWith(base)) {
+    return false;
+  }
+  const rest = normalized.slice(base.length);
+  return (
+    rest.startsWith("/officer") ||
+    rest.startsWith("/authority")
+  );
+}
+
 /** Full Component 1 sidebar: applicant, officer, and authority routes (research demo). */
 export function landIntelligenceFullNavItems(): NavItem[] {
-  const extras = [
-    officerLeaseInterestQueueNavItem,
-    officerLeaseInterestValuationQueueNavItem,
-    officerLeaseInterestLookupNavItem,
-    authorityLeaseInterestQueueNavItem,
-  ];
   const seen = new Set(component01NavItems.map((item) => item.href));
   const merged: NavItem[] = [...component01NavItems];
-  for (const item of extras) {
+  for (const item of landIntelligenceOfficerAuthorityNavExtras) {
     if (!seen.has(item.href)) {
       seen.add(item.href);
       merged.push(item);
     }
   }
   return merged;
+}
+
+/** Applicant routes for everyone; officer/authority queues only for valuation & commissioner. */
+export function landIntelligenceNavItemsForPlatformUser(
+  platformUsername: string | undefined | null,
+): NavItem[] {
+  if (!canSeeLandIntelligenceOfficerAuthorityNav(platformUsername)) {
+    return [...component01NavItems];
+  }
+  return landIntelligenceFullNavItems();
 }
 
 export const LEASE_FILE_WORKSPACE_BASE = "/lease-file-workspace";
