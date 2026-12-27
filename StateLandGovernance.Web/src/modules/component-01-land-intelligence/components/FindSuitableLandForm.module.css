@@ -209,7 +209,7 @@
   min-height: 36px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 0.75rem;
   padding: 0.4rem 0.7rem;
   border: 0;
@@ -232,12 +232,6 @@
   color: var(--color-primary);
   background: #fbf2f0;
   font-weight: 700;
-}
-
-.landUseCount {
-  flex: none;
-  color: var(--color-muted);
-  font-size: 0.75rem;
 }
 
 .landUseEmpty {
