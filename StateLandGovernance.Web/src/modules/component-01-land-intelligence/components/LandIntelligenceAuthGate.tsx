@@ -9,7 +9,13 @@ import {
 } from "react";
 import { LoadingState } from "@/shared/components/LoadingState";
 import { PageLayout } from "@/shared/components/PageLayout";
-import { LAND_INTELLIGENCE_BASE } from "@/shared/constants/navigation";
+import { readDevelopmentSession } from "@/lib/developmentSession";
+import {
+  canSeeLandIntelligenceOfficerAuthorityNav,
+  isLandIntelligenceOfficerOrAuthorityRoute,
+  LAND_INTELLIGENCE_BASE,
+  landIntelligenceNavItemsForPlatformUser,
+} from "@/shared/constants/navigation";
 import {
   ensureApplicantAccessToken,
   ensureAuthorityAccessToken,
@@ -19,7 +25,6 @@ import type { LandIntelligenceMockRole } from "../utils/mockLandIntelligenceAuth
 import {
   ensureMockLandIntelligenceSessionForPath,
   isLandIntelligencePathAllowed,
-  landIntelligenceNavItemsForRole,
   mockLandIntelligenceHome,
   readMockLandIntelligenceSession,
   subscribeMockLandIntelligenceAuth,
@@ -54,9 +59,38 @@ export function LandIntelligenceAuthGate({ children }: { children: ReactNode }) 
   );
   const [tokenReady, setTokenReady] = useState(false);
   const [tokenError, setTokenError] = useState<string | null>(null);
+  const [platformUsername, setPlatformUsername] = useState<string | undefined>(
+    undefined,
+  );
+
+  useEffect(() => {
+    const updatePlatformUser = () => {
+      setPlatformUsername(readDevelopmentSession()?.user.username);
+    };
+
+    updatePlatformUser();
+    window.addEventListener("development-session-changed", updatePlatformUser);
+
+    return () => {
+      window.removeEventListener(
+        "development-session-changed",
+        updatePlatformUser,
+      );
+    };
+  }, []);
 
   useEffect(() => {
     const route = pathname || LAND_INTELLIGENCE_BASE;
+    const signedInUsername = readDevelopmentSession()?.user.username;
+
+    if (
+      isLandIntelligenceOfficerOrAuthorityRoute(route) &&
+      !canSeeLandIntelligenceOfficerAuthorityNav(signedInUsername)
+    ) {
+      router.replace(LAND_INTELLIGENCE_BASE);
+      return;
+    }
+
     const activeSession = ensureMockLandIntelligenceSessionForPath(route);
 
     setTokenError(null);
@@ -106,7 +140,7 @@ export function LandIntelligenceAuthGate({ children }: { children: ReactNode }) 
     <PageLayout
       showSidebar
       showDevelopmentSessionBar={false}
-      navigationItems={landIntelligenceNavItemsForRole(session.role)}
+      navigationItems={landIntelligenceNavItemsForPlatformUser(platformUsername)}
       navigationLabel="Land Intelligence navigation"
       navigationBasePath={LAND_INTELLIGENCE_BASE}
       appendResearchDemoNav={false}
