@@ -31,7 +31,7 @@ export function CommissionerReviewPanel({ review, onRelease, releasing, releaseE
     <section aria-label="Commissioner review" data-commissioner-review={review.isOpen ? "open" : "released"}>
       <h3>{review.isOpen ? "Held for the Land Commissioner's review" : "Commissioner review released"}</h3>
       <p>Process reference: {review.processReference}. Started {review.startedAt}.</p>
-      {noC1SpatialEvidence && <p data-no-c1-spatial-evidence><strong>No C1 spatial evidence:</strong> the assigned officer declared that C1 has no parcel for this proposal.</p>}
+      {noC1SpatialEvidence && <p data-no-c1-spatial-evidence><strong>No C1 spatial evidence:</strong> the assigned officer declared that C1 has no parcel for this proposal. Not assessed: parcel overlap and existing-lease checks. This is a decision taken with that knowledge.</p>}
       {review.referrals.map((r) => (
         <article key={r.id} data-referral={r.source}>
           <p><strong>Why the case stopped:</strong> {r.reason}</p>

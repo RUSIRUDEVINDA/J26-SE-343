@@ -64,7 +64,7 @@ public sealed class CaseScreeningService(ILeaseCaseRepository cases, IGovernedDo
         var (leaseCase, source, prepared, missing) = await LoadAsync(caseId, snapshotId, parcelId, ct);
         var current = IsStoredCurrent(stored, source, prepared, missing);
         // A stale result is never turned into a decision. Rules that lack input keep activation blocked and are listed for the officer.
-        var decision = current && stored is not null ? ScreeningDecisionMapper.Decide(stored.Assessment, applicability ?? ScreeningRuleApplicability.AllApply) : null;
+        var decision = current && stored is not null ? ScreeningDecisionMapper.Decide(stored.Assessment, applicability ?? ScreeningRuleApplicability.AllApply, ScreeningInputCoverage.FromInput(stored.InputJson)) : null;
         var stateMissing = decision?.Kind == ScreeningDecisionKinds.NeedsMoreInformation ? missing.Concat(decision.MissingRuleInputs).ToList() : missing;
         return new(caseId, leaseCase.Revision, source.Snapshot?.Id, source.ParcelId,
             missing.Count > 0 ? "BlockedIncomplete" : stored is null
@@ -126,7 +126,7 @@ public sealed class CaseScreeningService(ILeaseCaseRepository cases, IGovernedDo
         // Cleared continues. Missing input on an applicable rule keeps activation blocked (officer or system supplies it). A non-compliant,
         // review or conditional result is recorded as Advisory so the execution can start, and WorkflowExecutionService then stops it for
         // the Commissioner (the case is never silently continued). Development assumption, pending owner confirmation.
-        var outcome = ScreeningDecisionMapper.Decide(result, applicability ?? ScreeningRuleApplicability.AllApply).Kind switch
+        var outcome = ScreeningDecisionMapper.Decide(result, applicability ?? ScreeningRuleApplicability.AllApply, ScreeningInputCoverage.FromInput(prepared.InputJson)).Kind switch
         {
             ScreeningDecisionKinds.Cleared => "Cleared",
             ScreeningDecisionKinds.CommissionerReview => "Advisory",

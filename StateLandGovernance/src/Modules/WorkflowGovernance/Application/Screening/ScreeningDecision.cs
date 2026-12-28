@@ -19,7 +19,53 @@ public static class ScreeningDecisionKinds
 /// </summary>
 public sealed record ScreeningDecision(string Kind, Guid AssessmentId, string? ReasonCode, string Reason,
     IReadOnlyList<string> Conditions, IReadOnlyList<string> MissingRuleInputs, IReadOnlyList<string> RuleCodes, bool ApplicabilityPendingConfirmation,
-    IReadOnlyList<string>? ConfirmedOutsideScreening = null);
+    IReadOnlyList<string>? ConfirmedOutsideScreening = null, IReadOnlyList<string>? NotAssessed = null);
+
+/// <summary>Which of C4's checks C3 never gave real input to. C4's result cannot say so: with no spatial evidence it reports "Clear" for the parcel overlap
+/// and existing-lease checks (OrchestrateGovernanceScreeningCommand.cs:417-436) and its result contract has no "input unavailable" status
+/// (GovernanceScreeningContracts.cs:149-158). C3 therefore reads what it sent (the stored C4 input) and never counts such a "Clear" as satisfied.
+/// <para>Needed from C4 to avoid this C3-side reading: a status such as "NotAssessed" for these checks when their input is null. Development assumption,
+/// pending owner confirmation.</para></summary>
+public sealed record ScreeningInputCoverage(IReadOnlyList<string> UnassessedChecks, bool NoSpatialEvidence)
+{
+    public const string NoSpatialEvidenceText = "Not assessed: no C1 spatial evidence";
+    public const string InputUnavailableText = "Not assessed: input unavailable";
+    public const string NoSpatialReasonCode = "NO_SPATIAL_EVIDENCE";
+    /// <summary>C4 item names that depend on C1 spatial evidence.</summary>
+    public static readonly IReadOnlyList<string> SpatialChecks = ["Parcel Overlap Check", "Existing Lease Conflict"];
+    /// <summary>C4 item name that depends on the concurrent-application list.</summary>
+    public const string ConcurrentCheck = "Concurrent Applications";
+    public static readonly ScreeningInputCoverage Full = new([], false);
+
+    public bool IsUnassessed(string itemName) => UnassessedChecks.Contains(itemName, StringComparer.Ordinal);
+    public string TextFor(string itemName) => NoSpatialEvidence && SpatialChecks.Contains(itemName, StringComparer.Ordinal) ? NoSpatialEvidenceText : InputUnavailableText;
+
+    /// <summary>Reads the C4 input C3 stored with the assessment. No input stored (older records) means full coverage is NOT assumed for spatial checks only when
+    /// the input says so; an unreadable or absent input changes nothing here because such a result is never current.</summary>
+    public static ScreeningInputCoverage FromInput(string? inputJson)
+    {
+        if (string.IsNullOrWhiteSpace(inputJson)) return Full;
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(inputJson);
+            var root = doc.RootElement;
+            if (root.ValueKind != System.Text.Json.JsonValueKind.Object) return Full;
+            bool Missing(System.Text.Json.JsonElement e, string name) => !e.TryGetProperty(name, out var v) || v.ValueKind == System.Text.Json.JsonValueKind.Null;
+            var unassessed = new List<string>();
+            var spatialMissing = Missing(root, "spatialEvidence");
+            var noSpatial = spatialMissing;
+            if (spatialMissing) unassessed.AddRange(SpatialChecks);
+            else
+            {
+                var s = root.GetProperty("spatialEvidence");
+                if (Missing(s, "adjacentLeases")) unassessed.Add("Existing Lease Conflict");
+            }
+            if (Missing(root, "concurrentApplications")) unassessed.Add(ConcurrentCheck);
+            return new(unassessed.Distinct().ToList(), noSpatial);
+        }
+        catch (System.Text.Json.JsonException) { return Full; }
+    }
+}
 
 /// <summary>C4 always lists these two items as "InsufficientInformation" and says another office confirms them: the officer for eligibility, the Land
 /// Commissioner's office for the allocation route (OrchestrateGovernanceScreeningCommand.cs, "Applicant Eligibility" and "Allocation Route"). They have no
@@ -88,8 +134,10 @@ public static class ScreeningDecisionMapper
     /// rule keeps the case with the officer, because an incomplete assessment is not put in front of the Commissioner; only then do review
     /// and conditions refer the case.
     /// </summary>
-    public static ScreeningDecision Decide(JsonElement assessment, ScreeningRuleApplicability applicability)
+    public static ScreeningDecision Decide(JsonElement assessment, ScreeningRuleApplicability applicability, ScreeningInputCoverage? coverage = null)
     {
+        coverage ??= ScreeningInputCoverage.Full;
+        var notAssessed = new List<string>();
         var assessmentId = assessment.TryGetProperty("assessmentId", out var id) && id.TryGetGuid(out var parsed) ? parsed : Guid.Empty;
         var overall = Text(assessment, "overallStatus") ?? "";
         var conditions = new List<string>();
@@ -105,6 +153,8 @@ public static class ScreeningDecisionMapper
                 var review = f.TryGetProperty("requiresHumanReview", out var r) && r.ValueKind == JsonValueKind.True;
                 var isNpd = code.StartsWith("NPD-", StringComparison.OrdinalIgnoreCase);
                 var isAdvisoryLease = code.StartsWith("LEASE-", StringComparison.OrdinalIgnoreCase);
+                // A "Clear" produced from input C3 never supplied is not a result: it is listed as not assessed and never counts as satisfied.
+                if (status is "Compliant" or "Clear" or "NotApplicable" && coverage.IsUnassessed(code)) { notAssessed.Add($"{code}: {coverage.TextFor(code)}"); continue; }
                 if (status is "Compliant" or "Clear" or "NotApplicable") continue;
                 if (isNpd && !applicability.Applies(code)) { ignored++; continue; }
                 if (ConfirmedOutsideScreeningItems.Is(code, status, blocking, review)) { outside.Add($"{code}: {detail}".Trim().TrimEnd(':')); continue; }
@@ -129,10 +179,24 @@ public static class ScreeningDecisionMapper
                 : problems.Any(p => p.Status == "Conditional") && !problems.Any(p => p.Status is "RequiresReview" or "RequiresHumanReview") ? "C4_RECOMMENDED_WITH_CONDITIONS" : "C4_REQUIRES_REVIEW";
             reason = $"C4 screening needs the Commissioner's review: {string.Join("; ", problems.Take(6).Select(p => $"{p.Code} {p.Status}"))}" + (problems.Count > 6 ? $" and {problems.Count - 6} more" : "") + ".";
         }
+        else if (missing.Count == 0 && notAssessed.Count > 0 && !coverage.NoSpatialEvidence && overall != "InsufficientInformation")
+        {
+            // Input that a person or the system can still supply (for example the concurrent-application list): the case goes back, not forward.
+            kind = ScreeningDecisionKinds.NeedsMoreInformation; reasonCode = "C4_INPUT_UNAVAILABLE";
+            reason = $"{notAssessed.Count} check(s) were not assessed because their input is unavailable.";
+            missing.AddRange(notAssessed);
+        }
         else if (missing.Count > 0)
         {
             kind = ScreeningDecisionKinds.NeedsMoreInformation; reasonCode = "C4_INSUFFICIENT_INFORMATION";
             reason = $"{missing.Count} applicable rule(s) lack the input C4 needs. The officer or the system must supply it.";
+        }
+        else if (coverage.NoSpatialEvidence && overall != "InsufficientInformation")
+        {
+            // Every other applicable rule may be satisfied, but nothing was checked against C1 spatial data. A human decides knowingly.
+            // Development assumption, pending owner confirmation.
+            kind = ScreeningDecisionKinds.CommissionerReview; reasonCode = ScreeningInputCoverage.NoSpatialReasonCode;
+            reason = $"{ScreeningInputCoverage.NoSpatialEvidenceText}. The parcel overlap and existing-lease checks could not be assessed, so the Land Commissioner decides with that knowledge.";
         }
         else if (overall == "Cleared" || ignored > 0)
         { kind = ScreeningDecisionKinds.Cleared; reasonCode = "C4_CLEARED"; reason = ignored > 0 && overall != "Cleared" ? "Every applicable rule is satisfied; rules marked not applicable were ignored." : "Every applicable rule is satisfied."; }
@@ -146,7 +210,7 @@ public static class ScreeningDecisionMapper
         }
         else { kind = ScreeningDecisionKinds.NeedsMoreInformation; reasonCode = "C4_STATUS_UNKNOWN"; reason = "C4 returned a status C3 does not recognise; it is not treated as cleared."; missing.Add(reason); }
 
-        return new(kind, assessmentId, reasonCode, reason, conditions.Distinct().ToList(), missing, codes.Distinct().ToList(), applicability.PendingConfirmation, outside);
+        return new(kind, assessmentId, reasonCode, reason, conditions.Distinct().ToList(), missing, codes.Distinct().ToList(), applicability.PendingConfirmation, outside, notAssessed);
     }
 
     /// <summary>The same assessment always gives the same referral correlation id, so a repeat never records a second referral.</summary>

@@ -41,6 +41,8 @@ export function ScreeningDecisionNotice({ state, onAcknowledge, acknowledging, a
           <p>{decision.who}</p>
           <p>{decision.reason}</p>
           {decision.missing.length > 0 && (<><strong>Inputs still needed</strong><ul>{decision.missing.map((m) => <li key={m}>{m}</li>)}</ul></>)}
+          {decision.notAssessed.length > 0 && (<><strong>Not assessed (no input was available, so these are not counted as satisfied)</strong>
+            <ul data-not-assessed>{decision.notAssessed.map((n) => <li key={n}>{n}</li>)}</ul></>)}
           {decision.confirmedOutsideScreening.length > 0 && (<><strong>Confirmed outside this screening (C4 does not assess these and they do not hold the case)</strong>
             <ul>{decision.confirmedOutsideScreening.map((c) => <li key={c}>{c}</li>)}</ul></>)}
           {decision.conditions.length > 0 && (<><strong>Conditions recorded for the Commissioner (notes only, not applied)</strong>
