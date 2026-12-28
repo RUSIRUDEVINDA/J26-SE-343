@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildInput, emptyForm, fromInput } from "../src/modules/component-04/services/caseEvidenceReview";
+import { buildInput, emptyForm, fromInput, reviewPath } from "../src/modules/component-04/services/caseEvidenceReview";
 
 test("unanswered questions are sent as null, never as no", () => {
   const input = buildInput(emptyForm(), 0);
@@ -18,4 +18,11 @@ test("a saved review reloads with the same answers and entries", () => {
 
   assert.deepEqual(reloaded.answers.objection, form.answers.objection);
   assert.deepEqual(reloaded.lists.complaints, form.lists.complaints);
+});
+
+test("without a confirmed link there is no path to save to; with one the path uses that parcel", () => {
+  assert.equal(reviewPath("case", { active: null }), null);
+  assert.equal(
+    reviewPath("case", { active: { parcelId: "parcel", confirmedByActorId: "officer", confirmedAtUtc: "2026-12-28T00:00:00Z" } }),
+    "/api/governance-intelligence/cases/case/parcels/parcel/evidence-review");
 });

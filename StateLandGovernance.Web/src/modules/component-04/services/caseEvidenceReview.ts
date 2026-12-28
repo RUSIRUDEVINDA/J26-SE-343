@@ -13,6 +13,15 @@ export type ReviewInput = { expectedRevision: number }
   & Record<AnswerKey, { value: boolean | null; source: string | null }>
   & Record<ListKey, { checked: boolean; source: string | null; items: Record<string, unknown>[] | null }>;
 
+export interface ParcelLinkState {
+  active: { parcelId: string; confirmedByActorId: string; confirmedAtUtc: string } | null;
+}
+
+/** The review path exists only for the confirmed parcel. No link means nothing can be loaded or saved. */
+export function reviewPath(caseId: string, link: ParcelLinkState | null): string | null {
+  return link?.active ? `/api/governance-intelligence/cases/${caseId}/parcels/${link.active.parcelId}/evidence-review` : null;
+}
+
 const numeric = new Set(["proximityDistanceMeters"]);
 
 export function emptyForm(): EvidenceForm {
