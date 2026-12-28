@@ -7,7 +7,8 @@ import type { CaseScreeningState } from "../types/caseScreening";
 import { groupMissingInputs } from "../services/screeningMissingInputs";
 import { screeningView } from "../services/screeningView";
 import { parseParcelId } from "../services/screeningParcel";
-import { formatConfirmedAt, parcelLinkReasonProblem, PARCEL_LINK_REASON_MAX, type ParcelLinkState } from "../services/parcelLinkApi";
+import { formatConfirmedAt, NO_C1_SPATIAL_EVIDENCE_LABEL, notCoveredReasonProblem, parcelLinkReasonProblem, parcelLinkState, PARCEL_LINK_REASON_MAX, type ParcelLinkState } from "../services/parcelLinkApi";
+import { ScreeningDecisionNotice } from "./ScreeningDecisionNotice";
 import styles from "./ScreeningResultPanel.module.css";
 
 /**
@@ -37,6 +38,14 @@ export type ScreeningResultPanelProps = {
   confirming?: boolean;
   /** A plain message from C3 when the confirmation was refused, for example a changed revision. */
   confirmError?: string | null;
+  /** Declares that C1 has no parcel for this proposal (assigned officer only). When absent, the action is not shown. */
+  onDeclareNotCovered?: (reason: string) => void;
+  declaringNotCovered?: boolean;
+  declareNotCoveredError?: string | null;
+  /** Saves an extent acknowledgement (assigned officer only). When absent, the form is not shown. */
+  onAcknowledgeExtent?: (reason: string) => void;
+  acknowledging?: boolean;
+  acknowledgeError?: string | null;
 };
 
 const tabs = [
@@ -50,7 +59,7 @@ type TabId = (typeof tabs)[number]["id"];
 
 export function ScreeningResultPanel(props: ScreeningResultPanelProps) {
   const { state, loading, running, error, notice, onRun, onContinue, showDemoContinue, onDemoContinue, onParcelSubmit,
-    parcelLink, onConfirmParcel, confirming, confirmError } = props;
+    parcelLink, onConfirmParcel, confirming, confirmError, onDeclareNotCovered, declaringNotCovered, declareNotCoveredError, onAcknowledgeExtent, acknowledging, acknowledgeError } = props;
   const [linkReason, setLinkReason] = useState("");
   const [linkReasonError, setLinkReasonError] = useState<string | null>(null);
   const submitConfirm = (event: FormEvent) => {
@@ -59,6 +68,15 @@ export function ScreeningResultPanel(props: ScreeningResultPanelProps) {
     if (problem) { setLinkReasonError(problem); return; }
     if (!state?.parcelId) return;
     setLinkReasonError(null); onConfirmParcel?.(state.parcelId, linkReason.trim());
+  };
+  const [notCoveredReason, setNotCoveredReason] = useState("");
+  const [notCoveredProblem, setNotCoveredProblem] = useState<string | null>(null);
+  const linkState = parcelLinkState(parcelLink);
+  const submitNotCovered = (event: FormEvent) => {
+    event.preventDefault();
+    const problem = notCoveredReasonProblem(notCoveredReason);
+    if (problem) { setNotCoveredProblem(problem); return; }
+    setNotCoveredProblem(null); onDeclareNotCovered?.(notCoveredReason.trim());
   };
   const [tab, setTab] = useState<TabId>("Summary");
   const [parcelText, setParcelText] = useState("");
@@ -105,6 +123,31 @@ export function ScreeningResultPanel(props: ScreeningResultPanelProps) {
         </form>
       )}
 
+      {(linkState === "NotCoveredByC1" || linkState === "NotCoveredStale") && parcelLink?.notCovered && (
+        <section className={styles.parcelLink} aria-label={NO_C1_SPATIAL_EVIDENCE_LABEL} data-parcel-link={linkState === "NotCoveredByC1" ? "not-covered" : "not-covered-stale"}>
+          <strong>{NO_C1_SPATIAL_EVIDENCE_LABEL}</strong>
+          <p>The assigned officer declared that C1 has no parcel for this proposal. Spatial rules are assessed without C1 data and stay as missing information.</p>
+          <small className={styles.muted}>Declared by officer {parcelLink.notCovered.declaredByActorId} on {formatConfirmedAt(parcelLink.notCovered.declaredAtUtc)}.</small>
+          <small className={styles.muted}>Reason: {parcelLink.notCovered.reason}</small>
+          {linkState === "NotCoveredStale" && <small role="alert" className={styles.parcelError}>The verified facts changed after this declaration. Declare it again for the current facts, or confirm a C1 parcel.</small>}
+        </section>
+      )}
+
+      {onDeclareNotCovered && linkState !== "NotCoveredByC1" && !(state?.parcelId && state.parcelConfirmed) && (
+        <form className={styles.parcelForm} onSubmit={submitNotCovered} aria-label="C1 has no parcel for this proposal" data-parcel-link="declare-not-covered">
+          <strong>C1 has no parcel for this proposal</strong>
+          <label htmlFor="not-covered-reason">Why does C1 hold no parcel for this proposal?</label>
+          <textarea id="not-covered-reason" value={notCoveredReason} onChange={(event) => setNotCoveredReason(event.target.value)} rows={2}
+            maxLength={PARCEL_LINK_REASON_MAX} disabled={declaringNotCovered || running} aria-invalid={notCoveredProblem ? true : undefined} />
+          {notCoveredProblem && <small role="alert" className={styles.parcelError}>{notCoveredProblem}</small>}
+          {declareNotCoveredError && <small role="alert" className={styles.parcelError}>{declareNotCoveredError}</small>}
+          <div className={styles.parcelRow}>
+            <Button type="submit" variant="secondary" disabled={declaringNotCovered || running || loading}>{declaringNotCovered ? "Saving…" : "C1 has no parcel for this proposal"}</Button>
+          </div>
+          <small className={styles.muted}>Recorded with your name and the reason, tied to the current verified facts. Screening then uses only the verified facts; spatial inputs stay missing.</small>
+        </form>
+      )}
+
       {state?.parcelId && state.parcelConfirmed && parcelLink?.active && (
         <section className={styles.parcelLink} aria-label="Confirmed parcel" data-parcel-link="confirmed">
           <strong>Parcel confirmed for this case</strong>
@@ -135,6 +178,8 @@ export function ScreeningResultPanel(props: ScreeningResultPanelProps) {
           <strong>Demonstration spatial input.</strong> {state.spatialProvenanceLabel ?? "This case uses development parcel data, not a real C1 parcel."}
         </aside>
       )}
+
+      <ScreeningDecisionNotice state={state} onAcknowledge={onAcknowledgeExtent} acknowledging={acknowledging} acknowledgeError={acknowledgeError} />
 
       {view && (
         <div className={`${styles.result} ${styles[view.tone]}`} data-screening-state={view.kind}>

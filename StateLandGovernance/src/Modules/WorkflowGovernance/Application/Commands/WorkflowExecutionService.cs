@@ -3,13 +3,14 @@ using System.Text.Json;
 using StateLandGovernance.WorkflowGovernance.Application.DTOs;
 using StateLandGovernance.WorkflowGovernance.Application.Exceptions;
 using StateLandGovernance.WorkflowGovernance.Application.Interfaces;
+using StateLandGovernance.WorkflowGovernance.Application.Screening;
 using StateLandGovernance.WorkflowGovernance.Domain.Authority;
 using StateLandGovernance.WorkflowGovernance.Domain.WorkflowExecution;
 using StateLandGovernance.WorkflowGovernance.Domain.WorkflowPlanning;
 
 public sealed class WorkflowExecutionService(ILeaseCaseRepository cases, IWorkflowExecutionStore executions,
     IWorkflowPlanningStore plans, ICaseScreeningReadiness screening, IGovernedDocumentRepository documents,
-    IWorkflowGovernanceUnitOfWork unit, TimeProvider clock)
+    IWorkflowGovernanceUnitOfWork unit, TimeProvider clock, RoutingProvenanceOptions? routingProvenance = null)
 {
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
     private async Task<List<string>> MissingAsync(Guid caseId, CancellationToken ct)
@@ -40,11 +41,11 @@ public sealed class WorkflowExecutionService(ILeaseCaseRepository cases, IWorkfl
                 {
                     var policy = policyElement.Deserialize<RoutingPolicyDto>(CaseScreeningService.JsonOptions)!;
                     if (policy.ProjectRouting != null && ProjectWorkflowGraph.SourceBindingError(policy.ProjectRouting,
-                        state.LatestAssessment, state.IsDevelopmentSpatialMock) is { } spatialError) missing.Add(spatialError);
+                        state.LatestAssessment, state.IsDevelopmentSpatialMock, routingProvenance?.AllowDevelopmentDataset == true) is { } spatialError) missing.Add(spatialError);
                     var policies = await plans.GetPoliciesAsync(ct);
                     var current = policies.SingleOrDefault(p => p.Identifier == policy.Identifier && p.Version == policy.Version);
                     if (current == null || current.EffectiveFrom > Now || current.EffectiveUntil <= Now ||
-                        policies.Count(p => p.Identifier == policy.Identifier && p.EffectiveFrom <= Now && (!p.EffectiveUntil.HasValue || p.EffectiveUntil > Now)) != 1 ||
+                        RoutingPolicyInForce.For(policies, policy.Identifier, Now)?.Version != current.Version ||
                         JsonSerializer.Serialize(current, CaseScreeningService.JsonOptions) != JsonSerializer.Serialize(policy, CaseScreeningService.JsonOptions))
                         missing.Add("The approved routing policy binding is no longer current.");
                 }
@@ -96,8 +97,37 @@ public sealed class WorkflowExecutionService(ILeaseCaseRepository cases, IWorkfl
         definition = definition.WithPrerequisiteGatePolicy(new(c.ActiveWorkflowPlan.RuleSetReference.Identifier,
             c.ActiveWorkflowPlan.RuleSetReference.Version, definition.Stages.Where(s => !s.IsFinalDecision).Select(s => s.StageId)));
         var execution = new WorkflowExecution(new(Guid.NewGuid()), definition, Now);
+        // A current C4 result that is non-compliant, needs review or carries conditions stops the case for the Commissioner from the first moment.
+        ReferForScreeningDecision(execution, await screening.GetAsync(caseId, null, null, ct));
         await executions.SaveAsync(execution, ct); await unit.CommitAsync(ct);
         return await GetAsync(caseId, ct);
+    }
+
+    /// <summary>
+    /// Applies the current C4 screening decision to an existing execution. Idempotent per assessment id: the same assessment never adds a second
+    /// referral. Conditions are written on the referral for the Commissioner; they are never applied automatically. A stale result is not used.
+    /// </summary>
+    public async Task<bool> ApplyScreeningDecisionAsync(Guid caseId, CancellationToken ct)
+    {
+        var execution = await executions.GetAsync(caseId, ct); if (execution is null) return false;
+        if (!ReferForScreeningDecision(execution, await screening.GetAsync(caseId, null, null, ct))) return false;
+        await executions.SaveAsync(execution, ct); await unit.CommitAsync(ct);
+        return true;
+    }
+
+    private bool ReferForScreeningDecision(WorkflowExecution execution, CaseScreeningState state)
+    {
+        if (!state.IsCurrent || state.Decision is not { Kind: ScreeningDecisionKinds.CommissionerReview } decision) return false;
+        var correlation = ScreeningDecisionMapper.CorrelationFor(decision.AssessmentId);
+        if (execution.HasReferralWithCorrelation(correlation) || execution.Status == WorkflowExecutionStatus.Completed) return false;
+        var reason = decision.Conditions.Count == 0 ? decision.Reason : $"{decision.Reason} Conditions recorded for the Commissioner (not applied automatically): {string.Join(" | ", decision.Conditions)}";
+        var evidence = new List<string> { $"assessment:{decision.AssessmentId:D}" };
+        evidence.AddRange(decision.RuleCodes.Select(c => $"rule:{c}"));
+        evidence.AddRange(decision.Conditions.Select(c => $"condition:{(c.Length > 200 ? c[..200] : c)}"));
+        if (decision.ApplicabilityPendingConfirmation) evidence.Add("applicability:pending-confirmation-by-T.Galappaththi");
+        execution.ReferToCommissionerReview(CommissionerReferralSources.ScreeningDecision, $"system:screening-decision:{decision.AssessmentId:D}", correlation, null,
+            decision.ReasonCode, reason.Length > 1900 ? reason[..1900] : reason, evidence, Now);
+        return true;
     }
     public async Task<RestrictedInstitutionalRequest> RestrictedAsync(Guid caseId, Guid stageId, InstitutionalActorContext actor, CancellationToken ct)
     {
@@ -197,11 +227,11 @@ public sealed class WorkflowExecutionService(ILeaseCaseRepository cases, IWorkfl
             throw new InvalidOperationException("Revision screening binding is stale.");
         var policy = inputs.RootElement.GetProperty("policy").Deserialize<RoutingPolicyDto>(CaseScreeningService.JsonOptions)!;
         if (policy.ProjectRouting != null && ProjectWorkflowGraph.SourceBindingError(policy.ProjectRouting,
-            state.LatestAssessment, state.IsDevelopmentSpatialMock) is { } spatialError) throw new InvalidOperationException(spatialError);
+            state.LatestAssessment, state.IsDevelopmentSpatialMock, routingProvenance?.AllowDevelopmentDataset == true) is { } spatialError) throw new InvalidOperationException(spatialError);
         var policies = await plans.GetPoliciesAsync(ct);
         var current = policies.SingleOrDefault(p => p.Identifier == policy.Identifier && p.Version == policy.Version);
         if (current == null || current.EffectiveFrom > Now || current.EffectiveUntil <= Now ||
-            policies.Count(p => p.Identifier == policy.Identifier && p.EffectiveFrom <= Now && (!p.EffectiveUntil.HasValue || p.EffectiveUntil > Now)) != 1 ||
+            RoutingPolicyInForce.For(policies, policy.Identifier, Now)?.Version != current.Version ||
             JsonSerializer.Serialize(current, CaseScreeningService.JsonOptions) != JsonSerializer.Serialize(policy, CaseScreeningService.JsonOptions))
             throw new InvalidOperationException("Revision routing policy is stale or ambiguous.");
         var preview = c.ActiveWorkflowPlan;

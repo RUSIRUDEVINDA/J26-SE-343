@@ -193,6 +193,48 @@ public sealed class CaseParcelLinkTests
     }
 
     [Fact]
+    public async Task Application_not_covered_by_C1_is_declared_by_the_assigned_officer_audited_and_idempotent()
+    {
+        var (service, store, _, caseId) = Build();
+        var state = await service.DeclareNotCoveredAsync(caseId, Officer, new("C1 holds no parcel for this proposal.", 0), default);
+        Assert.Equal(ParcelLinkStates.NotCoveredByC1, state.State); Assert.Null(state.Active); Assert.NotNull(state.NotCovered); Assert.False(state.NotCovered!.Stale);
+        Assert.Equal(Officer, state.NotCovered.DeclaredByActorId);
+        var evt = Assert.Single(store.Events); Assert.Equal(ParcelLinkEventTypes.NotCoveredDeclared, evt.EventType); Assert.Equal(Officer, evt.ActorId);
+        var again = await service.DeclareNotCoveredAsync(caseId, Officer, new("C1 holds no parcel for this proposal.", state.Revision), default);
+        Assert.Equal(state.Revision, again.Revision); Assert.Single(store.Events);   // idempotent: no second row, no second event
+    }
+
+    [Fact]
+    public async Task Application_not_covered_by_C1_is_refused_for_an_officer_who_is_not_assigned()
+    {
+        var (service, store, _, caseId) = Build(assigned: OtherOfficer);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.DeclareNotCoveredAsync(caseId, Officer, new("C1 holds no parcel for this proposal.", 0), default));
+        Assert.Empty(store.Links); Assert.Empty(store.Events);
+    }
+
+    [Fact]
+    public async Task Application_switching_between_a_confirmed_parcel_and_not_covered_keeps_one_active_state_and_audits_both_ways()
+    {
+        var (service, store, _, caseId) = Build();
+        await service.ConfirmAsync(caseId, Officer, new(ParcelA, "deed", 0), default);
+        var declared = await service.DeclareNotCoveredAsync(caseId, Officer, new("The deed was wrong; C1 has no parcel.", 1), default);
+        Assert.Equal(ParcelLinkStates.NotCoveredByC1, declared.State); Assert.Equal(1, store.Links.Count(x => x.IsActive));
+        Assert.Contains(store.Events, e => e.EventType == ParcelLinkEventTypes.NotCoveredDeclared && e.PreviousParcelId == ParcelA);
+        var back = await service.ConfirmAsync(caseId, Officer, new(ParcelB, "found in C1", declared.Revision), default);
+        Assert.Equal(ParcelLinkStates.ParcelConfirmed, back.State); Assert.Equal(ParcelB, back.Active!.ParcelId); Assert.Null(back.NotCovered); Assert.Equal(1, store.Links.Count(x => x.IsActive));
+        Assert.Contains(store.Events, e => e.EventType == ParcelLinkEventTypes.Changed && e.PreviousParcelId is null);
+    }
+
+    [Fact]
+    public async Task Application_a_declaration_goes_stale_when_the_verified_facts_change()
+    {
+        var (service, store, _, caseId) = Build();
+        await service.DeclareNotCoveredAsync(caseId, Officer, new("C1 holds no parcel for this proposal.", 0), default);
+        var link = store.Links.Single();
+        Assert.Equal(ParcelLinkStates.NotCoveredStale, CaseParcelLinkService.StateOf(link, Guid.NewGuid()));
+    }
+
+    [Fact]
     public async Task Application_a_grant_without_the_reviewer_capability_is_refused()
     {
         var (service, _, _, caseId) = Build(capabilities: ["FactVerifier"]);
@@ -351,6 +393,48 @@ public sealed class CaseParcelLinkTests
         }
         Assert.Equal(400, Status(new ParcelLinkValidationException("reason")));
         Assert.Equal(409, Status(new ParcelLinkConflictException("stale")));
+    }
+
+    // ---- extent acknowledgement endpoint: the assigned officer only ----
+    private static CaseExtentAcknowledgementController AcknowledgementController(CaseParcelLinkService service, Guid? actor)
+    {
+        var claims = actor is null ? [] : new[] { new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.NameIdentifier, actor.Value.ToString()) };
+        return new(service, null!) { ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext
+            { User = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity(claims, "test")) } } };
+    }
+
+    [Fact]
+    public async Task Acknowledgement_another_officer_is_refused_before_anything_is_stored()
+    {
+        var (service, _, _, caseId) = Build();
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            AcknowledgementController(service, Guid.NewGuid()).Post(caseId, new(Guid.NewGuid(), "A reason that is long enough."), default));
+    }
+
+    [Fact]
+    public async Task Acknowledgement_an_identity_without_an_actor_id_is_refused()
+    {
+        var (service, _, _, caseId) = Build();
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            AcknowledgementController(service, null).Post(caseId, new(Guid.NewGuid(), "A reason that is long enough."), default));
+    }
+
+    [Fact]
+    public async Task Acknowledgement_the_assigned_officer_passes_the_assignment_gate()
+    {
+        var (service, _, _, caseId) = Build();
+        await service.RequireAssignedOfficerAsync(caseId, Officer, default);   // does not throw
+        // Past the gate the controller needs the screening service; with none supplied it fails there, not with a refusal.
+        await Assert.ThrowsAsync<NullReferenceException>(() =>
+            AcknowledgementController(service, Officer).Post(caseId, new(Guid.NewGuid(), "A reason that is long enough."), default));
+    }
+
+    [Fact]
+    public async Task Acknowledgement_an_officer_whose_assignment_lacks_the_reviewer_capability_is_refused()
+    {
+        var (service, _, _, caseId) = Build(capabilities: ["FactVerifier"]);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            AcknowledgementController(service, Officer).Post(caseId, new(Guid.NewGuid(), "A reason that is long enough."), default));
     }
 
     // ---- screening adapter ------------------------------------------------------------------------------------

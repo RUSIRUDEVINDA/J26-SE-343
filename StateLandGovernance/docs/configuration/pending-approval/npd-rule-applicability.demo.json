@@ -1,0 +1,104 @@
+{
+  "profile": "demo",
+  "pendingConfirmation": true,
+  "label": "DEMO CONFIGURATION, APPLICABILITY NOT YET CONFIRMED BY MR. T. GALAPPATHTHI",
+  "note": "Proof mode only (C3_SCREENING_APPLICABILITY_PROFILE=demo). Marks as not applicable ONLY the 19 rules that have no input source in rule_input_map_after_merge_1228.md. Development assumption, pending owner confirmation. The default file stays all-apply.",
+  "rules": [
+    {
+      "code": "NPD-BUD-001",
+      "applies": false
+    },
+    {
+      "code": "NPD-CONS-001",
+      "applies": true
+    },
+    {
+      "code": "NPD-DRR-001",
+      "applies": false
+    },
+    {
+      "code": "NPD-ECO-001",
+      "applies": false
+    },
+    {
+      "code": "NPD-EVD-001",
+      "applies": true
+    },
+    {
+      "code": "NPD-FIN-001",
+      "applies": false
+    },
+    {
+      "code": "NPD-FIN-002",
+      "applies": false
+    },
+    {
+      "code": "NPD-IMP-001",
+      "applies": false
+    },
+    {
+      "code": "NPD-IMPACT-001",
+      "applies": false
+    },
+    {
+      "code": "NPD-LAND-001",
+      "applies": true
+    },
+    {
+      "code": "NPD-LOC-001",
+      "applies": true
+    },
+    {
+      "code": "NPD-ME-001",
+      "applies": false
+    },
+    {
+      "code": "NPD-POL-001",
+      "applies": false
+    },
+    {
+      "code": "NPD-RAT-001",
+      "applies": true
+    },
+    {
+      "code": "NPD-READY-001",
+      "applies": false
+    },
+    {
+      "code": "NPD-RESULT-001",
+      "applies": false
+    },
+    {
+      "code": "NPD-RISK-001",
+      "applies": false
+    },
+    {
+      "code": "NPD-SOC-001",
+      "applies": false
+    },
+    {
+      "code": "NPD-SOC-002",
+      "applies": false
+    },
+    {
+      "code": "NPD-SOC-003",
+      "applies": false
+    },
+    {
+      "code": "NPD-STK-001",
+      "applies": false
+    },
+    {
+      "code": "NPD-STK-002",
+      "applies": false
+    },
+    {
+      "code": "NPD-SUST-001",
+      "applies": false
+    },
+    {
+      "code": "NPD-SUST-002",
+      "applies": false
+    }
+  ]
+}
