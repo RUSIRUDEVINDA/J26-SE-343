@@ -68,10 +68,12 @@ public sealed class GovernedExecutionRevisionTests
     {
         var (e, external, ds) = Fixture();
         Decide(e, external, WorkflowStageDecisionOutcome.Rejected);
+        Assert.Equal(WorkflowExecutionStatus.CommissionerReview, e.Status);
+        e.ReleaseFromCommissionerReview(e.Revision, _actor, "Reviewed by the Commissioner.", _at.AddMinutes(3));
         var stage = e.Stages.Single(s => s.Definition.StageId == external.StageId);
         var previous = stage.Decision!;
         e.ReviseStageDecision(external.StageId, e.Revision, previous.Id, new(Guid.NewGuid()),
-            WorkflowStageDecisionOutcome.Approved, null, null, _actor, Auth(e), "Reviewed corrected evidence", _at.AddMinutes(3));
+            WorkflowStageDecisionOutcome.Approved, null, null, _actor, Auth(e), "Reviewed corrected evidence", _at.AddMinutes(4));
         Assert.Same(previous, Assert.Single(stage.DecisionHistory).PreviousDecision);
         Assert.Equal("Reviewed corrected evidence", stage.DecisionHistory.Single().Reason);
         Assert.Equal(WorkflowStageExecutionStatus.Ready, e.Stages.Single(s => s.Definition.StageId == ds.StageId).Status);
@@ -82,7 +84,7 @@ public sealed class GovernedExecutionRevisionTests
         Assert.Equal(e.Revision, restored.Revision);
         Assert.Equal("TEST_APPROVAL", restored.Definition.PrerequisiteGatePolicy!.Identifier);
         Assert.Empty(restored.DomainEvents);
-        restored.StartStage(ds.StageId, _actor, _at.AddMinutes(4), Auth(restored));
+        restored.StartStage(ds.StageId, _actor, _at.AddMinutes(5), Auth(restored));
     }
 
     [Theory]
@@ -92,12 +94,13 @@ public sealed class GovernedExecutionRevisionTests
     {
         var (e, external, _) = Fixture();
         Decide(e, external, WorkflowStageDecisionOutcome.Rejected);
+        e.ReleaseFromCommissionerReview(e.Revision, _actor, "Reviewed by the Commissioner.", _at.AddMinutes(3));
         var stage = e.Stages.Single(s => s.Definition.StageId == external.StageId);
         var prior = stage.Decision!;
         var revision = e.Revision;
         var error = Record.Exception(() => e.ReviseStageDecision(external.StageId, stale ? revision - 1 : revision,
             prior.Id, new(Guid.NewGuid()), WorkflowStageDecisionOutcome.Approved, null, null,
-            _actor, Auth(e, stale), "Test revision", _at.AddMinutes(3)));
+            _actor, Auth(e, stale), "Test revision", _at.AddMinutes(4)));
         if (stale) Assert.IsType<InvalidWorkflowExecutionException>(error);
         else Assert.IsType<MissingVerifiedAuthorityException>(error);
         Assert.Same(prior, stage.Decision);

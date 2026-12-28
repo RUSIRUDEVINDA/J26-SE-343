@@ -27,6 +27,10 @@ public sealed class CaseScreeningService(ILeaseCaseRepository cases, IGovernedDo
         return new(source.Snapshot?.Id ?? Guid.Empty, prepared, missing);
     }
 
+    /// <summary>Explicit empty clears; an omitted parcel restores the stored one only while no officer-confirmed link exists.</summary>
+    public static Guid? DefaultProposedParcel(Guid? requested, Guid? stored, bool hasConfirmedLink) =>
+        requested == Guid.Empty ? null : requested ?? (hasConfirmedLink ? null : stored);
+
     public async Task<CaseScreeningState> GetAsync(Guid caseId, Guid? snapshotId, Guid? parcelId, CancellationToken ct)
     {
         StoredCaseScreening? stored = null;
@@ -50,7 +54,10 @@ public sealed class CaseScreeningService(ILeaseCaseRepository cases, IGovernedDo
         }
         if (stored?.Schema != "c3-c4-v1" || stored.Assessment.ValueKind != JsonValueKind.Object) stored = null;
         // Explicit empty selection clears a persisted mock/parcel; omitted selection restores it on refresh.
-        parcelId = parcelId == Guid.Empty ? null : parcelId ?? stored?.ParcelId;
+        // A stored assessment may be for an older parcel. When an officer-confirmed link exists the stored parcel is not a proposal, so it
+        // must not be reported as a "Parcel mismatch" (found in the 2026-12-28 real-mode run after the link replaced an older assessment's parcel).
+        var hasConfirmedLink = parcelLinks is not null && await parcelLinks.GetActiveAsync(caseId, ct) is not null;
+        parcelId = DefaultProposedParcel(parcelId, stored?.ParcelId, hasConfirmedLink);
         var (leaseCase, source, prepared, missing) = await LoadAsync(caseId, snapshotId, parcelId, ct);
         var current = IsStoredCurrent(stored, source, prepared, missing);
         return new(caseId, leaseCase.Revision, source.Snapshot?.Id, source.ParcelId,
@@ -214,7 +221,7 @@ public sealed class CaseScreeningService(ILeaseCaseRepository cases, IGovernedDo
         if (link is not null)
         {
             if (parcelId is { } proposed && proposed != link.ParcelId)
-                missing.Add("The parcel selected on the page is not the officer-confirmed parcel for this case. Change the confirmed parcel first, or clear the selection.");
+                missing.Add("Parcel mismatch: The parcel proposed on the page or in an evidence review is not the officer-confirmed parcel for this case. Change the confirmed parcel first, or clear the selection.");
             parcelId = link.ParcelId;
         }
         var source = new CaseScreeningSource(caseId, leaseCase.ApplicationReference, snapshot, docDtos, parcelId, completenessBinding, factEvidence,

@@ -5,4 +5,5 @@ public sealed record InstitutionInboxItemDto(
     Guid CaseId, string CaseReference, string? LandUse, string? Extent, string? District,
     Guid StageId, string StageCode, string StageName, string Institution,
     string Status, string? Outcome, DateTime WaitingSinceUtc, double WaitingHours, DateTime? DecidedAtUtc,
-    IReadOnlyList<string> RuleIds);
+    IReadOnlyList<string> RuleIds,
+    string? LeasePeriod = null, string? Purpose = null, DateTime? DueDateUtc = null, string DueDateBasis = Commands.WorkflowInboxService.DueDateNotSet);

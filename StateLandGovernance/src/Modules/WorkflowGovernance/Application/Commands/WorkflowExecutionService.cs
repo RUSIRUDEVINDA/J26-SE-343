@@ -80,7 +80,8 @@ public sealed class WorkflowExecutionService(ILeaseCaseRepository cases, IWorkfl
         return new(caseId, e?.Id.Value, e?.WorkflowPlanId.Value, e?.Revision, e?.Status.ToString() ?? "NotActivated", missing.Count == 0,
             missing, e?.Stages.Select(StageDto).ToList() ?? new(), e?.PlanHistory.Select(h => new ExecutionPlanHistoryDto(
                 h.PreviousDefinition.WorkflowPlanId.Value, h.ReplacementDefinition.WorkflowPlanId.Value, h.ActorId, h.Reason, h.At, h.ExecutionRevision)).ToList() ?? new(), mock,
-                c.Revision, c.ActiveWorkflowPlan?.Id.Value, c.ActiveWorkflowPlan?.Revision, c.ActiveWorkflowPlan?.Status.ToString());
+                c.Revision, c.ActiveWorkflowPlan?.Id.Value, c.ActiveWorkflowPlan?.Revision, c.ActiveWorkflowPlan?.Status.ToString(),
+                ReviewDto(e?.CommissionerReview));
     }
     public async Task<WorkflowExecutionState> StartAsync(Guid caseId, StartExecutionRequest request, VerifiedAuthorityContext authority, CancellationToken ct)
     {
@@ -228,6 +229,15 @@ public sealed class WorkflowExecutionService(ILeaseCaseRepository cases, IWorkfl
             throw new InvalidOperationException("Choose Approved, ApprovedWithConditions or Rejected.");
         if (string.IsNullOrWhiteSpace(request.Reason))
             throw new InvalidOperationException("An explicit institutional decision reason is required; document references are not a reason.");
+        RejectionBasis? basis = null;
+        if (outcome == WorkflowStageDecisionOutcome.Rejected)
+        {
+            if (!Enum.TryParse<RejectionBasis>(request.RejectionBasis, true, out var parsed) || !Enum.IsDefined(parsed))
+                throw new InvalidOperationException("A rejection must say whether it is Strict or Advisory.");
+            basis = parsed;
+        }
+        else if (!string.IsNullOrWhiteSpace(request.RejectionBasis))
+            throw new InvalidOperationException("A rejection basis can only be given with a rejection.");
         // Documents are optional supporting evidence; the institutional decision is the reviewer's explicit choice.
         var normalizedDocuments = request.Documents ?? Array.Empty<DecisionDocumentBinding>();
         foreach (var binding in normalizedDocuments)
@@ -243,14 +253,27 @@ public sealed class WorkflowExecutionService(ILeaseCaseRepository cases, IWorkfl
             : request.Reason;
         if (request.PriorDecisionId is { } prior)
             e.ReviseStageDecision(new(stageId), request.ExpectedExecutionRevision, new(prior), new(Guid.NewGuid()), outcome,
-                reason, request.Conditions, actor.Authority.ActorId, InstitutionAuthority(actor), request.RevisionReason ?? "", Now);
+                reason, request.Conditions, actor.Authority.ActorId, InstitutionAuthority(actor), request.RevisionReason ?? "", Now, basis);
         else e.RecordStageDecision(new(Guid.NewGuid()), new(stageId), outcome, reason, request.Conditions,
-            actor.Authority.ActorId, Now, InstitutionAuthority(actor));
+            actor.Authority.ActorId, Now, InstitutionAuthority(actor), basis);
         await executions.SaveAsync(e, ct); await unit.CommitAsync(ct);
     }
+    /// <summary>The Land Commissioner releases a case held in review. The reason is recorded with who released it.</summary>
+    public async Task<WorkflowExecutionState> ReleaseFromCommissionerReviewAsync(Guid caseId, ReleaseCommissionerReviewRequest request, VerifiedAuthorityContext authority, CancellationToken ct)
+    {
+        authority.ToDomain().EnsureAuthorizes(authority.ActorId, "CommissionerReviewer", new(AuthorityScopeKind.LeaseCase, caseId.ToString("D")), Now);
+        var e = await executions.GetAsync(caseId, ct) ?? throw new InvalidOperationException("No execution exists.");
+        EnsureRevision(e, request.ExpectedExecutionRevision);
+        e.ReleaseFromCommissionerReview(request.ExpectedExecutionRevision, authority.ActorId, request.Reason, Now);
+        await executions.SaveAsync(e, ct); await unit.CommitAsync(ct);
+        return await GetAsync(caseId, ct);
+    }
+    private static CommissionerReviewDto? ReviewDto(CommissionerReviewRecord? r) => r == null ? null : new(r.Id, r.ProcessReference, r.IsOpen, r.StartedAt,
+        r.Referrals.Select(x => new CommissionerReferralDto(x.Id, x.ReferredAt, x.Source, x.ReferredBy, x.StageId, x.ReasonCode, x.Reason, x.EvidenceReferences)).ToArray(),
+        r.ReleasedAt, r.ReleasedBy, r.ReleaseReason);
     public static string DocumentCategory(Guid executionId, Guid stageId) => $"WorkflowApproval:{executionId:N}:{stageId:N}";
     public Task<IReadOnlyList<Guid>> RejectedCasesAsync(CancellationToken ct) => executions.RejectedCasesAsync(ct);
-    private static ExecutionDecisionDto DecisionDto(WorkflowStageDecision d) => new(d.Id.Value, d.Outcome.ToString(), d.Reason, d.Conditions.ToArray(), d.DecidingOfficerId, d.DecidedAt);
+    private static ExecutionDecisionDto DecisionDto(WorkflowStageDecision d) => new(d.Id.Value, d.Outcome.ToString(), d.Reason, d.Conditions.ToArray(), d.DecidingOfficerId, d.DecidedAt, d.RejectionBasis?.ToString());
     private static ExecutionStageDto StageDto(WorkflowStageExecution s) => new(s.Definition.StageId.Value, s.Definition.StageCode.Value,
         s.Definition.InstitutionCode.Value, s.Definition.RequiredOfficerCapability, s.Status.ToString(), s.Definition.Prerequisites.Select(p => p.Value).ToArray(),
         s.Definition.ReasonDescription, s.Decision == null ? null : DecisionDto(s.Decision),

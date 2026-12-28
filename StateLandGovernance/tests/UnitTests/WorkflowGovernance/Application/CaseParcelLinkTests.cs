@@ -412,7 +412,47 @@ public sealed class CaseParcelLinkTests
         // A different parcel from the page is a proposal only: the confirmed one still wins and the mismatch is listed.
         var other = await service.GetAsync(caseId, null, ParcelB, default);
         Assert.Equal(ParcelA, other.ParcelId);
-        Assert.Contains(other.MissingInputs, x => x.Contains("not the officer-confirmed parcel"));
+        Assert.Contains(other.MissingInputs, x => x.StartsWith("Parcel mismatch:") && x.Contains("not the officer-confirmed parcel"));
+    }
+
+    // ---- single source of truth for "this case is bound to this parcel" -------------------------------------------
+    private sealed class BoundEvidence(Guid caseId, Guid parcelId) : IScreeningEvidenceProvider
+    {
+        // What an evidence review would return: it names a case and a parcel the officer typed.
+        public Task<ScreeningEvidenceContext> ReadAsync(Guid c, Guid? p, CancellationToken ct) =>
+            Task.FromResult(new ScreeningEvidenceContext("EV:1", "{}", "{}", [], caseId, parcelId));
+    }
+    private static async Task<PreparedCaseScreening> PrepareWith(IScreeningEvidenceProvider evidence, CaseScreeningSource source)
+    {
+        using var http = new HttpClient(new MissingC1Handler());
+        return await new ConsolidatedCaseScreeningAdapter(http, Options.Create(new CaseScreeningOptions()), evidence).PrepareAsync(source, default);
+    }
+
+    [Fact]
+    public async Task Adapter_an_evidence_review_that_names_the_parcel_does_not_bind_the_case()
+    {
+        var caseId = Guid.NewGuid();
+        var prepared = await PrepareWith(new BoundEvidence(caseId, ParcelA), new CaseScreeningSource(caseId, "APP-1", null, [], ParcelA));
+        Assert.Contains(prepared.MissingInputs, x => x.StartsWith("Association required:") && x.Contains(AssociationMessage));
+    }
+
+    [Fact]
+    public async Task Adapter_only_the_confirmed_link_binds_even_when_the_evidence_review_names_the_same_parcel()
+    {
+        var caseId = Guid.NewGuid();
+        var source = new CaseScreeningSource(caseId, "APP-1", null, [], ParcelA, ConfirmedLink: new ConfirmedParcelLink(Guid.NewGuid(), ParcelA, Officer, Now));
+        var prepared = await PrepareWith(new BoundEvidence(caseId, ParcelA), source);
+        Assert.DoesNotContain(prepared.MissingInputs, x => x.Contains(AssociationMessage));
+    }
+
+    [Fact]
+    public async Task Adapter_an_evidence_review_for_another_parcel_does_not_replace_the_confirmed_link()
+    {
+        var caseId = Guid.NewGuid();
+        // The page proposed ParcelB and the evidence review also names ParcelB, but the confirmed parcel is ParcelA.
+        var source = new CaseScreeningSource(caseId, "APP-1", null, [], ParcelB, ConfirmedLink: new ConfirmedParcelLink(Guid.NewGuid(), ParcelA, Officer, Now));
+        var prepared = await PrepareWith(new BoundEvidence(caseId, ParcelB), source);
+        Assert.Contains(prepared.MissingInputs, x => x.Contains(AssociationMessage));
     }
 
     private sealed class CapturingAdapter : IConsolidatedCaseScreeningAdapter
@@ -422,5 +462,15 @@ public sealed class CaseParcelLinkTests
         { Last = source; return Task.FromResult(new PreparedCaseScreening("i", "p", null, [])); }
         public Task<JsonElement> EvaluateAsync(PreparedCaseScreening prepared, CancellationToken ct) => throw new InvalidOperationException();
         public Task EnsureCanEvaluateAsync(PreparedCaseScreening prepared, CancellationToken ct) => Task.CompletedTask;
+    }
+
+    [Fact]
+    public void A_stored_assessments_parcel_is_not_a_proposal_once_a_link_is_confirmed()
+    {
+        var stored = Guid.NewGuid(); var typed = Guid.NewGuid();
+        Assert.Equal(stored, CaseScreeningService.DefaultProposedParcel(null, stored, hasConfirmedLink: false));   // old behaviour kept without a link
+        Assert.Null(CaseScreeningService.DefaultProposedParcel(null, stored, hasConfirmedLink: true));            // no false "Parcel mismatch"
+        Assert.Equal(typed, CaseScreeningService.DefaultProposedParcel(typed, stored, hasConfirmedLink: true));   // a real proposal still reaches the mismatch check
+        Assert.Null(CaseScreeningService.DefaultProposedParcel(Guid.Empty, stored, hasConfirmedLink: false));     // explicit empty still clears
     }
 }

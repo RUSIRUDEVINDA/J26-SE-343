@@ -31,6 +31,7 @@ public static class RoutingRuleEngine
 {
     public const decimal HectaresPerAcre = 0.40468564224m;
     public const string FlagPrefix = "flag.";
+    public const string InterProvincialFlag = "flag.inter_provincial";
     public const string ModeAuto = "auto";
     public const string ModeSuggest = "suggest";
 
@@ -46,6 +47,17 @@ public static class RoutingRuleEngine
         var landUse = facts.TryGetValue("proposed_land_use", out var landUseText) ? Categories(landUseText, ruleSet.LandUseCategories) : null;
         var applicant = facts.TryGetValue("applicant_type", out var applicantText) ? Categories(applicantText, ruleSet.ApplicantCategories) : null;
         var province = CheckGeography(ruleSet.Geography, facts);
+
+        // Derived flag (development assumption, pending owner confirmation): flag.inter_provincial is true when the verified location
+        // names land in more than one province. A flag supplied as a verified fact is respected; this never overrides it. When the
+        // answer cannot be read, no flag is set, so the rule does not trigger, and the reason is shown for the skipped rule.
+        string? interProvincialUnknown = null;
+        if (!facts.ContainsKey(InterProvincialFlag))
+        {
+            var (spans, why) = DeriveInterProvincial(ruleSet.Geography, facts);
+            if (spans is { } known) facts[InterProvincialFlag] = known ? "true" : "false";
+            else interProvincialUnknown = why;
+        }
 
         var added = new Dictionary<string, List<RuleCause>>(StringComparer.OrdinalIgnoreCase);
         var replaced = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -66,7 +78,9 @@ public static class RoutingRuleEngine
             var missing = outcomes.Where(o => o.Outcome == Outcome.Unavailable).Select(o => o.Key).ToList();
             if (missing.Count > 0)
             {
-                skipped.Add(new(rule.Id, $"Not evaluated for this case: no usable value for {string.Join(", ", missing)}.", false));
+                skipped.Add(new(rule.Id, interProvincialUnknown is not null && missing.Contains(InterProvincialFlag)
+                    ? $"Not evaluated for this case: it is not known whether the land spans more than one province ({interProvincialUnknown}). The Provincial Land Commissioner stage is kept."
+                    : $"Not evaluated for this case: no usable value for {string.Join(", ", missing)}.", false));
                 continue;
             }
             if (string.Equals(rule.Mode, ModeSuggest, StringComparison.OrdinalIgnoreCase))
@@ -143,6 +157,54 @@ public static class RoutingRuleEngine
         return detected.Any(category => wanted.Contains(category, StringComparer.OrdinalIgnoreCase)) ? Outcome.True : Outcome.False;
     }
 
+    private static IEnumerable<string> SplitNames(string text) => text.Replace(" and ", ",", StringComparison.OrdinalIgnoreCase).Split(LocationSeparators,
+        StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    private static bool IsMultiValued(string? text) => text is not null && SplitNames(text).Skip(1).Any();
+
+    private static readonly char[] LocationSeparators = [',', ';', '/', '&', '|'];
+
+    /// <summary>
+    /// Whether the verified location names land in more than one province. Development assumption, pending owner confirmation:
+    /// the verified district and Divisional Secretariat division facts list several names (separated by comma, semicolon, slash,
+    /// ampersand or "and") when the land spans several areas, and every name is looked up in the administrative-divisions reference.
+    /// Returns null, with the reason, when the answer cannot be read: no reference, no district, or a name the reference does not know.
+    /// Nothing is guessed and nothing is fuzzy-matched. The confirmed parcel is not used here: plan generation has no parcel data.
+    /// </summary>
+    public static (bool? Spans, string Why) DeriveInterProvincial(RoutingGeography? geography, IReadOnlyDictionary<string, string> facts)
+    {
+        if (geography is null || geography.DistrictProvince.Count == 0)
+            return (null, "no administrative-divisions reference is available");
+        if (!facts.TryGetValue("district", out var districtText) || string.IsNullOrWhiteSpace(districtText))
+            return (null, "no verified district");
+        var provinces = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var name in SplitNames(districtText))
+        {
+            string? found = null;
+            foreach (var entry in geography.DistrictProvince)
+            {
+                var candidates = new[] { entry.Key }.Concat(geography.DistrictAliases is not null && geography.DistrictAliases.TryGetValue(entry.Key, out var aliases) ? aliases : []);
+                if (candidates.Any(candidate => SameAdministrative(name, candidate))) { found = entry.Value; break; }
+            }
+            if (found is null) return (null, $"the district '{name}' is not in the administrative-divisions reference");
+            provinces.Add(found);
+        }
+        if (provinces.Count == 0) return (null, "no verified district");
+        if (geography.DsDivisions is { Count: > 0 } divisions && facts.TryGetValue("divisional_secretariat_division", out var dsText) && !string.IsNullOrWhiteSpace(dsText))
+        {
+            foreach (var name in SplitNames(dsText))
+            {
+                var matches = divisions.Where(d => new[] { d.Name }.Concat(d.Aliases).Any(candidate => SameAdministrative(name, candidate)))
+                    .Select(d => geography.DistrictProvince.TryGetValue(d.District, out var province) ? province : null).Where(p => p is not null).Select(p => p!)
+                    .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                if (matches.Count == 0) return (null, $"the Divisional Secretariat division '{name}' is not in the administrative-divisions reference");
+                if (matches.Any(provinces.Contains)) continue;
+                if (matches.Count == 1) provinces.Add(matches[0]);
+                else return (null, $"the Divisional Secretariat division '{name}' exists in more than one province");
+            }
+        }
+        return (provinces.Count > 1, provinces.Count > 1 ? $"land in {string.Join(" and ", provinces.OrderBy(p => p, StringComparer.Ordinal))} provinces" : "all verified areas are in one province");
+    }
+
     /// <summary>
     /// The verified district, Divisional Secretariat division and (when it exists) province must agree. This blocks only
     /// when the file knows the division and the facts say it is somewhere else; an unknown name is simply not checked.
@@ -150,6 +212,10 @@ public static class RoutingRuleEngine
     private static string? CheckGeography(RoutingGeography? geography, IReadOnlyDictionary<string, string> facts)
     {
         facts.TryGetValue("district", out var districtText);
+        // Several named areas mean the land spans areas (see DeriveInterProvincial). One district, one DS division and one province
+        // cannot disagree then, so the single-area agreement check is not applied.
+        facts.TryGetValue("divisional_secretariat_division", out var dsNames);
+        if (IsMultiValued(districtText) || IsMultiValued(dsNames)) return null;
         string? province = null, canonicalDistrict = null;
         if (geography is not null && districtText is not null)
         {
