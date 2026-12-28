@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Net;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -29,6 +30,16 @@ public sealed class CaseEvidenceReviewController(IServiceProvider services) : Co
     [HttpPost]
     public Task<IActionResult> Post(Guid caseId, Guid parcelId, CaseEvidenceReviewInput input, CancellationToken ct) => Execute(caseId, async (store, actor) =>
     {
+        // A review counts only for the parcel Component 3 holds as confirmed. Unknown is not confirmed.
+        var confirmed = await ConfirmedCaseParcel.ReadAsync(services, HttpContext.Request.Headers.Authorization, caseId, ct);
+        if (confirmed.Status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            return StatusCode(StatusCodes.Status403Forbidden);
+        if (confirmed.Status != HttpStatusCode.OK)
+            return Problem(statusCode: 503, title: "The confirmed parcel could not be read. Nothing was saved.");
+        if (confirmed.ParcelId is null)
+            return Conflict(new { message = "Confirm the parcel for this case on the case page first." });
+        if (confirmed.ParcelId != parcelId)
+            return Conflict(new { message = "This is not the confirmed parcel for this case. Nothing was saved." });
         var review = await store.AppendAsync(caseId, parcelId, actor, input, ct);
         return Ok(new { review, missing = CaseEvidenceReviewRules.Missing(review.Input) });
     });
