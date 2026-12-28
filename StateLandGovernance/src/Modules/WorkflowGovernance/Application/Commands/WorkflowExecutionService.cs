@@ -123,6 +123,7 @@ public sealed class WorkflowExecutionService(ILeaseCaseRepository cases, IWorkfl
         var reason = decision.Conditions.Count == 0 ? decision.Reason : $"{decision.Reason} Conditions recorded for the Commissioner (not applied automatically): {string.Join(" | ", decision.Conditions)}";
         var evidence = new List<string> { $"assessment:{decision.AssessmentId:D}" };
         evidence.AddRange(decision.RuleCodes.Select(c => $"rule:{c}"));
+        evidence.AddRange((decision.NotAssessed ?? []).Select(n => $"not-assessed:{(n.Length > 200 ? n[..200] : n)}"));
         evidence.AddRange(decision.Conditions.Select(c => $"condition:{(c.Length > 200 ? c[..200] : c)}"));
         if (decision.ApplicabilityPendingConfirmation) evidence.Add("applicability:pending-confirmation-by-T.Galappaththi");
         execution.ReferToCommissionerReview(CommissionerReferralSources.ScreeningDecision, $"system:screening-decision:{decision.AssessmentId:D}", correlation, null,

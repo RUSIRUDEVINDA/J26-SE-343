@@ -12,12 +12,12 @@ export function acknowledgementReasonProblem(reason: string): string | null {
 }
 
 export type DecisionView = { kind: ScreeningDecision["kind"]; title: string; tone: "success" | "warning" | "danger";
-  who: string; reason: string; missing: string[]; conditions: string[]; confirmedOutsideScreening: string[] };
+  who: string; reason: string; missing: string[]; conditions: string[]; confirmedOutsideScreening: string[]; notAssessed: string[] };
 
 /** What the officer is told, for each decision C3 can make. The text is C3's own; reasons come straight from the server. */
 export function decisionView(decision: ScreeningDecision | null | undefined): DecisionView | null {
   if (!decision) return null;
-  const common = { reason: decision.reason, missing: decision.missingRuleInputs ?? [], conditions: decision.conditions ?? [], confirmedOutsideScreening: decision.confirmedOutsideScreening ?? [], kind: decision.kind };
+  const common = { reason: decision.reason, missing: decision.missingRuleInputs ?? [], conditions: decision.conditions ?? [], confirmedOutsideScreening: decision.confirmedOutsideScreening ?? [], notAssessed: decision.notAssessed ?? [], kind: decision.kind };
   switch (decision.kind) {
     case "Cleared": return { ...common, title: "Cleared: the workflow can continue", tone: "success", who: "No further screening action is needed." };
     case "NeedsMoreInformation": return { ...common, title: "More information is needed", tone: "warning",

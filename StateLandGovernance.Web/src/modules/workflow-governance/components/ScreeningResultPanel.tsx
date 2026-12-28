@@ -91,6 +91,7 @@ export function ScreeningResultPanel(props: ScreeningResultPanelProps) {
   const groups = groupMissingInputs(state?.missingInputs);
   const assessment = state?.latestAssessment?.assessment;
   const activeTab = tabs.find((candidate) => candidate.id === tab) ?? tabs[0];
+  const notAssessedByItem = new Map((state?.decision?.notAssessed ?? []).map((line) => { const at = line.indexOf(": "); return at < 0 ? [line, line] as const : [line.slice(0, at), line.slice(at + 2)] as const; }));
   const findings = (assessment?.consolidatedFindings ?? []).filter((finding) => !activeTab.dimension || finding.dimension === activeTab.dimension);
   const canRun = Boolean(state?.verifiedFactSnapshotId) && !running && !loading;
 
@@ -235,11 +236,11 @@ export function ScreeningResultPanel(props: ScreeningResultPanelProps) {
                     <li key={`${finding.itemName}-${index}`}>
                       <div className={styles.findingHeading}>
                         <strong>{finding.itemName}</strong>
-                        <StatusBadge tone={finding.isBlocking ? "danger" : finding.requiresHumanReview ? "warning" : "neutral"}>
-                          {finding.isBlocking ? "Blocking" : finding.status === "InsufficientInformation" ? "Missing information" : finding.requiresHumanReview ? "Needs review" : finding.status}
+                        <StatusBadge tone={notAssessedByItem.has(finding.itemName) ? "warning" : finding.isBlocking ? "danger" : finding.requiresHumanReview ? "warning" : "neutral"}>
+                          {notAssessedByItem.has(finding.itemName) ? "Not assessed" : finding.isBlocking ? "Blocking" : finding.status === "InsufficientInformation" ? "Missing information" : finding.requiresHumanReview ? "Needs review" : finding.status}
                         </StatusBadge>
                       </div>
-                      <p>{finding.details}</p>
+                      <p>{notAssessedByItem.get(finding.itemName) ?? finding.details}</p>
                       {(finding.sourceAuthorityOrRule || finding.evidenceReference) && (
                         <small>{[finding.sourceAuthorityOrRule, finding.evidenceReference].filter(Boolean).join(" · ")}</small>
                       )}

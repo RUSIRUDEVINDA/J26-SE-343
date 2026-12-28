@@ -27,6 +27,8 @@ export interface ScreeningDecision {
   ruleCodes: string[];
   /** Items C4 lists but another office confirms (eligibility, allocation route). Shown to the officer; they do not hold the case. */
   confirmedOutsideScreening?: string[] | null;
+  /** C4 checks that returned "Clear" only because C3 had no input for them. Shown as "Not assessed", never as satisfied. */
+  notAssessed?: string[] | null;
   applicabilityPendingConfirmation: boolean;
 }
 export interface CaseScreeningState {
