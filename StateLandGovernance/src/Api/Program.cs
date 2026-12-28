@@ -322,9 +322,10 @@ builder.Services.AddScoped<
 >();
 
 builder.Services.AddScoped<PortalResearchEvidence>();
+builder.Services.AddScoped<C1ResearchScreeningEvidence>();
 builder.Services.AddScoped<
     StateLandGovernance.WorkflowGovernance.Application.Interfaces.IScreeningEvidenceProvider,
-    C1ResearchScreeningEvidence
+    OfficerReviewedScreeningEvidence
 >();
 
 builder.Services.AddScoped<

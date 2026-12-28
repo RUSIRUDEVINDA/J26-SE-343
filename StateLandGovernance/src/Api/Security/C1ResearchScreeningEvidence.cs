@@ -59,7 +59,7 @@ public sealed class C1ResearchScreeningEvidence(
             return await fallback.ReadAsync(caseId, parcelId, cancellationToken);
 
         C1ParcelFindings findings;
-        try { findings = await ReadParcelAsync(parcelId.Value, cancellationToken); }
+        try { findings = await ReadParcelAsync(services, parcelId.Value, cancellationToken); }
         catch (Exception e) when (e is DbException or InvalidOperationException)
         {
             return new ScreeningEvidenceContext(null, null, null,
@@ -93,7 +93,7 @@ public sealed class C1ResearchScreeningEvidence(
         return await JsonSerializer.DeserializeAsync<ResearchSeed>(stream, new JsonSerializerOptions(JsonSerializerDefaults.Web), ct);
     }
 
-    private async Task<C1ParcelFindings> ReadParcelAsync(Guid parcelId, CancellationToken ct)
+    internal static async Task<C1ParcelFindings> ReadParcelAsync(IServiceProvider services, Guid parcelId, CancellationToken ct)
     {
         var db = services.GetService<LandIntelligenceDbContext>()
                  ?? throw new InvalidOperationException("Component 1 storage is not configured.");
