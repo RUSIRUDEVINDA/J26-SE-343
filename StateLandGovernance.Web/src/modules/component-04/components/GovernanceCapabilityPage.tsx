@@ -276,6 +276,7 @@ function AnomalyView({ demo }: { demo: boolean }) {
 function ScreeningView({ demo }: { demo: boolean }) {
   const [presetKey, setPresetKey] = useState<ProposalPresetKey>("proposal-1");
   const [inputJson, setInputJson] = useState(() => getScreeningPresetJson("proposal-1"));
+  const [executionId, setExecutionId] = useState("");
   const [pending, setPending] = useState(false);
   const [result, setResult] = useState<EarlyScreeningResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -297,7 +298,7 @@ function ScreeningView({ demo }: { demo: boolean }) {
       const parsed = parseEarlyScreeningSeedInput(JSON.parse(inputJson));
       const res = await screenEarlyGovernance({
         assessmentId: crypto.randomUUID(),
-        workflowRunId: crypto.randomUUID(),
+        workflowRunId: executionId.trim() || crypto.randomUUID(),
         caseId: parsed.caseId,
         inputVersion: parsed.inputVersion,
         indicators: parsed.indicators
@@ -323,6 +324,12 @@ function ScreeningView({ demo }: { demo: boolean }) {
         <>
           <ProposalPresetSelector selected={presetKey} onSelect={selectPreset} disabled={pending} />
           <form onSubmit={handleScreen}>
+            <div className={styles.field}>
+              <label htmlFor="screening-execution-id">Workflow execution id (optional)</label>
+              <input id="screening-execution-id" value={executionId} disabled={pending} onChange={e => setExecutionId(e.target.value)}
+                pattern="\s*[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\s*" />
+              <p className={styles.muted}>Without it, a referral from this screening cannot be matched to a workflow case.</p>
+            </div>
             <div className={styles.field}>
               <label htmlFor="screening-input-json">Screening Evidence JSON</label>
               <textarea

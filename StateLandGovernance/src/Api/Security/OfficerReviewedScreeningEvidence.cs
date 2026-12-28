@@ -12,6 +12,7 @@ namespace StateLandGovernance.Api.Security;
 /// <summary>
 /// Screening evidence from the assigned officer's recorded review, with parcel overlap and competing
 /// requests read from Component 1. Without a review, the earlier research providers apply unchanged.
+/// A review never binds a case to a parcel: that is Component 3's confirmed link.
 /// </summary>
 public sealed class OfficerReviewedScreeningEvidence(C1ResearchScreeningEvidence fallback, IServiceProvider services) : IScreeningEvidenceProvider
 {
@@ -55,7 +56,7 @@ public sealed class OfficerReviewedScreeningEvidence(C1ResearchScreeningEvidence
             input.AdjacentLeases.Items ?? [], input.SpatialConstraints.Items ?? []);
         return new ScreeningEvidenceContext($"OFFICER-REVIEW:{review.Revision}:{review.Sha256}",
             JsonSerializer.Serialize(governance, CaseScreeningService.JsonOptions),
-            JsonSerializer.Serialize(spatial, CaseScreeningService.JsonOptions), [], review.CaseId, review.ParcelId);
+            JsonSerializer.Serialize(spatial, CaseScreeningService.JsonOptions), []);
     }
 
     private static ScreeningEvidenceContext Unavailable(string reason) => new(null, null, null, [reason]);

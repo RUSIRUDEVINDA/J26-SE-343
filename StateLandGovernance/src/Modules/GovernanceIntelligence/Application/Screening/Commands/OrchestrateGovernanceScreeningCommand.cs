@@ -237,8 +237,10 @@ public sealed class OrchestrateGovernanceScreeningCommandHandler
             : _complianceEngine.EvaluateNpd(input.DevelopmentRegulatoryInput != null
                 ? StateLandGovernance.GovernanceIntelligence.Application.DTOs.ProposalComplianceInputMapper.Map(input.DevelopmentRegulatoryInput, strictDemonstrationInput:true)
                 : new ProposalComplianceInput(input.CaseId,
-                Location: new(input.Province, input.District, input.DivisionalSecretariat, input.SpatialEvidence?.GramaNiladhariDivision, null),
-                LandRequirement: new(RequiresLand: true, ExtentHectares: input.ExtentHectares),
+                Location: new(input.Province, input.District, input.DivisionalSecretariat, input.SpatialEvidence?.GramaNiladhariDivision, input.LocationDescription),
+                LandRequirement: new(RequiresLand: true, ExtentHectares: input.ExtentHectares,
+                    LandType: input.LandType, AllocationDetails: input.AllocationDetails),
+                PolicyAlignment: input.PolicyAlignmentExplanation is null ? null : new(null, input.PolicyAlignmentExplanation),
                 Budget: new(SubmittedProjectBudget: input.InvestmentAmount, CostComponents: null),
                 EvidenceReferences: input.DocumentReferences?.Select(d => new EvidenceReferenceInput(d.DocumentType, d.StorageReference, EvidenceStatus.Provided)).ToList()),
                 effectivePolicy.Rules, evaluationTimestamp);
@@ -547,7 +549,8 @@ public sealed class OrchestrateGovernanceScreeningCommandHandler
         bool recommendReferral = domainResult.OverallStatus == EarlyGovernanceScreeningStatus.ReviewRequired;
         string? referralReason = recommendReferral ? "Early governance indicators flagged verified concerns requiring administrative review." : null;
 
-        var workflowRunId = Guid.NewGuid();
+        // Component 3 matches a referral to its case by this id; a random one only identifies the assessment run.
+        var workflowRunId = input.WorkflowRunId is { } executionId && executionId != Guid.Empty ? executionId : Guid.NewGuid();
         EarlyGovernanceReferralIntentDto? referralIntent = null;
         if (recommendReferral)
         {
