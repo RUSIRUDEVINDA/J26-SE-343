@@ -24,6 +24,8 @@ export interface CaseScreeningState {
   isCurrent: boolean;
   isDevelopmentSpatialMock?: boolean;
   spatialProvenanceLabel?: string;
+  /** True only when an officer has confirmed this parcel for the case. A parcel from the page is only a proposal. */
+  parcelConfirmed?: boolean;
   missingInputs: string[];
   latestAssessment?: { caseId: string; snapshotId: string; parcelId?: string; inputFingerprint: string;
     policyFingerprint: string; assessment: ConsolidatedAssessment };

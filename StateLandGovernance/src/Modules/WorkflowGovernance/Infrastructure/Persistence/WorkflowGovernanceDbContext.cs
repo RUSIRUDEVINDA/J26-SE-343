@@ -33,6 +33,8 @@ public class WorkflowGovernanceDbContext : DbContext
 
     public DbSet<CaseAssignmentEntity> CaseAssignments => Set<CaseAssignmentEntity>();
     public DbSet<IntakeJurisdictionPolicyEntity> IntakeJurisdictionPolicies => Set<IntakeJurisdictionPolicyEntity>();
+    public DbSet<CaseParcelLinkEntity> CaseParcelLinks => Set<CaseParcelLinkEntity>();
+    public DbSet<CaseParcelLinkEventEntity> CaseParcelLinkEvents => Set<CaseParcelLinkEventEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -45,6 +47,10 @@ public class WorkflowGovernanceDbContext : DbContext
         ChangeTracker.DetectChanges();
         if (ChangeTracker.Entries<IntakeJurisdictionPolicyEntity>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Jurisdiction policies are append-only. Publish a new version.");
+        if (ChangeTracker.Entries<CaseParcelLinkEventEntity>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
+            throw new InvalidOperationException("Parcel link audit events are append-only.");
+        if (ChangeTracker.Entries<CaseParcelLinkEntity>().Any(x => x.State == EntityState.Deleted))
+            throw new InvalidOperationException("Parcel links are never deleted. Revoke the link instead.");
         if (ChangeTracker.Entries<InstitutionalRoutingConfigEntity>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Routing definitions are append-only. Publish a new version.");
         if (ChangeTracker.Entries<CompletenessDefinitionEntity>().Any(x =>

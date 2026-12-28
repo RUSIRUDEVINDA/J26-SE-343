@@ -15,6 +15,8 @@ public static class WorkflowPolicies
     public const string Officer = "WorkflowGovernance.Officer";
     public const string Institution = "WorkflowGovernance.Institution";
     public const string Applicant = "WorkflowGovernance.Applicant";
+    /// <summary>Officer roles only. The assignment to the specific case is checked inside the parcel-link service.</summary>
+    public const string AssignedOfficer = "WorkflowGovernance.AssignedOfficer";
 
     public static readonly string[] OfficerRoles = ["Officer", "ComplianceOfficer", "LandOfficer"];
 
@@ -27,6 +29,7 @@ public static class WorkflowPolicies
             {
                 (Authenticated, WorkflowAccess.Authenticated), (Officer, WorkflowAccess.Officer),
                 (Institution, WorkflowAccess.Institution), (Applicant, WorkflowAccess.Applicant),
+                (AssignedOfficer, WorkflowAccess.AssignedOfficer),
             })
                 o.AddPolicy(name, p => p.AddRequirements(new WorkflowAccessRequirement(kind)));
         });
@@ -34,7 +37,7 @@ public static class WorkflowPolicies
     }
 }
 
-public enum WorkflowAccess { Authenticated, Officer, Institution, Applicant }
+public enum WorkflowAccess { Authenticated, Officer, Institution, Applicant, AssignedOfficer }
 
 public sealed record WorkflowAccessRequirement(WorkflowAccess Kind) : IAuthorizationRequirement;
 
@@ -52,6 +55,7 @@ public sealed class WorkflowAccessHandler(IOptions<IdentityOptions> options)
         {
             WorkflowAccess.Authenticated => true,
             WorkflowAccess.Officer => WorkflowPolicies.OfficerRoles.Any(user.IsInRole),
+            WorkflowAccess.AssignedOfficer => WorkflowPolicies.OfficerRoles.Any(user.IsInRole),
             WorkflowAccess.Institution => !string.IsNullOrWhiteSpace(user.FindFirst("institution")?.Value),
             WorkflowAccess.Applicant => user.IsInRole("Applicant"),
             _ => false,

@@ -142,6 +142,121 @@ namespace StateLandGovernance.WorkflowGovernance.Infrastructure.Persistence.Migr
                     b.ToTable("case_assignments", "workflow_governance");
                 });
 
+            modelBuilder.Entity("StateLandGovernance.WorkflowGovernance.Infrastructure.Persistence.Entities.CaseParcelLinkEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CaseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("case_id");
+
+                    b.Property<DateTime>("ConfirmedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("confirmed_at_utc");
+
+                    b.Property<Guid>("ConfirmedByActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("confirmed_by_actor_id");
+
+                    b.Property<Guid>("ParcelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("parcel_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("reason");
+
+                    b.Property<DateTime?>("RevokedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("revoked_at_utc");
+
+                    b.Property<Guid?>("RevokedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("revoked_by");
+
+                    b.Property<int>("RowVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("row_version");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("source");
+
+                    b.Property<Guid?>("SupersedesLinkId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("supersedes_link_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CaseId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_case_parcel_links_one_active_per_case")
+                        .HasFilter("revoked_at_utc IS NULL");
+
+                    b.HasIndex("CaseId", "RowVersion")
+                        .IsUnique()
+                        .HasDatabaseName("ux_case_parcel_links_case_row_version");
+
+                    b.ToTable("case_parcel_links", "workflow_governance");
+                });
+
+            modelBuilder.Entity("StateLandGovernance.WorkflowGovernance.Infrastructure.Persistence.Entities.CaseParcelLinkEventEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<Guid>("CaseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("case_id");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("event_type");
+
+                    b.Property<Guid>("LinkId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("link_id");
+
+                    b.Property<DateTime>("OccurredAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at_utc");
+
+                    b.Property<Guid?>("ParcelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("parcel_id");
+
+                    b.Property<Guid?>("PreviousParcelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("previous_parcel_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("reason");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CaseId", "OccurredAtUtc");
+
+                    b.ToTable("case_parcel_link_events", "workflow_governance");
+                });
+
             modelBuilder.Entity("StateLandGovernance.WorkflowGovernance.Infrastructure.Persistence.Entities.CompletenessDefinitionEntity", b =>
                 {
                     b.Property<string>("Kind")
@@ -1114,6 +1229,24 @@ namespace StateLandGovernance.WorkflowGovernance.Infrastructure.Persistence.Migr
                 });
 
             modelBuilder.Entity("StateLandGovernance.WorkflowGovernance.Infrastructure.Persistence.Entities.CaseAssignmentEntity", b =>
+                {
+                    b.HasOne("StateLandGovernance.WorkflowGovernance.Infrastructure.Persistence.Entities.LeaseCaseEntity", null)
+                        .WithMany()
+                        .HasForeignKey("CaseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("StateLandGovernance.WorkflowGovernance.Infrastructure.Persistence.Entities.CaseParcelLinkEntity", b =>
+                {
+                    b.HasOne("StateLandGovernance.WorkflowGovernance.Infrastructure.Persistence.Entities.LeaseCaseEntity", null)
+                        .WithMany()
+                        .HasForeignKey("CaseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("StateLandGovernance.WorkflowGovernance.Infrastructure.Persistence.Entities.CaseParcelLinkEventEntity", b =>
                 {
                     b.HasOne("StateLandGovernance.WorkflowGovernance.Infrastructure.Persistence.Entities.LeaseCaseEntity", null)
                         .WithMany()

@@ -286,7 +286,8 @@ test("The case page no longer uses the mock result or a browser-stored pass", ()
 
 test("The case page reads and runs the real screening, and the demo button follows the flag", () => {
   assert.match(pageSource, /import \{ ScreeningResultPanel \} from "@\/modules\/workflow-governance\/components\/ScreeningResultPanel"/);
-  assert.match(pageSource, /getCaseScreening\(caseId\)/);
+  // The optional ?parcelId= (validated) is passed as the third argument; with none it is undefined.
+  assert.match(pageSource, /getCaseScreening\(caseId, undefined, screeningParcelId\)/);
   assert.match(pageSource, /runScreeningWithBlockFallback\(screeningState, \{ run: runCaseScreening, get: getCaseScreening \}\)/);
   assert.match(pageSource, /const screeningPassed = screeningCanContinue\(screeningState\) \|\| demoContinue/);
   assert.match(pageSource, /showDemoContinue=\{isDemoScreeningBypassEnabled\(\)\}/);

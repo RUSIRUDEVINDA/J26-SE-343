@@ -4,6 +4,16 @@
 .header p { margin:0; color:var(--color-muted); }
 .muted { margin:0; color:var(--color-muted); font-size:13px; }
 .notice { margin:0; padding:.6rem .8rem; border-left:4px solid #d49a29; background:#fff8e9; color:#4a3a12; border-radius:4px; }
+.progress { margin:0; padding:.6rem .8rem; border-left:4px solid #2563eb; background:#eff6ff; color:#1e3a8a; border-radius:4px; font-weight:600; }
+.parcelForm { display:grid; gap:.4rem; padding:.7rem .85rem; border:1px solid #e2e8f0; border-radius:10px; background:#f8fafc; }
+.parcelForm label { font-weight:600; font-size:.9rem; }
+.parcelRow { display:flex; gap:.6rem; flex-wrap:wrap; align-items:center; }
+.parcelRow input { flex:1 1 20rem; min-width:14rem; padding:.45rem .6rem; border:1px solid #cbd5e1; border-radius:8px; font:inherit; }
+.parcelError { color:#7a271a; }
+.parcelForm textarea { padding:.45rem .6rem; border:1px solid #cbd5e1; border-radius:8px; font:inherit; resize:vertical; }
+.parcelLink { display:grid; gap:.3rem; padding:.7rem .85rem; border:1px solid #bbf7d0; border-radius:10px; background:#f0fdf4; }
+.parcelLink p { margin:0; }
+.mono { margin:0; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:.85rem; overflow-wrap:anywhere; }
 .error { margin:0; padding:.6rem .8rem; border-left:4px solid #b42318; background:#fef3f2; color:#7a271a; border-radius:4px; }
 .demoBanner { padding:.6rem .8rem; border:1px dashed #6b7280; background:#f8fafc; color:#334155; border-radius:8px; font-size:13.5px; }
 .result { padding:1rem 1.1rem; border-radius:12px; border:1px solid #e2e8f0; background:#f8fafc; }
