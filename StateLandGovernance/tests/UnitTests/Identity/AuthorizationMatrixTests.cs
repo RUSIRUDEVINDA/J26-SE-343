@@ -100,7 +100,18 @@ public sealed class AuthorizationMatrixTests
     public void Parcel_link_endpoints_are_all_behind_the_assigned_officer_policy()
     {
         var actions = Actions().Where(a => a.Controller == typeof(CaseParcelLinkController)).ToList();
-        Assert.Equal(3, actions.Count);
+        Assert.Equal(4, actions.Count);   // GET, PUT, DELETE and POST not-covered (added 2026-12-28)
+        foreach (var (c, m) in actions)
+            Assert.Contains(AuthData(c, m), d => d.Policy == WorkflowPolicies.AssignedOfficer);
+    }
+
+    [Fact]
+    public void Extent_acknowledgement_is_behind_the_assigned_officer_policy()
+    {
+        // Reviewed 2026-12-28: POST .../screening/extent-acknowledgement lives in its own controller with the same AssignedOfficer policy as
+        // the parcel link, and the handler checks the assignment to the case (not any officer). Development assumption, pending owner confirmation.
+        var actions = Actions().Where(a => a.Controller == typeof(CaseExtentAcknowledgementController)).ToList();
+        Assert.Single(actions);
         foreach (var (c, m) in actions)
             Assert.Contains(AuthData(c, m), d => d.Policy == WorkflowPolicies.AssignedOfficer);
     }

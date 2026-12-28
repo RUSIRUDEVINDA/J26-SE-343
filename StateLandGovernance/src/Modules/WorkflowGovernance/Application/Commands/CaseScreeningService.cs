@@ -6,6 +6,7 @@ using StateLandGovernance.WorkflowGovernance.Application.DTOs;
 using StateLandGovernance.WorkflowGovernance.Application.Exceptions;
 using StateLandGovernance.WorkflowGovernance.Application.Interfaces;
 using StateLandGovernance.WorkflowGovernance.Application.Mappings;
+using StateLandGovernance.WorkflowGovernance.Application.Screening;
 using StateLandGovernance.WorkflowGovernance.Domain.DocumentAnalysis;
 using StateLandGovernance.WorkflowGovernance.Domain.DocumentCompleteness;
 using StateLandGovernance.WorkflowGovernance.Domain.LeaseCases;
@@ -17,9 +18,11 @@ public sealed class CaseScreeningService(ILeaseCaseRepository cases, IGovernedDo
     ICommandHandler<RequestScreeningCommand, ScreeningResultDto> requestHandler,
     ICommandHandler<RecordScreeningResultCommand, ScreeningResultDto> recordHandler,
     IScreeningInputRefresh? inputRefresh = null, ICorrectionRepository? screeningRecords = null,
-    ICaseParcelLinkReader? parcelLinks = null) : ICaseScreeningReadiness
+    ICaseParcelLinkReader? parcelLinks = null, IWorkflowExecutionStore? executions = null,
+    IWorkflowGovernanceUnitOfWork? unit = null, Screening.ScreeningRuleApplicability? applicability = null) : ICaseScreeningReadiness
 {
     public static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    public const string ExtentAcknowledgementPurpose = "ProposalParcelExtentAcknowledgement";
 
     public async Task<ScreeningInputRevision> ReadInputRevisionAsync(Guid caseId, Guid snapshotId, Guid? parcelId, CancellationToken ct)
     {
@@ -56,15 +59,43 @@ public sealed class CaseScreeningService(ILeaseCaseRepository cases, IGovernedDo
         // Explicit empty selection clears a persisted mock/parcel; omitted selection restores it on refresh.
         // A stored assessment may be for an older parcel. When an officer-confirmed link exists the stored parcel is not a proposal, so it
         // must not be reported as a "Parcel mismatch" (found in the 2026-12-28 real-mode run after the link replaced an older assessment's parcel).
-        var hasConfirmedLink = parcelLinks is not null && await parcelLinks.GetActiveAsync(caseId, ct) is not null;
+        var hasConfirmedLink = parcelLinks is not null && await parcelLinks.GetActiveAsync(caseId, ct) is { IsNotCovered: false };
         parcelId = DefaultProposedParcel(parcelId, stored?.ParcelId, hasConfirmedLink);
         var (leaseCase, source, prepared, missing) = await LoadAsync(caseId, snapshotId, parcelId, ct);
         var current = IsStoredCurrent(stored, source, prepared, missing);
+        // A stale result is never turned into a decision. Rules that lack input keep activation blocked and are listed for the officer.
+        var decision = current && stored is not null ? ScreeningDecisionMapper.Decide(stored.Assessment, applicability ?? ScreeningRuleApplicability.AllApply) : null;
+        var stateMissing = decision?.Kind == ScreeningDecisionKinds.NeedsMoreInformation ? missing.Concat(decision.MissingRuleInputs).ToList() : missing;
         return new(caseId, leaseCase.Revision, source.Snapshot?.Id, source.ParcelId,
             missing.Count > 0 ? "BlockedIncomplete" : stored is null
                 ? leaseCase.LatestScreening?.Outcome == StateLandGovernance.WorkflowGovernance.Domain.Screening.ScreeningOutcome.Pending ? "Pending" : "ReadyForScreening"
                 : current ? "Assessed" : "Stale",
-            current, missing, stored, prepared.IsDevelopmentSpatialMock, prepared.SpatialProvenanceLabel, source.ConfirmedLink is not null);
+            current, stateMissing, stored, prepared.IsDevelopmentSpatialMock, prepared.SpatialProvenanceLabel, source.ConfirmedLink is not null,
+            prepared.Notes, prepared.ExtentAcknowledgementRequired, decision,
+            (applicability ?? ScreeningRuleApplicability.AllApply).Profile, (applicability ?? ScreeningRuleApplicability.AllApply).Label);
+    }
+
+    /// <summary>
+    /// An officer acknowledges that the proposal's extent differs from the confirmed parcel's by more than the tolerance.
+    /// Stored as a new, never-edited record (who, when, reason) bound by digest to the snapshot, parcel and both extents,
+    /// so a changed fact or parcel makes it stale automatically. Development assumption, pending owner confirmation.
+    /// </summary>
+    public async Task<CaseScreeningState> AcknowledgeExtentAsync(Guid caseId, AcknowledgeExtentRequest request, Guid officerId, CancellationToken ct)
+    {
+        if (officerId == Guid.Empty) throw new UnauthorizedAccessException("An authenticated officer identity is required.");
+        if (screeningRecords == null || unit == null) throw new InvalidOperationException("Durable C3 screening record storage is unavailable.");
+        var reason = request.Reason?.Trim() ?? "";
+        if (reason.Length is < 10 or > 500 || reason.Any(char.IsControl))
+            throw new ArgumentException("A reason of 10 to 500 characters is required.");
+        var (_, _, prepared, _) = await LoadAsync(caseId, request.VerifiedFactSnapshotId, request.ParcelId, ct);
+        if (!prepared.ExtentAcknowledgementRequired || prepared.ExtentDigest is null)
+            throw new InvalidOperationException("There is no extent difference to acknowledge for this case, verified snapshot and confirmed parcel.");
+        var at = DateTime.UtcNow;
+        await screeningRecords.SaveAsync(new CorrectionRecord { Id = Guid.NewGuid(), LeaseCaseId = caseId, Purpose = ExtentAcknowledgementPurpose,
+            RequestedBy = officerId, CreatedAtUtc = at, DueDateUtc = at, Status = "Acknowledged",
+            PayloadJson = JsonSerializer.Serialize(new ExtentAcknowledgementDto(prepared.ExtentDigest, officerId, at, reason), JsonOptions) }, ct);
+        await unit.CommitAsync(ct);
+        return await GetAsync(caseId, request.VerifiedFactSnapshotId, request.ParcelId, ct);
     }
 
     public async Task<CaseScreeningState> RunAsync(Guid caseId, StartCaseScreeningRequest request, Guid requestingOfficerId, CancellationToken ct)
@@ -92,14 +123,15 @@ public sealed class CaseScreeningService(ILeaseCaseRepository cases, IGovernedDo
             throw new InvalidOperationException("Screening inputs changed during evaluation. The result was not accepted as current.");
         var stored = new StoredCaseScreening("c3-c4-v1", caseId, source.Snapshot!.Id, source.ParcelId,
             prepared.InputFingerprint, prepared.PolicyFingerprint, result, prepared.InputJson, prepared.BindingJson, requestingOfficerId);
-        var outcome = result.GetProperty("overallStatus").GetString() switch
+        // Cleared continues. Missing input on an applicable rule keeps activation blocked (officer or system supplies it). A non-compliant,
+        // review or conditional result is recorded as Advisory so the execution can start, and WorkflowExecutionService then stops it for
+        // the Commissioner (the case is never silently continued). Development assumption, pending owner confirmation.
+        var outcome = ScreeningDecisionMapper.Decide(result, applicability ?? ScreeningRuleApplicability.AllApply).Kind switch
         {
-            "Cleared" => "Cleared",
-            "RequiresReview" or "RecommendedWithConditions" => "Advisory",
+            ScreeningDecisionKinds.Cleared => "Cleared",
+            ScreeningDecisionKinds.CommissionerReview => "Advisory",
             _ => "Blocked"
         };
-        if (result.TryGetProperty("consolidatedFindings", out var findings) && findings.EnumerateArray().Any(f =>
-            f.TryGetProperty("isBlocking", out var blocking) && blocking.ValueKind == JsonValueKind.True)) outcome = "Blocked";
         var assessmentId = result.GetProperty("assessmentId").GetGuid();
         var recordId = Guid.NewGuid(); var at = DateTime.UtcNow;
         await screeningRecords.SaveAsync(new CorrectionRecord { Id = recordId, LeaseCaseId = caseId, Purpose = "CaseScreeningAssessment",
@@ -129,6 +161,19 @@ public sealed class CaseScreeningService(ILeaseCaseRepository cases, IGovernedDo
         }
     }
 
+    /// <summary>The workflow run id is passed to C4 for its referral but is not part of "the facts changed": starting the execution must not make a current screening stale.</summary>
+    public static string? WithoutRunId(string? inputJson)
+    {
+        if (inputJson is null) return null;
+        try
+        {
+            if (System.Text.Json.Nodes.JsonNode.Parse(inputJson) is not System.Text.Json.Nodes.JsonObject o) return inputJson;
+            o.Remove("workflowRunId");
+            return o.ToJsonString();
+        }
+        catch (JsonException) { return inputJson; }
+    }
+
     public static bool IsStoredCurrent(StoredCaseScreening? stored, CaseScreeningSource source,
         PreparedCaseScreening prepared, IReadOnlyList<string> missing)
     {
@@ -136,7 +181,7 @@ public sealed class CaseScreeningService(ILeaseCaseRepository cases, IGovernedDo
             || stored.CaseId != source.CaseId || stored.SnapshotId != source.Snapshot?.Id
             || stored.ParcelId != source.ParcelId || stored.InputFingerprint != prepared.InputFingerprint
             || stored.PolicyFingerprint != prepared.PolicyFingerprint || stored.InputJson is null || stored.SourceBindingsJson is null
-            || stored.InputJson != prepared.InputJson || stored.SourceBindingsJson != prepared.BindingJson) return false;
+            || WithoutRunId(stored.InputJson) != WithoutRunId(prepared.InputJson) || stored.SourceBindingsJson != prepared.BindingJson) return false;
         try { ValidateResultBinding(stored.Assessment, source, prepared); return true; }
         catch (InvalidOperationException) { return false; }
     }
@@ -218,14 +263,33 @@ public sealed class CaseScreeningService(ILeaseCaseRepository cases, IGovernedDo
             proposalDefinitionDigest = proposal?.TemplateSnapshot.DefinitionDigest }, JsonOptions);
         // The officer-confirmed link is the only authoritative case-to-parcel association. A parcel passed from the page is a proposal.
         var link = parcelLinks is null ? null : await parcelLinks.GetActiveAsync(caseId, ct);
+        NotCoveredByC1Declaration? notCovered = null;
+        if (link is { IsNotCovered: true })
+        {
+            // "C1 has no parcel for this proposal": no parcel is bound and nothing is read from C1. A declaration made for older verified facts is stale.
+            if (snapshot is not null && link.BoundSnapshotId == snapshot.Id)
+                notCovered = new(link.Id, snapshot.Id, link.ConfirmedByActorId, link.ConfirmedAtUtc, link.Reason);
+            else missing.Add("The \"not covered by C1\" declaration was made for earlier verified facts. Declare it again for the current facts, or confirm a C1 parcel.");
+            parcelId = null;
+            link = null;
+        }
         if (link is not null)
         {
             if (parcelId is { } proposed && proposed != link.ParcelId)
                 missing.Add("Parcel mismatch: The parcel proposed on the page or in an evidence review is not the officer-confirmed parcel for this case. Change the confirmed parcel first, or clear the selection.");
             parcelId = link.ParcelId;
         }
+        var acknowledgements = new List<ExtentAcknowledgementDto>();
+        if (screeningRecords is not null)
+            foreach (var record in (await screeningRecords.ListAsync(caseId, ct)).Where(r => r.Purpose == ExtentAcknowledgementPurpose && r.PayloadJson != null).OrderBy(r => r.CreatedAtUtc))
+            {
+                try { if (JsonSerializer.Deserialize<ExtentAcknowledgementDto>(record.PayloadJson!, JsonOptions) is { } ack) acknowledgements.Add(ack); }
+                catch (JsonException) { /* an unreadable record never acknowledges anything */ }
+            }
+        var run = executions is null ? null : await executions.GetAsync(caseId, ct);
+        Guid? activeExecutionId = run is { Status: not StateLandGovernance.WorkflowGovernance.Domain.WorkflowExecution.WorkflowExecutionStatus.Completed } ? run.Id.Value : null;
         var source = new CaseScreeningSource(caseId, leaseCase.ApplicationReference, snapshot, docDtos, parcelId, completenessBinding, factEvidence,
-            link is null ? null : new ConfirmedParcelLink(link.Id, link.ParcelId, link.ConfirmedByActorId, link.ConfirmedAtUtc));
+            link is null ? null : new ConfirmedParcelLink(link.Id, link.ParcelId, link.ConfirmedByActorId, link.ConfirmedAtUtc), activeExecutionId, acknowledgements, notCovered);
         var prepared = await adapter.PrepareAsync(source, ct);
         missing.AddRange(prepared.MissingInputs);
         return (leaseCase, source, prepared, missing.Distinct().ToList());

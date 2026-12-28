@@ -29,6 +29,11 @@ public sealed class CaseParcelLinkController(CaseParcelLinkService service) : Co
     public async Task<IActionResult> Put(Guid caseId, [FromBody] ConfirmCaseParcelLinkRequest request, CancellationToken ct) =>
         Ok(await service.ConfirmAsync(caseId, ActorId(), request, ct));
 
+    /// <summary>"C1 has no parcel for this proposal." Same AssignedOfficer policy and assignment check as the parcel confirmation.</summary>
+    [HttpPost("not-covered")]
+    public async Task<IActionResult> DeclareNotCovered(Guid caseId, [FromBody] DeclareNotCoveredByC1Request request, CancellationToken ct) =>
+        Ok(await service.DeclareNotCoveredAsync(caseId, ActorId(), request, ct));
+
     [HttpDelete]
     public async Task<IActionResult> Delete(Guid caseId, [FromBody] RevokeCaseParcelLinkRequest request, CancellationToken ct) =>
         Ok(await service.RevokeAsync(caseId, ActorId(), request, ct));

@@ -24,6 +24,7 @@ import type {
 } from "@/modules/workflow-governance/types/caseManagement";
 import styles from "./ApplicantTrackingPage.module.css";
 import { applicantCorrectionStatus, applicantFacingInstruction } from "@/modules/workflow-governance/services/correctionUx";
+import { ApplicantStatusLine } from "@/modules/workflow-governance/components/ApplicantStatusLine";
 
 export default function ApplicantTrackingPage() {
   const params = useParams();
@@ -151,6 +152,7 @@ export default function ApplicantTrackingPage() {
               <div>
                 <span className={styles.metaLabel}>Current Stage</span>
                 <h2 className={styles.stageTitle}>{tracking.currentMilestone}</h2>
+                <ApplicantStatusLine statusLine={tracking.statusLine} />
                 <span className={styles.submittedOn}>
                   Submitted on {new Date(tracking.createdAt).toLocaleDateString(undefined, {
                     year: "numeric",
