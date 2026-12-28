@@ -4,8 +4,8 @@ import { useState } from "react";
 import { ApiClientError, apiGet, apiPost } from "../../../lib/apiClient";
 import { readDevelopmentSession } from "../../../lib/developmentSession";
 import {
-  answerKeys, buildInput, emptyForm, fromInput, listKeys,
-  type AnswerKey, type EvidenceForm, type ListKey, type ReviewInput,
+  answerKeys, buildInput, emptyForm, fromInput, listKeys, reviewPath,
+  type AnswerKey, type EvidenceForm, type ListKey, type ParcelLinkState, type ReviewInput,
 } from "../services/caseEvidenceReview";
 import styles from "./ManualEvidenceVerification.module.css";
 
@@ -42,20 +42,26 @@ function explain(error: unknown): string {
   return error.message;
 }
 
-export function CaseEvidenceReviewForm({ initialCaseId, initialParcelId }: { initialCaseId: string; initialParcelId: string }) {
+const noLink = "Confirm the parcel for this case on the case page first.";
+
+export function CaseEvidenceReviewForm({ initialCaseId }: { initialCaseId: string }) {
   const [caseId, setCaseId] = useState(initialCaseId);
-  const [parcelId, setParcelId] = useState(initialParcelId);
+  const [link, setLink] = useState<ParcelLinkState | null>(null);
   const [form, setForm] = useState<EvidenceForm>(emptyForm);
   const [loaded, setLoaded] = useState<ReviewResponse | null>(null);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  const path = `/api/governance-intelligence/cases/${caseId.trim()}/parcels/${parcelId.trim()}/evidence-review`;
+  const path = reviewPath(caseId.trim(), link);
 
   async function load() {
-    if (!uuid.test(caseId.trim()) || !uuid.test(parcelId.trim())) return setMessage("Enter the case id and the confirmed parcel id.");
-    setBusy(true); setMessage("");
+    if (!uuid.test(caseId.trim())) return setMessage("Enter the case id.");
+    setBusy(true); setMessage(""); setLoaded(null); setLink(null);
     try {
-      const response = await apiGet<ReviewResponse>(path, requestInit(), "none");
+      const state = await apiGet<ParcelLinkState>(`/api/workflow-governance/cases/${caseId.trim()}/parcel-link`, requestInit(), "none");
+      setLink(state);
+      const confirmedPath = reviewPath(caseId.trim(), state);
+      if (!confirmedPath) return;
+      const response = await apiGet<ReviewResponse>(confirmedPath, requestInit(), "none");
       setLoaded(response);
       setForm(response.review ? fromInput(response.review.input) : emptyForm());
     } catch (error) { setLoaded(null); setMessage(explain(error)); }
@@ -63,6 +69,7 @@ export function CaseEvidenceReviewForm({ initialCaseId, initialParcelId }: { ini
   }
 
   async function save() {
+    if (!path) return setMessage(noLink);
     setBusy(true); setMessage("");
     try {
       const saved = await apiPost<ReviewResponse>(path, buildInput(form, loaded?.review?.revision ?? 0), requestInit(), "none");
@@ -84,11 +91,17 @@ export function CaseEvidenceReviewForm({ initialCaseId, initialParcelId }: { ini
       <h2>Case evidence review</h2>
       <p>Record what you checked before screening. &quot;Not checked&quot; is never treated as &quot;no&quot;.</p>
       <fieldset>
-        <label>Case id<input value={caseId} onChange={event => { setCaseId(event.target.value); setLoaded(null); }} /></label>
-        <label>Confirmed parcel id<input value={parcelId} onChange={event => { setParcelId(event.target.value); setLoaded(null); }} /></label>
+        <label>Case id<input value={caseId} onChange={event => { setCaseId(event.target.value); setLoaded(null); setLink(null); }} /></label>
         <button type="button" disabled={busy} onClick={load}>Load review</button>
       </fieldset>
       {message && <p className={styles.feedback} role="status">{message}</p>}
+      {link?.active && <p>Confirmed parcel: {link.active.parcelId}, confirmed by {link.active.confirmedByActorId} at {link.active.confirmedAtUtc}.</p>}
+      {link && !link.active && (
+        <>
+          <p role="alert">{noLink}</p>
+          <button type="button" disabled>Save review</button>
+        </>
+      )}
       {loaded && (
         <>
           <p>{loaded.review ? `Latest saved review: revision ${loaded.review.revision}.` : "No review has been saved for this case and parcel."}</p>
