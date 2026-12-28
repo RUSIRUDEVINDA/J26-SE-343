@@ -56,11 +56,12 @@ public sealed class ConsolidatedCaseScreeningAdapter(HttpClient http, IOptions<C
                 Version = (review.Version ?? "Governance-unavailable") + ":" + mock.Version };
         }
         missing.AddRange(review.MissingInputs);
-        // Only an officer-confirmed link (or an evidence source that binds the case to the parcel) is an authoritative association.
+        // The officer-confirmed case_parcel_links row is the ONLY authoritative case-to-parcel association.
+        // A parcel id from the URL or from any evidence record (including an evidence review) is a proposal and never binds the case.
+        // Bound ids on the evidence context are deliberately ignored here. The Development spatial mock is a labelled fixture, not an association.
         var confirmed = source.ConfirmedLink is { } link && source.ParcelId == link.ParcelId;
-        var boundByEvidence = review.BoundCaseId == source.CaseId && review.BoundParcelId == source.ParcelId && review.BoundParcelId is not null;
-        if (mock == null && !confirmed && !boundByEvidence)
-            missing.Add("An authoritative case-to-parcel association is required. A parcel selected in the browser is not proof of that association; the assigned officer must confirm it for this case.");
+        if (mock == null && !confirmed)
+            missing.Add("Association required: An authoritative case-to-parcel association is required. A parcel selected in the browser or recorded in an evidence review is not proof of that association; the assigned officer must confirm it for this case.");
         if (review.Version is null || review.GovernanceJson is null || review.SpatialReviewJson is null)
             missing.Add("A versioned authoritative governance/spatial review evidence source has not been connected.");
         JsonElement? parcel = null, constraints = null, relationships = null;
@@ -168,7 +169,9 @@ public sealed class ConsolidatedCaseScreeningAdapter(HttpClient http, IOptions<C
             spatial.GetProperty("centroidLongitude").GetDouble(), spatial.TryGetProperty("boundaryPolygon", out var boundary) && boundary.ValueKind != JsonValueKind.Null ? boundary.GetRawText() : null,
             SpatialConstraints: spatialReview.SpatialConstraints, AdjacentLeases: spatialReview.AdjacentLeases,
             HasOverlappingParcels: spatialReview.HasOverlappingParcels.Value, OverlapDetails: spatialReview.SourceReference);
-        var references = snapshot.Entries.Select(x => new ScreeningDocumentReferenceDto(x.SourceKind,
+        // C4 reads DocumentType as the evidence id of NPD-EVD-001 and flags duplicates. Every entry shares one source kind, so the fact code is added
+        // to keep each id unique. Development assumption, pending owner confirmation: C4 uses DocumentType only as that id.
+        var references = snapshot.Entries.Select(x => new ScreeningDocumentReferenceDto($"{x.SourceKind}:{x.FactCode}",
             x.FactCode, $"/api/workflow-governance/cases/{source.CaseId:D}/documents/{snapshot.GovernedDocumentId:D}/versions/{snapshot.DocumentVersionId:D}/download",
             x.HumanEvidence?.PageNumber ?? source.FactEvidence?.SingleOrDefault(f => f.Id == x.SourceExtractedFactId)?.PageNumber
                 ?? throw new InvalidOperationException("Verified fact page provenance is required."), x.FactCode)).ToList();

@@ -65,7 +65,7 @@ export function InstitutionalRequestWorkspace({ caseId, stageId }: { caseId: str
   const path = `${base(caseId)}/institutional-requests/${encodeURIComponent(stageId)}`;
   const [documents, setDocuments] = useState<{ documentId: string; versions: { versionId: string; originalFileName: string }[] }[]>([]);
   const [state, setState] = useState<Restricted>(); const [error, setError] = useState(""); const [busy, setBusy] = useState(false);
-  const [outcome, setOutcome] = useState("Approved"); const [reason, setReason] = useState("");
+  const [outcome, setOutcome] = useState("Approved"); const [reason, setReason] = useState(""); const [rejectionBasis, setRejectionBasis] = useState("");
   const [conditions, setConditions] = useState(""); const [revisionReason, setRevisionReason] = useState("");
   const [file, setFile] = useState<File>(); const [evidence, setEvidence] = useState<{ documentId: string; versionId: string }>();
   const [department, setDepartment] = useState(""); const [departmentReason, setDepartmentReason] = useState("");
@@ -99,7 +99,7 @@ export function InstitutionalRequestWorkspace({ caseId, stageId }: { caseId: str
         expectedExecutionRevision: state.revision, expectedCaseRevision: state.caseRevision, institution: department, reason: departmentReason }, init(), role());
       else await apiPost(`${path}/${action}`, action === "start" ? { expectedExecutionRevision: state.revision } : {
         expectedExecutionRevision: state.revision, outcome, reason, conditions: conditions.split("\n").map(x => x.trim()).filter(Boolean),
-        documents: evidence ? [evidence] : [], priorDecisionId: state.ownDecision?.id, revisionReason: revisionReason || null }, init(), role());
+        documents: evidence ? [evidence] : [], priorDecisionId: state.ownDecision?.id, revisionReason: revisionReason || null, rejectionBasis: outcome === "Rejected" ? rejectionBasis : null }, init(), role());
     } catch (e) { setError(e instanceof Error ? e.message : "Institutional action rejected"); }
     finally { await refresh(); setBusy(false); }
   }
@@ -121,6 +121,8 @@ export function InstitutionalRequestWorkspace({ caseId, stageId }: { caseId: str
       <Button disabled={busy || !file} onClick={() => void submit("upload")}>Upload supporting evidence</Button>
       {evidence && <p>Supporting document {evidence.documentId}, version {evidence.versionId} attached. Upload is not approval.</p>}
       <label>Decision <select value={outcome} onChange={e => setOutcome(e.target.value)}><option>Approved</option><option>ApprovedWithConditions</option><option>Rejected</option></select></label>
+      {outcome === "Rejected" && <label>Basis of the rejection <select value={rejectionBasis} onChange={e => setRejectionBasis(e.target.value)} data-testid="rejection-basis"><option value="">Choose…</option><option value="Strict">Strict (cannot be waived)</option><option value="Advisory">Advisory (the Commissioner may weigh it)</option></select></label>}
+      {outcome === "Rejected" && <p role="note">A rejection that blocks a later stage stops the case and sends it to the Land Commissioner for review (development assumption, pending owner confirmation).</p>}
       <label>Reasons and suggestions <textarea maxLength={250} value={reason} onChange={e => setReason(e.target.value)} /></label>
       <label>Conditions, one per line <textarea value={conditions} onChange={e => setConditions(e.target.value)} /></label>
       {state.ownDecision && <label>Reason for authorized revision <textarea value={revisionReason} onChange={e => setRevisionReason(e.target.value)} /></label>}
@@ -129,6 +131,7 @@ export function InstitutionalRequestWorkspace({ caseId, stageId }: { caseId: str
           outcome,
           reason,
           conditions,
+          rejectionBasis,
           stageStatus: state.status,
           hasOwnDecision: Boolean(state.ownDecision),
           revisionReason

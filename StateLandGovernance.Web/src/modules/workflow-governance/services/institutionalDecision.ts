@@ -6,6 +6,8 @@ export interface InstitutionalDecisionFormState {
   stageStatus: string;
   hasOwnDecision: boolean;
   revisionReason?: string;
+  /** Required when the outcome is Rejected: "Strict" or "Advisory". */
+  rejectionBasis?: string;
 }
 
 /**
@@ -28,6 +30,7 @@ export function isInstitutionalDecisionSubmittable(params: InstitutionalDecision
     const hasValidCondition = params.conditions.split("\n").some((c) => c.trim().length > 0);
     if (!hasValidCondition) return false;
   }
+  if (params.outcome === "Rejected" && params.rejectionBasis !== "Strict" && params.rejectionBasis !== "Advisory") return false;
   if (params.hasOwnDecision) {
     if (!params.revisionReason || !params.revisionReason.trim()) return false;
   } else {
@@ -47,6 +50,7 @@ export function buildStageDecisionPayload(params: {
   evidence?: { documentId: string; versionId: string };
   priorDecisionId?: string;
   revisionReason?: string;
+  rejectionBasis?: string;
 }) {
   return {
     expectedExecutionRevision: params.expectedExecutionRevision,
@@ -56,6 +60,7 @@ export function buildStageDecisionPayload(params: {
     documents: params.evidence ? [params.evidence] : [],
     priorDecisionId: params.priorDecisionId,
     revisionReason: params.revisionReason || null,
+    rejectionBasis: params.outcome === "Rejected" ? params.rejectionBasis ?? null : null,
   };
 }
 

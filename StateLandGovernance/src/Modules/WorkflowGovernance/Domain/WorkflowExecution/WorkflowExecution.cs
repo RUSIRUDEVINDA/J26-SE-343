@@ -150,7 +150,8 @@ public sealed partial class WorkflowExecution
         IReadOnlyCollection<string>? conditions,
         Guid decidingOfficerId,
         DateTime decidedAt,
-        VerifiedInstitutionalAuthoritySnapshot authoritySnapshot)
+        VerifiedInstitutionalAuthoritySnapshot authoritySnapshot,
+        RejectionBasis? rejectionBasis = null)
     {
         // 1. Validate inputs and locate stage
 
@@ -175,7 +176,7 @@ public sealed partial class WorkflowExecution
         var candidateAssessmentId = stage.Definition.IsFinalDecision && ConsensusAssessment != null
             ? ConsensusAssessment.AssessmentId
             : (ConsensusAssessmentId?)null;
-        var candidate = new WorkflowStageDecision(decisionId, stage.Definition.StageId, stage.Definition.InstitutionCode, outcome, reason, conditions, decidingOfficerId, decidedAt, candidateAssessmentId);
+        var candidate = new WorkflowStageDecision(decisionId, stage.Definition.StageId, stage.Definition.InstitutionCode, outcome, reason, conditions, decidingOfficerId, decidedAt, candidateAssessmentId, rejectionBasis);
         if (_stages.Any(s => s.DecisionHistory.Any(h => h.PreviousDecision.Id == decisionId)))
             throw new ConflictingWorkflowStageDecisionException("A historical decision ID cannot be reused.");
 
@@ -278,6 +279,17 @@ public sealed partial class WorkflowExecution
 
         // 11. Assign revision
         Revision = nextRevision;
+
+        // 11b. D8 (development assumption, pending owner confirmation): a rejection that would block a later stage stops the next
+        // stage and moves the case to Commissioner review instead of leaving it blocked with no owner. See WorkflowRejectionPolicy.
+        if (outcome == WorkflowStageDecisionOutcome.Rejected && !stage.Definition.IsFinalDecision &&
+            RejectionBlocksALaterStage(stage, outcome) &&
+            WorkflowRejectionPolicy.MovesCaseToCommissionerReview(candidate.RejectionBasis, stage.Definition.StageCode.Value))
+        {
+            var before = Status;
+            Status = WorkflowExecutionStatus.CommissionerReview;
+            StartReviewForRejection(stage, candidate, before, decidedAt);
+        }
 
         // 12. Append events
         _domainEvents.Add(recordedEvent);

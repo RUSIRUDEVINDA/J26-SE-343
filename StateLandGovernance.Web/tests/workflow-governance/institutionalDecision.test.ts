@@ -139,3 +139,19 @@ test("5. Busy/submitting state prevents duplicate clicks", () => {
   assert.equal(isBusy, false, "Submission must be disabled while a request is in flight");
 });
 
+
+test("D7. A rejection must say Strict or Advisory; other outcomes do not need a basis", () => {
+  const base = { busy: false, reason: "Inside a protected area", conditions: "", stageStatus: "InProgress", hasOwnDecision: false };
+  assert.equal(isInstitutionalDecisionSubmittable({ ...base, outcome: "Rejected" }), false, "no basis");
+  assert.equal(isInstitutionalDecisionSubmittable({ ...base, outcome: "Rejected", rejectionBasis: "Maybe" }), false, "unknown basis");
+  assert.equal(isInstitutionalDecisionSubmittable({ ...base, outcome: "Rejected", rejectionBasis: "Strict" }), true);
+  assert.equal(isInstitutionalDecisionSubmittable({ ...base, outcome: "Rejected", rejectionBasis: "Advisory" }), true);
+  assert.equal(isInstitutionalDecisionSubmittable({ ...base, outcome: "Approved" }), true);
+});
+
+test("D7. The payload carries the basis for a rejection only", () => {
+  const common = { expectedExecutionRevision: 3, reason: "r", conditions: "" };
+  assert.equal(buildStageDecisionPayload({ ...common, outcome: "Rejected", rejectionBasis: "Strict" }).rejectionBasis, "Strict");
+  assert.equal(buildStageDecisionPayload({ ...common, outcome: "Approved", rejectionBasis: "Strict" }).rejectionBasis, null);
+  assert.equal(buildStageDecisionPayload({ ...common, outcome: "Rejected" }).rejectionBasis, null);
+});

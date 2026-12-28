@@ -156,6 +156,9 @@ public static class DependencyInjection
         services.AddScoped<ICaseParcelLinkReader>(sp => sp.GetRequiredService<PostgresCaseParcelLinkStore>());
         // Durable store only: the parcel link needs the assignment store, so it is registered with the Postgres persistence.
         services.AddScoped<CaseParcelLinkService>();
+        // C3 receiver for the C4 referral handoff. AddGovernanceIntelligenceInfrastructure uses TryAdd for its unconfigured stand-in, so this wins
+        // unless C4 turns on its own synthetic PP1 integration (Development plus GovernanceIntelligence:Pp1:EnableSyntheticIntegration).
+        services.AddScoped<StateLandGovernance.GovernanceIntelligence.Application.Interfaces.IEarlyGovernanceReferralHandoff, EarlyGovernanceReferralReceiver>();
         services.AddScoped<CaseAssignmentService>();
         services.AddScoped<CompletenessConfigurationWriter>();
         services.AddScoped<IWorkflowPlanningStore, PostgresWorkflowPlanningStore>();

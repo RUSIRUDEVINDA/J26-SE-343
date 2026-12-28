@@ -85,7 +85,10 @@ public sealed class AuthorizationMatrixTests
             .ToDictionary(g => g.Key, g => g.Count());
         // 39 = 38 + the add-institution endpoint (reviewed 2026-12-23): POST .../workflow-plan/add-institution, officer policy, and the
         // handler requires the case-scoped WorkflowPlanner capability exactly like generate and approve.
-        Assert.Equal(39, counts[WorkflowPolicies.Officer]);
+        // 40 = 39 + the Commissioner-review release endpoint (reviewed 2026-12-28, development assumption pending owner confirmation):
+        // POST .../workflow-execution/commissioner-review/release, officer policy, and the handler requires the case-scoped CommissionerReviewer
+        // capability, so a decision-maker cannot release their own referral without that capability.
+        Assert.Equal(40, counts[WorkflowPolicies.Officer]);
         // 21 = 18 + the DS suggestions endpoint + the institution inbox and institution documents endpoints (reviewed 2026-12-23;
         // each is read-only, handler-checked against the caller's own institution claim).
         Assert.Equal(21, counts[WorkflowPolicies.Institution]);

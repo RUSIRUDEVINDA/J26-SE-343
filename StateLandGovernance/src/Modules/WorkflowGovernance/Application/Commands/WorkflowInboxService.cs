@@ -16,6 +16,9 @@ public sealed partial class WorkflowInboxService(IWorkflowInboxReader reader, ID
 {
     public static readonly TimeSpan RecentlyDecidedWindow = TimeSpan.FromDays(30);
     public const string Waiting = "waiting", Decided = "decided", All = "all";
+    public const string DueDateNotSet = "not set";
+    /// <summary>Development assumption, pending owner confirmation: the due date is the stage start plus the step's configured target days. No default is invented; with no configured days it is "not set".</summary>
+    public const string DueDateDerived = "derived: stage start + the step's configured days (development assumption)";
 
     [GeneratedRegex(@"Added by rule ([^\s:]+):")]
     private static partial Regex RuleMarker();
@@ -45,10 +48,13 @@ public sealed partial class WorkflowInboxService(IWorkflowInboxReader reader, ID
                 var since = stage.StartedAt ?? row.Execution.StartedAt;
                 var end = decided ? stage.Decision!.DecidedAt : nowUtc;
                 var rules = RuleMarker().Matches(stage.Definition.ReasonDescription ?? "").Select(m => m.Groups[1].Value).Distinct().ToArray();
+                var days = stage.Definition.TargetDurationDays;
                 items.Add(new(row.CaseId, row.ApplicationReference, Fact(facts, "proposed_land_use"), Extent(facts), Fact(facts, "district"),
                     stage.Definition.StageId.Value, stage.Definition.StageCode.Value, Humanise(stage.Definition.StageCode.Value),
                     stage.Definition.InstitutionCode.Value, decided ? "Decided" : "Waiting", stage.Decision?.Outcome.ToString(),
-                    since, Math.Round(Math.Max(0, (end - since).TotalHours), 1), stage.Decision?.DecidedAt, rules));
+                    since, Math.Round(Math.Max(0, (end - since).TotalHours), 1), stage.Decision?.DecidedAt, rules,
+                    Fact(facts, "requested_lease_period"), Fact(facts, "project_purpose"),
+                    days is > 0 ? since.AddDays(days.Value) : null, days is > 0 ? DueDateDerived : DueDateNotSet));
             }
         }
         // Longest-waiting first for work still to do; most recent first for decided ones.

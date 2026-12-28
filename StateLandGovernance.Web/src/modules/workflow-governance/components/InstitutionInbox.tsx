@@ -4,7 +4,7 @@ import Link from "next/link";
 import { apiGet } from "@/lib/apiClient";
 import { workflowAuthRole, workflowDevelopmentHeaders } from "../services/workflowDevelopmentHeaders";
 import {
-  filterInbox, inboxCounts, inboxPath, ruleLabel, stageHref, valueOrDash, waitingLabel,
+  dueDateLabel, filterInbox, inboxCounts, inboxPath, ruleLabel, stageHref, valueOrDash, waitingLabel,
   type InboxFilter, type InboxItem,
 } from "../services/institutionInbox";
 
@@ -31,11 +31,11 @@ export function InstitutionInbox() {
         <button key={f.id} type="button" aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>
           {f.label}{f.id !== "all" ? ` (${counts[f.id]})` : ` (${items.length})`}</button>)}</div>
       {shown.length === 0 ? <p>{filter === "waiting" ? "Nothing is waiting for your institution." : filter === "decided" ? "No recent decisions." : "No stages for your institution."}</p> :
-        <table><thead><tr><th>Case</th><th>Land use</th><th>Extent</th><th>District</th><th>Stage</th><th>Status</th><th>Waited</th><th>Added by</th><th /></tr></thead>
+        <table><thead><tr><th>Case</th><th>Land use</th><th>Extent</th><th>District</th><th>Lease period</th><th>Purpose</th><th>Stage</th><th>Status</th><th>Due date</th><th>Waited</th><th>Added by</th><th /></tr></thead>
           <tbody>{shown.map((i) => <tr key={`${i.caseId}-${i.stageId}`}>
-            <td>{i.caseReference}</td><td>{valueOrDash(i.landUse)}</td><td>{valueOrDash(i.extent)}</td><td>{valueOrDash(i.district)}</td>
+            <td>{i.caseReference}</td><td>{valueOrDash(i.landUse)}</td><td>{valueOrDash(i.extent)}</td><td>{valueOrDash(i.district)}</td><td>{valueOrDash(i.leasePeriod)}</td><td>{valueOrDash(i.purpose)}</td>
             <td>{i.stageName}</td><td>{i.status === "Decided" ? `Decided: ${i.outcome ?? "recorded"}` : "Waiting"}</td>
-            <td>{waitingLabel(i.waitingHours)}</td><td>{ruleLabel(i.ruleIds)}</td>
+            <td title={i.dueDateBasis}>{dueDateLabel(i)}</td><td>{waitingLabel(i.waitingHours)}</td><td>{ruleLabel(i.ruleIds)}</td>
             <td><Link href={stageHref(i)}>{i.status === "Waiting" ? "Open request" : "View"}</Link></td></tr>)}</tbody></table>}
     </>}
   </section>;

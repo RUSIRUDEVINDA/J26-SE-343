@@ -1,6 +1,6 @@
 {
   "identifier": "C3-ROUTING-RULES",
-  "version": "1.2",
+  "version": "1.3",
   "sourceReference": "Rule set supplied by the C3 owner on 2026-12-23. DEVELOPMENT: pending the owner's review. Puttalam location rules are converted from the reviewed spreadsheet in routing policy C3-PUTTALAM-LOCAL-AREA-ROUTING 3.0.",
   "effectiveFrom": "2026-12-23T00:00:00Z",
   "newInstitutions": [
@@ -766,16 +766,14 @@
     {
       "id": "FLAG-INTER-PROVINCIAL",
       "when": {
-        "flag.inter_provincial_scheme": {
+        "flag.inter_provincial": {
           "is": true
         }
       },
       "add": [
         "INTER_PROVINCIAL_LC"
       ],
-      "note": "The land is inside an inter-provincial scheme, so the Inter-Provincial office replaces the Provincial Land Commissioner.",
-      "active": false,
-      "inactiveReason": "The DS department action can only add an external department, not replace the Provincial Land Commissioner stage, and no fact or flag says the land is inside an inter-provincial scheme.",
+      "note": "The land spans more than one province, so the Inter-Provincial office replaces the Provincial Land Commissioner. Development assumption, pending owner confirmation.",
       "replaces": [
         "PROVINCIAL_LC"
       ]

@@ -142,7 +142,7 @@ public sealed class StageDecisionDocumentOptionalityTests
 
         await f.Service.DecideAsync(
             f.Case.Id.Value, stage.Definition.StageId.Value,
-            new StageDecisionRequest(e.Revision, "Rejected", "Statutory conditions not met as reviewed.", [], Documents: null),
+            new StageDecisionRequest(e.Revision, "Rejected", "Statutory conditions not met as reviewed.", [], Documents: null, RejectionBasis: "Strict"),
             f.ActorFor(stage.Definition.InstitutionCode.Value), default);
 
         var decision = f.Stage("DS").Decision;

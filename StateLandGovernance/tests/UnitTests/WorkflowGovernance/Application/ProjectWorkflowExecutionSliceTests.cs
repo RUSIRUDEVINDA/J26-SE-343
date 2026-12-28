@@ -190,7 +190,7 @@ public sealed class ProjectWorkflowExecutionSliceTests
             await Documents.AddAsync(doc);
             await Service.DecideAsync(Case.Id.Value, s.Definition.StageId.Value, new(e.Revision, outcome, "Explicit fixture decision",
                 outcome == "ApprovedWithConditions" ? ["Explicit test condition"] : [], [new(doc.Id.Value, doc.ActiveVersionId.Value)],
-                revision ? s.Decision!.Id.Value : null, revision ? "Reviewed corrected test evidence" : null), ActorFor(s.Definition.InstitutionCode.Value), default);
+                revision ? s.Decision!.Id.Value : null, revision ? "Reviewed corrected test evidence" : null, outcome == "Rejected" ? "Strict" : null), ActorFor(s.Definition.InstitutionCode.Value), default);
         }
     }
     internal sealed class ExecutionStore : IWorkflowExecutionStore
@@ -275,6 +275,10 @@ public sealed class ProjectWorkflowExecutionSliceTests
         await Assert.ThrowsAnyAsync<Exception>(() => f.Service.StageStartAsync(f.Case.Id.Value, f.Stage("SURVEY").Definition.StageId.Value,
             f.Executions.Value!.Revision, f.ActorFor("SURVEY_DEPARTMENT"), default));
         Assert.Contains(f.Case.Id.Value, await f.Service.RejectedCasesAsync(default));
+        // D8 (development assumption): the blocking rejection stopped the case for Commissioner review; it must be released before the rejection is revised.
+        Assert.Equal("CommissionerReview", (await f.Service.GetAsync(f.Case.Id.Value, default)).Status);
+        await Assert.ThrowsAnyAsync<Exception>(() => f.Decide("EXTERNAL_TEST_A", "ApprovedWithConditions", true));
+        await f.Service.ReleaseFromCommissionerReviewAsync(f.Case.Id.Value, new(f.Executions.Value!.Revision, "Reviewed by the Commissioner."), f.Authority, default);
         await f.Decide("EXTERNAL_TEST_A", "ApprovedWithConditions", true);
         Assert.Equal(WorkflowStageExecutionStatus.Ready, f.Stage("SURVEY").Status);
         Assert.Single(f.Stage("EXTERNAL_TEST_A").DecisionHistory);
