@@ -55,6 +55,7 @@ public static class DependencyInjection
             sp.GetService<IHostEnvironment>()));
         services.AddHttpClient<IConsolidatedCaseScreeningAdapter, ConsolidatedCaseScreeningAdapter>(client =>
             client.Timeout = TimeSpan.FromSeconds(5));
+        services.AddHttpClient<IParcelDirectory, C1ParcelDirectory>(client => client.Timeout = TimeSpan.FromSeconds(5));
         services.AddScoped<IWorkflowInstanceRepository, WorkflowInstanceRepository>();
         services.TryAddScoped<IComponent4ScreeningGateway>(sp =>
             new Component4ScreeningGateway(
@@ -150,6 +151,11 @@ public static class DependencyInjection
         services.AddScoped<ICorrectionRepository, PostgresCorrectionRepository>();
         services.AddScoped<ICorrectionSubmissionTransaction, PostgresCorrectionSubmissionTransaction>();
         services.AddScoped<ICaseAssignmentStore, PostgresCaseAssignmentStore>();
+        services.AddScoped<PostgresCaseParcelLinkStore>();
+        services.AddScoped<ICaseParcelLinkStore>(sp => sp.GetRequiredService<PostgresCaseParcelLinkStore>());
+        services.AddScoped<ICaseParcelLinkReader>(sp => sp.GetRequiredService<PostgresCaseParcelLinkStore>());
+        // Durable store only: the parcel link needs the assignment store, so it is registered with the Postgres persistence.
+        services.AddScoped<CaseParcelLinkService>();
         services.AddScoped<CaseAssignmentService>();
         services.AddScoped<CompletenessConfigurationWriter>();
         services.AddScoped<IWorkflowPlanningStore, PostgresWorkflowPlanningStore>();

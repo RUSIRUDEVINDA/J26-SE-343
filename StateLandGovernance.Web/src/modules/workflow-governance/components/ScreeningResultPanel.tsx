@@ -1,11 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { Button } from "@/shared/components/Button";
 import { StatusBadge } from "@/shared/components/StatusBadge";
 import type { CaseScreeningState } from "../types/caseScreening";
 import { groupMissingInputs } from "../services/screeningMissingInputs";
 import { screeningView } from "../services/screeningView";
+import { parseParcelId } from "../services/screeningParcel";
+import { formatConfirmedAt, parcelLinkReasonProblem, PARCEL_LINK_REASON_MAX, type ParcelLinkState } from "../services/parcelLinkApi";
 import styles from "./ScreeningResultPanel.module.css";
 
 /**
@@ -26,6 +28,15 @@ export type ScreeningResultPanelProps = {
   /** True only when the local development flag is on. */
   showDemoContinue: boolean;
   onDemoContinue: () => void;
+  /** When given, an officer can name the C1 parcel here if the case has none yet. Called only with a valid parcel GUID. */
+  onParcelSubmit?: (parcelId: string) => void;
+  /** The officer-confirmed parcel link, when the page has loaded it. */
+  parcelLink?: ParcelLinkState | null;
+  /** Called with the proposed parcel and the officer's reason. The page sends it to C3; only C3 can make the link authoritative. */
+  onConfirmParcel?: (parcelId: string, reason: string) => void;
+  confirming?: boolean;
+  /** A plain message from C3 when the confirmation was refused, for example a changed revision. */
+  confirmError?: string | null;
 };
 
 const tabs = [
@@ -38,8 +49,26 @@ const tabs = [
 type TabId = (typeof tabs)[number]["id"];
 
 export function ScreeningResultPanel(props: ScreeningResultPanelProps) {
-  const { state, loading, running, error, notice, onRun, onContinue, showDemoContinue, onDemoContinue } = props;
+  const { state, loading, running, error, notice, onRun, onContinue, showDemoContinue, onDemoContinue, onParcelSubmit,
+    parcelLink, onConfirmParcel, confirming, confirmError } = props;
+  const [linkReason, setLinkReason] = useState("");
+  const [linkReasonError, setLinkReasonError] = useState<string | null>(null);
+  const submitConfirm = (event: FormEvent) => {
+    event.preventDefault();
+    const problem = parcelLinkReasonProblem(linkReason);
+    if (problem) { setLinkReasonError(problem); return; }
+    if (!state?.parcelId) return;
+    setLinkReasonError(null); onConfirmParcel?.(state.parcelId, linkReason.trim());
+  };
   const [tab, setTab] = useState<TabId>("Summary");
+  const [parcelText, setParcelText] = useState("");
+  const [parcelError, setParcelError] = useState<string | null>(null);
+  const submitParcel = (event: FormEvent) => {
+    event.preventDefault();
+    const parcel = parseParcelId(parcelText);
+    if (!parcel) { setParcelError("Enter the parcel ID as a UUID, for example 8-4-4-4-12 hexadecimal characters."); return; }
+    setParcelError(null); onParcelSubmit?.(parcel);
+  };
   const view = screeningView(state);
   const groups = groupMissingInputs(state?.missingInputs);
   const assessment = state?.latestAssessment?.assessment;
@@ -58,9 +87,48 @@ export function ScreeningResultPanel(props: ScreeningResultPanelProps) {
       </header>
 
       {loading && !state && <p role="status" className={styles.muted}>Loading the screening state…</p>}
+      {running && <p role="status" aria-live="polite" className={styles.progress} data-screening-progress="true">Screening in progress, please wait. This can take a short while; the result appears here when it is ready.</p>}
       {error && <p role="alert" className={styles.error}>{error}</p>}
       {notice && <p role="status" className={styles.notice}>{notice}</p>}
       {state && !state.verifiedFactSnapshotId && <p className={styles.notice}>There is no verified fact snapshot yet, so screening cannot run. Finish fact verification first.</p>}
+
+      {state && !state.parcelId && onParcelSubmit && (
+        <form className={styles.parcelForm} onSubmit={submitParcel} aria-label="C1 parcel for this case">
+          <label htmlFor="screening-parcel-id">C1 parcel ID for this case</label>
+          <div className={styles.parcelRow}>
+            <input id="screening-parcel-id" type="text" value={parcelText} onChange={(event) => setParcelText(event.target.value)}
+              placeholder="Parcel UUID" autoComplete="off" spellCheck={false} disabled={running} aria-invalid={parcelError ? true : undefined} />
+            <Button type="submit" variant="secondary" disabled={running || loading}>Use this parcel</Button>
+          </div>
+          {parcelError && <small role="alert" className={styles.parcelError}>{parcelError}</small>}
+          <small className={styles.muted}>A parcel typed here is not proof that it belongs to this case; screening still lists what C1 and C4 cannot confirm.</small>
+        </form>
+      )}
+
+      {state?.parcelId && state.parcelConfirmed && parcelLink?.active && (
+        <section className={styles.parcelLink} aria-label="Confirmed parcel" data-parcel-link="confirmed">
+          <strong>Parcel confirmed for this case</strong>
+          <p className={styles.mono}>{parcelLink.active.parcelId}</p>
+          <small className={styles.muted}>Confirmed by officer {parcelLink.active.confirmedByActorId} on {formatConfirmedAt(parcelLink.active.confirmedAtUtc)}.</small>
+          <small className={styles.muted}>Reason: {parcelLink.active.reason}</small>
+        </section>
+      )}
+
+      {state?.parcelId && !state.parcelConfirmed && onConfirmParcel && (
+        <form className={styles.parcelForm} onSubmit={submitConfirm} aria-label="Confirm the parcel for this case" data-parcel-link="proposed">
+          <strong>Proposed parcel (not confirmed)</strong>
+          <p className={styles.mono}>{state.parcelId}</p>
+          <label htmlFor="parcel-link-reason">Why does this parcel belong to this case?</label>
+          <textarea id="parcel-link-reason" value={linkReason} onChange={(event) => setLinkReason(event.target.value)} rows={2}
+            maxLength={PARCEL_LINK_REASON_MAX} disabled={confirming || running} aria-invalid={linkReasonError ? true : undefined} />
+          {linkReasonError && <small role="alert" className={styles.parcelError}>{linkReasonError}</small>}
+          {confirmError && <small role="alert" className={styles.parcelError}>{confirmError}</small>}
+          <div className={styles.parcelRow}>
+            <Button type="submit" variant="secondary" disabled={confirming || running || loading}>{confirming ? "Confirming…" : "Confirm this parcel for the case"}</Button>
+          </div>
+          <small className={styles.muted}>Until the assigned officer confirms it, screening cannot treat this parcel as belonging to the case.</small>
+        </form>
+      )}
 
       {state?.isDevelopmentSpatialMock && (
         <aside className={styles.demoBanner}>

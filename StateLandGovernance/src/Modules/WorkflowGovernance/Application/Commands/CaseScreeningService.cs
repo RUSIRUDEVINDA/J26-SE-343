@@ -16,7 +16,8 @@ public sealed class CaseScreeningService(ILeaseCaseRepository cases, IGovernedDo
     IConsolidatedCaseScreeningAdapter adapter,
     ICommandHandler<RequestScreeningCommand, ScreeningResultDto> requestHandler,
     ICommandHandler<RecordScreeningResultCommand, ScreeningResultDto> recordHandler,
-    IScreeningInputRefresh? inputRefresh = null, ICorrectionRepository? screeningRecords = null) : ICaseScreeningReadiness
+    IScreeningInputRefresh? inputRefresh = null, ICorrectionRepository? screeningRecords = null,
+    ICaseParcelLinkReader? parcelLinks = null) : ICaseScreeningReadiness
 {
     public static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -52,11 +53,11 @@ public sealed class CaseScreeningService(ILeaseCaseRepository cases, IGovernedDo
         parcelId = parcelId == Guid.Empty ? null : parcelId ?? stored?.ParcelId;
         var (leaseCase, source, prepared, missing) = await LoadAsync(caseId, snapshotId, parcelId, ct);
         var current = IsStoredCurrent(stored, source, prepared, missing);
-        return new(caseId, leaseCase.Revision, source.Snapshot?.Id, parcelId,
+        return new(caseId, leaseCase.Revision, source.Snapshot?.Id, source.ParcelId,
             missing.Count > 0 ? "BlockedIncomplete" : stored is null
                 ? leaseCase.LatestScreening?.Outcome == StateLandGovernance.WorkflowGovernance.Domain.Screening.ScreeningOutcome.Pending ? "Pending" : "ReadyForScreening"
                 : current ? "Assessed" : "Stale",
-            current, missing, stored, prepared.IsDevelopmentSpatialMock, prepared.SpatialProvenanceLabel);
+            current, missing, stored, prepared.IsDevelopmentSpatialMock, prepared.SpatialProvenanceLabel, source.ConfirmedLink is not null);
     }
 
     public async Task<CaseScreeningState> RunAsync(Guid caseId, StartCaseScreeningRequest request, Guid requestingOfficerId, CancellationToken ct)
@@ -67,8 +68,8 @@ public sealed class CaseScreeningService(ILeaseCaseRepository cases, IGovernedDo
         if (leaseCase.Revision != request.ExpectedCaseRevision)
             throw new LeaseCaseConcurrencyException(caseId, request.ExpectedCaseRevision, leaseCase.Revision);
         if (missing.Count > 0)
-            return new(caseId, leaseCase.Revision, source.Snapshot?.Id, request.ParcelId, "BlockedIncomplete", false, missing, null,
-                prepared.IsDevelopmentSpatialMock, prepared.SpatialProvenanceLabel);
+            return new(caseId, leaseCase.Revision, source.Snapshot?.Id, source.ParcelId, "BlockedIncomplete", false, missing, null,
+                prepared.IsDevelopmentSpatialMock, prepared.SpatialProvenanceLabel, source.ConfirmedLink is not null);
         await adapter.EnsureCanEvaluateAsync(prepared, ct);
         var pending = await requestHandler.HandleAsync(new(caseId, leaseCase.Revision, Remarks:
             JsonSerializer.Serialize(new { schema = "c3-c4-pending-v1", requestingOfficerId,
@@ -82,7 +83,7 @@ public sealed class CaseScreeningService(ILeaseCaseRepository cases, IGovernedDo
         if (fresh.MissingInputs.Count > 0 || fresh.SnapshotId != source.Snapshot?.Id
             || fresh.Prepared.InputFingerprint != prepared.InputFingerprint || fresh.Prepared.PolicyFingerprint != prepared.PolicyFingerprint)
             throw new InvalidOperationException("Screening inputs changed during evaluation. The result was not accepted as current.");
-        var stored = new StoredCaseScreening("c3-c4-v1", caseId, source.Snapshot!.Id, request.ParcelId,
+        var stored = new StoredCaseScreening("c3-c4-v1", caseId, source.Snapshot!.Id, source.ParcelId,
             prepared.InputFingerprint, prepared.PolicyFingerprint, result, prepared.InputJson, prepared.BindingJson, requestingOfficerId);
         var outcome = result.GetProperty("overallStatus").GetString() switch
         {
@@ -101,7 +102,7 @@ public sealed class CaseScreeningService(ILeaseCaseRepository cases, IGovernedDo
         // Domain remarks remain bounded; complete findings/evidence/provenance are never truncated.
         await recordHandler.HandleAsync(new(caseId, pending.ScreeningResultId, source.Snapshot.Id, outcome,
             leaseCase.Revision, assessmentId, JsonSerializer.Serialize(new { schema = "c3-c4-reference-v1", recordId, assessmentId }, JsonOptions)), ct);
-        return await GetAsync(caseId, source.Snapshot.Id, request.ParcelId, ct);
+        return await GetAsync(caseId, source.Snapshot.Id, source.ParcelId, ct);
     }
 
     public static void ValidateResultBinding(JsonElement result, CaseScreeningSource source, PreparedCaseScreening prepared)
@@ -208,7 +209,16 @@ public sealed class CaseScreeningService(ILeaseCaseRepository cases, IGovernedDo
             requirementVersion = latestDocs?.RequirementSetVersion, proposalAssessment = proposal?.Id.Value,
             proposalTemplate = proposal?.TemplateSnapshot.TemplateId.Value, proposalTemplateVersion = proposal?.TemplateSnapshot.TemplateVersion,
             proposalDefinitionDigest = proposal?.TemplateSnapshot.DefinitionDigest }, JsonOptions);
-        var source = new CaseScreeningSource(caseId, leaseCase.ApplicationReference, snapshot, docDtos, parcelId, completenessBinding, factEvidence);
+        // The officer-confirmed link is the only authoritative case-to-parcel association. A parcel passed from the page is a proposal.
+        var link = parcelLinks is null ? null : await parcelLinks.GetActiveAsync(caseId, ct);
+        if (link is not null)
+        {
+            if (parcelId is { } proposed && proposed != link.ParcelId)
+                missing.Add("The parcel selected on the page is not the officer-confirmed parcel for this case. Change the confirmed parcel first, or clear the selection.");
+            parcelId = link.ParcelId;
+        }
+        var source = new CaseScreeningSource(caseId, leaseCase.ApplicationReference, snapshot, docDtos, parcelId, completenessBinding, factEvidence,
+            link is null ? null : new ConfirmedParcelLink(link.Id, link.ParcelId, link.ConfirmedByActorId, link.ConfirmedAtUtc));
         var prepared = await adapter.PrepareAsync(source, ct);
         missing.AddRange(prepared.MissingInputs);
         return (leaseCase, source, prepared, missing.Distinct().ToList());

@@ -56,8 +56,11 @@ public sealed class ConsolidatedCaseScreeningAdapter(HttpClient http, IOptions<C
                 Version = (review.Version ?? "Governance-unavailable") + ":" + mock.Version };
         }
         missing.AddRange(review.MissingInputs);
-        if (mock == null && (review.BoundCaseId != source.CaseId || review.BoundParcelId != source.ParcelId || review.BoundParcelId is null))
-            missing.Add("An authoritative case-to-parcel association is required. A parcel selected in the browser is not proof of that association.");
+        // Only an officer-confirmed link (or an evidence source that binds the case to the parcel) is an authoritative association.
+        var confirmed = source.ConfirmedLink is { } link && source.ParcelId == link.ParcelId;
+        var boundByEvidence = review.BoundCaseId == source.CaseId && review.BoundParcelId == source.ParcelId && review.BoundParcelId is not null;
+        if (mock == null && !confirmed && !boundByEvidence)
+            missing.Add("An authoritative case-to-parcel association is required. A parcel selected in the browser is not proof of that association; the assigned officer must confirm it for this case.");
         if (review.Version is null || review.GovernanceJson is null || review.SpatialReviewJson is null)
             missing.Add("A versioned authoritative governance/spatial review evidence source has not been connected.");
         JsonElement? parcel = null, constraints = null, relationships = null;

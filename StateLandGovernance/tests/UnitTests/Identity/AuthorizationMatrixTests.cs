@@ -22,6 +22,7 @@ public sealed class AuthorizationMatrixTests
     private static readonly string[] KnownPolicies =
     [
         WorkflowPolicies.Authenticated, WorkflowPolicies.Officer, WorkflowPolicies.Institution, WorkflowPolicies.Applicant,
+        WorkflowPolicies.AssignedOfficer,
     ];
 
     private static IEnumerable<(Type Controller, MethodInfo Action)> Actions() =>
@@ -92,6 +93,15 @@ public sealed class AuthorizationMatrixTests
         Assert.Equal(12, counts["(class baseline)"]);
     }
 
+    [Fact]
+    public void Parcel_link_endpoints_are_all_behind_the_assigned_officer_policy()
+    {
+        var actions = Actions().Where(a => a.Controller == typeof(CaseParcelLinkController)).ToList();
+        Assert.Equal(3, actions.Count);
+        foreach (var (c, m) in actions)
+            Assert.Contains(AuthData(c, m), d => d.Policy == WorkflowPolicies.AssignedOfficer);
+    }
+
     // ---- policy semantics -------------------------------------------------------------------------------------
     private static IAuthorizationService Service(IdentityMode mode)
     {
@@ -125,6 +135,11 @@ public sealed class AuthorizationMatrixTests
     [InlineData(WorkflowPolicies.Applicant, "anonymous", false)]
     [InlineData(WorkflowPolicies.Applicant, "applicant", true)]
     [InlineData(WorkflowPolicies.Applicant, "officer", false)]
+    // AssignedOfficer (parcel link, 2026-12-26): officer roles only. The assignment to the case is checked in CaseParcelLinkService.
+    [InlineData(WorkflowPolicies.AssignedOfficer, "anonymous", false)]
+    [InlineData(WorkflowPolicies.AssignedOfficer, "applicant", false)]
+    [InlineData(WorkflowPolicies.AssignedOfficer, "officer", true)]
+    [InlineData(WorkflowPolicies.AssignedOfficer, "institution-officer", true)]
     public async Task Standard_mode_policy_decisions(string policy, string who, bool expected)
     {
         var user = who switch
