@@ -2,7 +2,7 @@ namespace StateLandGovernance.Identity.Security;
 
 public static class PasswordPolicy
 {
-    public const int MinLength = 12;
+    public const int MinLength = 6;
     public const int MaxLength = 128;
 
     private static readonly HashSet<string> Denied = new(StringComparer.OrdinalIgnoreCase)
