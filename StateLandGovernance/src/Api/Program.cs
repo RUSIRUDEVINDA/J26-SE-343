@@ -252,10 +252,13 @@ builder.Services.AddScoped<
     IntakeAssignmentDirectory
 >();
 
-builder.Services.AddTransient<
-    IClaimsTransformation,
-    WorkflowAssignmentClaimsTransformation
->();
+builder.Services.AddTransient<PlatformPermissionClaimsTransformation>();
+builder.Services.AddTransient<WorkflowAssignmentClaimsTransformation>();
+builder.Services.AddTransient<IClaimsTransformation>(sp => new ChainedClaimsTransformation(
+[
+    sp.GetRequiredService<PlatformPermissionClaimsTransformation>(),
+    sp.GetRequiredService<WorkflowAssignmentClaimsTransformation>(),
+]));
 
 builder.Services.AddSingleton<DevelopmentAccounts>();
 builder.Services.AddScoped<UploadedCaseResearchScenarios>();
