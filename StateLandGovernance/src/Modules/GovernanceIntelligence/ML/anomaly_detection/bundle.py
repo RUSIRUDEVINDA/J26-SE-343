@@ -38,7 +38,8 @@ DEFAULT_DATASET_DIRECTORY = ANOMALY_ROOT / "data" / "synthetic_workflow_v1"
 DEFAULT_RUN_DIRECTORY = ANOMALY_ROOT / "runs" / BASELINE_NAME
 DEFAULT_EVALUATION_DIRECTORY = ANOMALY_ROOT / "evaluations" / "synthetic_held_out_test_v1"
 DEFAULT_BUNDLE_DIRECTORY = ANOMALY_ROOT / "bundles" / BUNDLE_VERSION
-DEFAULT_BUNDLE_CONFIG = DEFAULT_BUNDLE_DIRECTORY / "local_inference_config.json"
+# The service scores with v3. v1 stays loadable: point GOVERNANCE_ANOMALY_BUNDLE_CONFIG at its config.
+DEFAULT_BUNDLE_CONFIG = ANOMALY_ROOT / "bundles" / "workflow_anomaly_model_v3" / "local_inference_config.json"
 
 
 class ArtifactVerificationError(BaselineError):
@@ -304,6 +305,10 @@ def load_trusted_local_bundle(config_path: str | Path = DEFAULT_BUNDLE_CONFIG) -
     if not config_file.is_file():
         raise ArtifactVerificationError(f"local bundle configuration is missing: {config_file}")
     config = _require_object(load_json(config_file), description="local inference configuration")
+    if config.get("bundle_version") == "workflow_anomaly_model_v3":
+        from .v3_bundle import load_v3_bundle  # imported here: v3_bundle builds on this module
+
+        return load_v3_bundle(config_file, config)
     if config.get("bundle_version") != BUNDLE_VERSION or config.get("payload_model_paths_allowed") is not False:
         raise ArtifactVerificationError("local inference configuration is not the trusted bundle version")
     manifest_path = _resolve_trusted_path(

@@ -1,0 +1,29 @@
+{
+  "data_origin": "simulated (generator-made); scenario labels only",
+  "feature_order": [
+    "event_count",
+    "elapsed_days",
+    "max_gap_hours",
+    "mean_gap_hours",
+    "unique_activities",
+    "repeated_activity_count",
+    "resource_handoffs",
+    "institution_switches",
+    "distinct_resources"
+  ],
+  "model_sha256": "7dbf7c23f1ce27322f45992ff1f0665b4e35fce13fe9ac54ee1a4a1e71694d43",
+  "model_version": "workflow_anomaly_model_v3",
+  "parameters": {
+    "bootstrap": false,
+    "contamination": "auto",
+    "max_features": 1.0,
+    "max_samples": "auto",
+    "n_estimators": 200,
+    "random_state": 42
+  },
+  "reproduced_recorded_test_scores": true,
+  "scikit_learn": "1.7.2",
+  "threshold": 0.564001,
+  "training_sha256_lf": "60ef42b073e4a880ce02987ca327d4192f9259455ee7252b84230d0ec9239f17",
+  "training_source": "data/simulated_workflow_v3/splits/X_train.csv"
+}

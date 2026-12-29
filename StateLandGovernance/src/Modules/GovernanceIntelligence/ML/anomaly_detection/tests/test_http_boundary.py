@@ -279,8 +279,8 @@ def test_real_http_path_loads_and_scores_frozen_bundle_without_fitting(
         response = client.post("/workflow-anomaly/predict", json=_payload())
 
     assert response.status_code == 200
-    assert response.json()["model_version"] == "workflow_anomaly_model_v1"
-    assert response.json()["threshold"] == 0.5743688923115832
+    assert response.json()["model_version"] == "workflow_anomaly_model_v3"
+    assert response.json()["threshold"] == 0.564001
 
 
 def test_existing_complaint_route_contract_remains_distinct(tmp_path):
