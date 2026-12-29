@@ -18,7 +18,7 @@ public sealed class IdentityService(
 
     public static string HomeFor(UserAccount user) =>
         !string.IsNullOrWhiteSpace(user.HomePath) ? user.HomePath
-        : user.Role == IdentityRoles.Applicant ? "/workflow-governance/applicant/cases"
+        : user.Role == IdentityRoles.Applicant ? "/"
         : user.InstitutionCode == "DS" ? "/workflow-governance/cases"
         : "/workflow-governance/my-requests";
 
@@ -49,8 +49,15 @@ public sealed class IdentityService(
             return new SignInResult(SignInStatus.LockedOut, RetryAfter: lockedUntil);
         }
 
-        if (!passwordOk || user.Status != UserStatus.Active)
+        if (!passwordOk || user.Status != UserStatus.Active || user.EmailConfirmedAt == null)
         {
+            if (user.Status == UserStatus.Active && passwordOk && user.EmailConfirmedAt == null)
+            {
+                AddEvent(user.Id, normalized, LoginEventTypes.SignInFailure, ctx, now, new { reason = "email_unverified" });
+                user.UpdatedAt = now;
+                await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
+                return new SignInResult(SignInStatus.InvalidCredentials);
+            }
             if (user.Status == UserStatus.Active) RegisterFailure(user, now, ctx);
             else AddEvent(user.Id, normalized, LoginEventTypes.SignInFailure, ctx, now, new { reason = "disabled" });
             user.UpdatedAt = now;
@@ -235,8 +242,18 @@ public sealed class IdentityService(
 
     // ---- helpers --------------------------------------------------------------------------------------------
 
-    private async Task<UserAccount?> LockUserAsync(string normalized, CancellationToken ct) =>
-        (await db.Users.FromSqlInterpolated($"select * from auth.users where normalized_username = {normalized} for update").ToListAsync(ct)).SingleOrDefault();
+    private async Task<UserAccount?> LockUserAsync(string normalized, CancellationToken ct)
+    {
+        var rows = await db.Users.FromSqlInterpolated(
+                $"select * from auth.users where normalized_username = {normalized} or normalized_email = {normalized} for update")
+            .ToListAsync(ct);
+        return rows.Count switch
+        {
+            0 => null,
+            1 => rows[0],
+            _ => throw new InvalidOperationException("Multiple accounts share the same login identifier."),
+        };
+    }
 
     private (RefreshToken Row, string Plain) NewRefreshRow(
         Guid userId, Guid family, DateTimeOffset now, DateTimeOffset absolute, Guid? rotatedFrom, RequestContext ctx)
