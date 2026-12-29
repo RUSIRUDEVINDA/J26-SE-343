@@ -1,3 +1,10 @@
+import {
+  canUseLandIntelligenceApplicantNav,
+  canUseLandIntelligenceOfficerNav,
+  landIntelligenceHomeForPermissions,
+  landIntelligenceOfficerNavItemsForPermissions,
+} from "@/modules/identity/platformPermissions";
+
 export const SYSTEM_TITLE =
   "State Land Lease Information and Management System";
 
@@ -6,6 +13,9 @@ export const SYSTEM_TITLE_SINHALA =
 
 export const SYSTEM_TITLE_TAMIL =
   "அரச காணி தொடர்பான தகவல் மற்றும் முகாமைத்துவ முறைமை";
+
+/** Top-level module picker (home). */
+export const MAIN_MENU_PATH = "/";
 
 export const LAND_INTELLIGENCE_BASE = "/land-intelligence";
 
@@ -123,7 +133,32 @@ export function landIntelligenceFullNavItems(): NavItem[] {
   return merged;
 }
 
-/** Applicant sidebar for general users; queue-only sidebar for valuation & commissioner. */
+/** Applicant sidebar for general users; queue-only sidebar for officers with LI permissions. */
+export function landIntelligenceNavItemsForPermissions(
+  permissions: readonly string[] | undefined,
+): NavItem[] {
+  const officerOnly =
+    canUseLandIntelligenceOfficerNav(permissions) &&
+    !canUseLandIntelligenceApplicantNav(permissions);
+  if (officerOnly) {
+    return landIntelligenceOfficerNavItemsForPermissions(permissions) as NavItem[];
+  }
+  const items: NavItem[] = [...component01NavItems];
+  if (canUseLandIntelligenceOfficerNav(permissions)) {
+    for (const extra of landIntelligenceOfficerNavItemsForPermissions(permissions) as NavItem[]) {
+      if (!items.some((item) => item.href === extra.href)) items.push(extra);
+    }
+  }
+  return items;
+}
+
+export function landIntelligenceHomeForPermissionsNav(
+  permissions: readonly string[] | undefined,
+): string {
+  return landIntelligenceHomeForPermissions(permissions);
+}
+
+/** @deprecated Use landIntelligenceNavItemsForPermissions when identity permissions are available. */
 export function landIntelligenceNavItemsForPlatformUser(
   platformUsername: string | undefined | null,
 ): NavItem[] {
@@ -133,6 +168,7 @@ export function landIntelligenceNavItemsForPlatformUser(
   return [...landIntelligenceOfficerAuthorityNavExtras];
 }
 
+/** @deprecated Use landIntelligenceHomeForPermissionsNav. */
 export function landIntelligenceHomeForPlatformUser(
   platformUsername: string | undefined | null,
 ): string {
