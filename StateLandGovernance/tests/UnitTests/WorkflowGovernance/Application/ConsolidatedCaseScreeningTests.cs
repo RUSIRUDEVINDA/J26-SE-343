@@ -392,6 +392,100 @@ public sealed class ConsolidatedCaseScreeningTests
     public void MalformedMapping_DoesNotThrow_AndLeavesGnNull(string mappingJson) =>
         Assert.Null(GnDivisionFromBuildInput(mappingJson));
 
+    // ---- Verified facts only: passed when verified, never invented when unverified or missing --------------------------------
+
+    private static readonly string[] RequiredFactCodes = ["applicant_name", "proposed_land_use", "land_extent", "land_extent_unit",
+        "requested_lease_period", "investment_amount", "investment_currency", "district", "divisional_secretariat_division"];
+
+    private static CaseScreeningSource SourceWithVerifiedFacts(IDictionary<string, string> verified, params string[] candidateOnlyCodes)
+    {
+        var source = Source();
+        var entries = verified.Select(f => new { sourceExtractedFactId = Guid.NewGuid(), factCode = f.Key, effectiveValue = new { canonicalValue = f.Value } }).ToArray();
+        var snapshot = JsonSerializer.Deserialize<VerifiedFactSnapshotDto>(JsonSerializer.Serialize(new {
+            id = source.Snapshot!.Id, governedDocumentId = Guid.NewGuid(), documentVersionId = Guid.NewGuid(), publishedAt = DateTime.UtcNow, entries }), CaseScreeningService.JsonOptions)!;
+        // Candidate facts the officer has NOT verified exist as extractor output only; they are never part of the snapshot.
+        var candidates = entries.Select(e => (Id: e.sourceExtractedFactId, Code: e.factCode))
+            .Concat(candidateOnlyCodes.Select(c => (Id: Guid.NewGuid(), Code: c)))
+            .Select(e => JsonSerializer.Deserialize<CandidateFactDto>(JsonSerializer.Serialize(new { id = e.Id, factCode = e.Code, pageNumber = 3 }), CaseScreeningService.JsonOptions)!).ToList();
+        return source with { Snapshot = snapshot, FactEvidence = candidates };
+    }
+
+    private static Dictionary<string, string> AllRequiredFacts() => new() { ["applicant_name"] = "TEST ONLY", ["proposed_land_use"] = "Agriculture",
+        ["land_extent"] = "10", ["land_extent_unit"] = "acres", ["requested_lease_period"] = "30 years", ["investment_amount"] = "250000",
+        ["investment_currency"] = "LKR", ["district"] = "Colombo", ["divisional_secretariat_division"] = "Colombo" };
+
+    private static async Task<PreparedCaseScreening> PrepareFor(CaseScreeningSource source)
+    {
+        using var http = new HttpClient(new MissingC1Handler());
+        return await new ConsolidatedCaseScreeningAdapter(http, Options.Create(new CaseScreeningOptions()), new UnavailableScreeningEvidenceProvider()).PrepareAsync(source, default);
+    }
+
+    [Fact]
+    public async Task VerifiedFacts_AllPresent_ProduceNoMissingFactMessage()
+    {
+        var prepared = await PrepareFor(SourceWithVerifiedFacts(AllRequiredFacts()));
+        Assert.DoesNotContain(prepared.MissingInputs, m => m.Contains("requires the verified fact"));
+    }
+
+    [Theory]
+    [InlineData("district")]
+    [InlineData("divisional_secretariat_division")]
+    [InlineData("land_extent")]
+    [InlineData("investment_amount")]
+    public async Task MissingVerifiedFact_StaysMissingInformation_AndIsNeverDefaulted(string code)
+    {
+        var facts = AllRequiredFacts(); facts.Remove(code);
+        var prepared = await PrepareFor(SourceWithVerifiedFacts(facts));
+        Assert.Contains(prepared.MissingInputs, m => m.Contains($"verified fact '{code}'"));
+        Assert.Null(prepared.InputJson);
+    }
+
+    [Theory]
+    [InlineData("district")]
+    [InlineData("land_extent")]
+    public async Task UnverifiedCandidateFact_IsNotPassed_EvenWhenTheExtractorFoundIt(string code)
+    {
+        // The extractor found the value (a candidate with a page) but the officer has not verified it: it is not in the snapshot.
+        var facts = AllRequiredFacts(); facts.Remove(code);
+        var prepared = await PrepareFor(SourceWithVerifiedFacts(facts, candidateOnlyCodes: code));
+        Assert.Contains(prepared.MissingInputs, m => m.Contains($"verified fact '{code}'"));
+        Assert.Null(prepared.InputJson);
+    }
+
+    [Fact]
+    public async Task BlankVerifiedFact_IsTreatedAsMissing()
+    {
+        var facts = AllRequiredFacts(); facts["district"] = "   ";
+        var prepared = await PrepareFor(SourceWithVerifiedFacts(facts));
+        Assert.Contains(prepared.MissingInputs, m => m.Contains("verified fact 'district'"));
+    }
+
+    [Fact]
+    public void VerifiedFacts_PassThroughToTheC4Input_AndEvidenceIdsAreUnique()
+    {
+        var source = SourceWithVerifiedFacts(AllRequiredFacts());
+        var parcel = JsonSerializer.SerializeToElement(new { id = source.ParcelId, identifier = new { cadastralNumber = "TEST-C1" },
+            area = new { value = 100m, unit = 2 }, location = new { province = "Western", district = "Colombo", divisionalSecretariat = "Colombo" },
+            spatial = new { coordinateSystem = "EPSG:4326", centroidLatitude = 7d, centroidLongitude = 80d } });
+        var governance = new GovernanceEvidence("TEST-ONLY-SOURCE", false, false, false, false, false,
+            Array.Empty<ScreeningComplaintEvidenceDto>(), Array.Empty<ConcurrentApplicationEvidenceDto>());
+        var spatial = new SpatialReviewEvidence("TEST-ONLY-SURVEY", false, Array.Empty<C1AdjacentLeaseEvidenceDto>(), Array.Empty<C1SpatialConstraintItemDto>());
+        var context = new ScreeningEvidenceContext("TEST-v1", JsonSerializer.Serialize(governance, CaseScreeningService.JsonOptions),
+            JsonSerializer.Serialize(spatial, CaseScreeningService.JsonOptions), [], source.CaseId, source.ParcelId);
+        var input = JsonSerializer.Deserialize<GovernanceScreeningCaseInputDto>(
+            ConsolidatedCaseScreeningAdapter.BuildInput(source, parcel, context, "full-digest"), CaseScreeningService.JsonOptions)!;
+        Assert.Equal("TEST ONLY", input.ApplicantName);
+        Assert.Equal("Colombo", input.District);
+        Assert.Equal("Colombo", input.DivisionalSecretariat);
+        Assert.Equal(30, input.LeaseDurationYears);
+        Assert.Equal(250000m, input.InvestmentAmount);
+        // NPD-EVD-001 flags duplicate evidence ids: each verified fact must carry its own.
+        var ids = input.DocumentReferences!.Select(r => r.DocumentType).ToList();
+        Assert.Equal(AllRequiredFacts().Count, ids.Count);
+        Assert.Equal(ids.Count, ids.Distinct(StringComparer.Ordinal).Count());
+        Assert.All(input.DocumentReferences!, r => Assert.EndsWith(":" + r.ExtractedFactCode, r.DocumentType));
+    }
+
     private sealed class NoDispatchAdapter : IConsolidatedCaseScreeningAdapter
     {
         public int Calls;

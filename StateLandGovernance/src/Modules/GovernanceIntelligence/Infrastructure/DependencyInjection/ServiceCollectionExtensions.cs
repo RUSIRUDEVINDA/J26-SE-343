@@ -116,6 +116,7 @@ public static class ServiceCollectionExtensions
             services.AddScoped<StateLandGovernance.GovernanceIntelligence.Application.OfficerFlows.IInvestigationEvidenceStore, InvestigationEvidenceStore>();
             services.AddScoped<IRegulatoryFollowupStore, RegulatoryFollowupStore>();
             services.AddScoped<StateLandGovernance.GovernanceIntelligence.Application.OfficerFlows.IManualEvidenceStore, ManualEvidenceStore>();
+            services.AddScoped<StateLandGovernance.GovernanceIntelligence.Application.OfficerFlows.ICaseEvidenceReviewStore, CaseEvidenceReviewStore>();
             services.AddScoped<CentralComplaintService>();
             services.AddScoped<IComplaintRoutingStore, ComplaintRoutingStore>();
             services.AddScoped<IComplaintHandlingStore, ComplaintHandlingStore>();

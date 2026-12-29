@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 using StateLandGovernance.GovernanceIntelligence.Application.DTOs;
 
 namespace StateLandGovernance.GovernanceIntelligence.Application.Screening.Contracts;
@@ -46,7 +47,14 @@ public sealed record GovernanceScreeningCaseInputDto(
     // Evidence flags are nullable: null means NOT CHECKED (unverified), never "verified absent".
     bool? UnauthorizedConstructionFlag = null,
     // State land lease facts for the advisory LEASE-* checks; null or a null member means not supplied.
-    StateLandLeaseFactsDto? LeaseFacts = null
+    StateLandLeaseFactsDto? LeaseFacts = null,
+    // Optional NPD inputs and the Component 3 execution id. Left out of the snapshot hash when not supplied,
+    // so inputs that do not use them hash as before.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LandType = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AllocationDetails = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PolicyAlignmentExplanation = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LocationDescription = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? WorkflowRunId = null
 );
 
 public sealed record ScreeningDocumentReferenceDto(

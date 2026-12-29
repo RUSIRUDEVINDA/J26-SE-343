@@ -199,9 +199,9 @@ public sealed class RoutingSuggestionTests
         Assert.All(rules, r => Assert.Contains(r.Mode, new[] { "auto", "suggest" }));
         Assert.All(rules.Where(r => r.Mode == "suggest"), r => Assert.True(r.Replaces is null or { Count: 0 } && r.AddEvidence is null or { Count: 0 }, r.Id));
         // Suggestion rules only depend on facts the system has.
-        var available = new[] { "land_use", "applicant_category", "extent_acres", "district", "divisional_secretariat_division", "land_location" };
+        var available = new[] { "land_use", "applicant_category", "extent_acres", "district", "divisional_secretariat_division", "land_location", "flag.inter_provincial" };
         foreach (var rule in rules.Where(r => r.Active)) Assert.All(rule.When.Keys, k => Assert.Contains(k, available));
-        Assert.Equal(["FLAG-INTER-PROVINCIAL", "SUG-INSTITUTIONAL-MINISTRY"], rules.Where(r => !r.Active).Select(r => r.Id).Order().ToList());
+        Assert.Equal(["SUG-INSTITUTIONAL-MINISTRY"], rules.Where(r => !r.Active).Select(r => r.Id).Order().ToList());
     }
 
     [Fact]

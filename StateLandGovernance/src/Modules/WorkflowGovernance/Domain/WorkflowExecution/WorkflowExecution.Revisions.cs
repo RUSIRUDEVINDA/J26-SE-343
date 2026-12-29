@@ -31,6 +31,7 @@ public sealed partial class WorkflowExecution
     {
         if (expectedRevision != Revision) throw new InvalidWorkflowExecutionException("Execution revision is stale.");
         if (Status == WorkflowExecutionStatus.Completed) throw new InvalidWorkflowExecutionException("Completed executions are immutable.");
+        if (Status == WorkflowExecutionStatus.CommissionerReview) throw new InvalidWorkflowExecutionException("The case is in Commissioner review. The Commissioner must release it before a decision or plan is revised.");
         if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length > 500 || reason.Any(char.IsControl))
             throw new InvalidWorkflowExecutionException("A revision reason of at most 500 characters is required.");
         var latest = _stages.Select(s => s.Decision?.DecidedAt ?? s.StartedAt ?? StartedAt)
@@ -42,7 +43,7 @@ public sealed partial class WorkflowExecution
     public void ReviseStageDecision(WorkflowStageId stageId, int expectedExecutionRevision,
         WorkflowStageDecisionId priorDecisionId, WorkflowStageDecisionId replacementDecisionId,
         WorkflowStageDecisionOutcome outcome, string? decisionReason, IReadOnlyCollection<string>? conditions,
-        Guid actorId, VerifiedInstitutionalAuthoritySnapshot authority, string revisionReason, DateTime at)
+        Guid actorId, VerifiedInstitutionalAuthoritySnapshot authority, string revisionReason, DateTime at, RejectionBasis? rejectionBasis = null)
     {
         ValidateRevision(expectedExecutionRevision, revisionReason, at);
         var stage = _stages.SingleOrDefault(s => s.Definition.StageId == stageId)
@@ -57,7 +58,7 @@ public sealed partial class WorkflowExecution
             h.PreviousDecision.Id == replacementDecisionId || h.ReplacementDecision.Id == replacementDecisionId)))
             throw new InvalidWorkflowExecutionException("Decision IDs cannot be reused.");
         var replacement = new WorkflowStageDecision(replacementDecisionId, stageId, stage.Definition.InstitutionCode,
-            outcome, decisionReason, conditions, actorId, at);
+            outcome, decisionReason, conditions, actorId, at, null, rejectionBasis);
         var downstream = Descendants(stageId);
         if (downstream.Any(s => s.StartedAt.HasValue || s.Decision != null))
             throw new InvalidWorkflowExecutionException("Downstream work has started; explicit resolution is required before revision.");

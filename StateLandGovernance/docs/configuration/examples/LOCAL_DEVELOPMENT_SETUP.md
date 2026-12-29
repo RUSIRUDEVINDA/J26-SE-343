@@ -2,6 +2,11 @@
 
 These examples contain no working password verifier, existing case owner, active grant or production authority. Do not overwrite existing local files. The current working files were preserved by this review. Keep both runtime JSON files out of Git; do not run git add src/Api or git add .
 
+## Known setup traps (read first)
+
+- **Research actor id.** The portal accounts database is what sign-in uses, so it wins over the `ActorId` in `development-accounts.local.json`. If they differ, set `$env:PROVISION_ACTOR_ID` to the `research` account's id from that database before running the provisioner.
+- **Spatial fixture path.** `appsettings.Development.json` sets `CaseScreening:DevelopmentSpatialFixturePath` to `portal-development-spatial.local.json`, relative to `src/Api`. A `WorkflowGovernance:Screening:DevelopmentSpatialFixturePath` value, including the environment variable shown further down, overrides it. If the fixture is not picked up, check for a leftover variable and that the file it names exists.
+
 ## What actually loads the files
 
 - `src/Api/Program.cs` loads `development-accounts.local.json` with optional:false only when the host is Development and LocalDevelopmentSignIn:Enabled is explicitly enabled before loading it. It uses reloadOnChange:false. That file is required for opted-in sign-in, not ordinary production startup.

@@ -22,6 +22,7 @@ public sealed class AuthorizationMatrixTests
     private static readonly string[] KnownPolicies =
     [
         WorkflowPolicies.Authenticated, WorkflowPolicies.Officer, WorkflowPolicies.Institution, WorkflowPolicies.Applicant,
+        WorkflowPolicies.AssignedOfficer,
     ];
 
     private static IEnumerable<(Type Controller, MethodInfo Action)> Actions() =>
@@ -84,12 +85,35 @@ public sealed class AuthorizationMatrixTests
             .ToDictionary(g => g.Key, g => g.Count());
         // 39 = 38 + the add-institution endpoint (reviewed 2026-12-23): POST .../workflow-plan/add-institution, officer policy, and the
         // handler requires the case-scoped WorkflowPlanner capability exactly like generate and approve.
-        Assert.Equal(39, counts[WorkflowPolicies.Officer]);
+        // 40 = 39 + the Commissioner-review release endpoint (reviewed 2026-12-28, development assumption pending owner confirmation):
+        // POST .../workflow-execution/commissioner-review/release, officer policy, and the handler requires the case-scoped CommissionerReviewer
+        // capability, so a decision-maker cannot release their own referral without that capability.
+        Assert.Equal(40, counts[WorkflowPolicies.Officer]);
         // 21 = 18 + the DS suggestions endpoint + the institution inbox and institution documents endpoints (reviewed 2026-12-23;
         // each is read-only, handler-checked against the caller's own institution claim).
         Assert.Equal(21, counts[WorkflowPolicies.Institution]);
         Assert.Equal(2, counts[WorkflowPolicies.Applicant]);
         Assert.Equal(12, counts["(class baseline)"]);
+    }
+
+    [Fact]
+    public void Parcel_link_endpoints_are_all_behind_the_assigned_officer_policy()
+    {
+        var actions = Actions().Where(a => a.Controller == typeof(CaseParcelLinkController)).ToList();
+        Assert.Equal(4, actions.Count);   // GET, PUT, DELETE and POST not-covered (added 2026-12-28)
+        foreach (var (c, m) in actions)
+            Assert.Contains(AuthData(c, m), d => d.Policy == WorkflowPolicies.AssignedOfficer);
+    }
+
+    [Fact]
+    public void Extent_acknowledgement_is_behind_the_assigned_officer_policy()
+    {
+        // Reviewed 2026-12-28: POST .../screening/extent-acknowledgement lives in its own controller with the same AssignedOfficer policy as
+        // the parcel link, and the handler checks the assignment to the case (not any officer). Development assumption, pending owner confirmation.
+        var actions = Actions().Where(a => a.Controller == typeof(CaseExtentAcknowledgementController)).ToList();
+        Assert.Single(actions);
+        foreach (var (c, m) in actions)
+            Assert.Contains(AuthData(c, m), d => d.Policy == WorkflowPolicies.AssignedOfficer);
     }
 
     // ---- policy semantics -------------------------------------------------------------------------------------
@@ -125,6 +149,11 @@ public sealed class AuthorizationMatrixTests
     [InlineData(WorkflowPolicies.Applicant, "anonymous", false)]
     [InlineData(WorkflowPolicies.Applicant, "applicant", true)]
     [InlineData(WorkflowPolicies.Applicant, "officer", false)]
+    // AssignedOfficer (parcel link, 2026-12-26): officer roles only. The assignment to the case is checked in CaseParcelLinkService.
+    [InlineData(WorkflowPolicies.AssignedOfficer, "anonymous", false)]
+    [InlineData(WorkflowPolicies.AssignedOfficer, "applicant", false)]
+    [InlineData(WorkflowPolicies.AssignedOfficer, "officer", true)]
+    [InlineData(WorkflowPolicies.AssignedOfficer, "institution-officer", true)]
     public async Task Standard_mode_policy_decisions(string policy, string who, bool expected)
     {
         var user = who switch

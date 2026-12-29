@@ -127,7 +127,7 @@ public sealed class AssessFinancialFeasibilityCommandHandler
             new(
                 "CRD",
                 "CreditHistory",
-                assessment.ScoreBreakdown.CreditHistoryScore,
+                assessment.ScoreBreakdown.CreditHistoryScore ?? 0m,
                 $"CRIB bureau grade {cribData.CreditRiskGrade} maps to research credit band {creditRiskGrade}; this is separate from lease eligibility.",
                 false)
         };

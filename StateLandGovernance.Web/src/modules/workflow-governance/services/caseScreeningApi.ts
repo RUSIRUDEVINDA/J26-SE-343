@@ -9,7 +9,10 @@ export function getCaseScreening(caseId: string, snapshotId?: string, parcelId?:
   if (parcelId) query.set("parcelId", parcelId);
   return apiGet(`${path(caseId)}?${query}`, workflowDevelopmentHeaders("officer"), workflowAuthRole("officer"));
 }
+/** The run request body. It carries the parcel the state was read with, so a run never silently drops it. */
+export function screeningRunBody(state: CaseScreeningState) {
+  return { verifiedFactSnapshotId: state.verifiedFactSnapshotId, expectedCaseRevision: state.caseRevision, parcelId: state.parcelId };
+}
 export function runCaseScreening(state: CaseScreeningState): Promise<CaseScreeningState> {
-  return apiPost(path(state.caseId), { verifiedFactSnapshotId: state.verifiedFactSnapshotId,
-    expectedCaseRevision: state.caseRevision, parcelId: state.parcelId }, workflowDevelopmentHeaders("officer"), workflowAuthRole("officer"));
+  return apiPost(path(state.caseId), screeningRunBody(state), workflowDevelopmentHeaders("officer"), workflowAuthRole("officer"));
 }

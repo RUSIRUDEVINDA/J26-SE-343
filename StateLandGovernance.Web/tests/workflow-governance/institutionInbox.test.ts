@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  documentLabel, documentsPath, filterInbox, inboxCounts, inboxPath, ruleLabel, stageHref, valueOrDash, waitingLabel, type InboxItem,
+  documentLabel, documentsPath, dueDateLabel, filterInbox, inboxCounts, inboxPath, ruleLabel, stageHref, valueOrDash, waitingLabel, type InboxItem,
 } from "../../src/modules/workflow-governance/services/institutionInbox";
 
 const read = (path: string) => readFileSync(new URL(`../../src/${path}`, import.meta.url), "utf8");
@@ -73,4 +73,18 @@ test("A document whose official title is pending says so instead of inventing a 
 
 test("The stage page shows the documents panel for the institution", () => {
   assert.match(read("modules/workflow-governance/components/WorkflowExecutionWorkspace.tsx"), /<RequiredDocumentsPanel \/>/);
+});
+
+test("D11. The due date shows a plain date when derived and 'not set' when the step has no configured days", () => {
+  assert.equal(dueDateLabel({ dueDateUtc: "2027-01-12T08:00:00Z" }), "12 Jan 2027");
+  assert.equal(dueDateLabel({ dueDateUtc: null }), "not set");
+  assert.equal(dueDateLabel({}), "not set");
+  assert.equal(dueDateLabel({ dueDateUtc: "garbage" }), "not set");
+});
+
+test("D11. The inbox table has lease period, purpose and due date columns, and the due date says how it was derived", () => {
+  const source = read("modules/workflow-governance/components/InstitutionInbox.tsx");
+  for (const header of ["<th>Lease period</th>", "<th>Purpose</th>", "<th>Due date</th>"]) assert.ok(source.includes(header), header);
+  assert.ok(source.includes("valueOrDash(i.leasePeriod)") && source.includes("valueOrDash(i.purpose)"));
+  assert.ok(source.includes("title={i.dueDateBasis}") && source.includes("dueDateLabel(i)"));
 });

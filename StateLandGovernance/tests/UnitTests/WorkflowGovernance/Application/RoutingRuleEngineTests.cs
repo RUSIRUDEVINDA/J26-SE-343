@@ -142,14 +142,12 @@ public sealed class RoutingRuleEngineTests
     [Fact]
     public void AnInactiveRule_IsKeptButSkipped_AndNeverBlocks()
     {
-        var facts = Case(use: "Agricultural cultivation");
-        facts["flag.inter_provincial_scheme"] = "true";   // no such flag exists yet; even if supplied, the rule is switched off
+        var facts = Case(use: "Institutional");
         var evaluation = RoutingRuleEngine.Evaluate(Rules(), facts);
 
-        Assert.DoesNotContain("INTER_PROVINCIAL_LC", evaluation.Added.Keys);
-        var skipped = evaluation.Skipped.Single(s => s.RuleId == "FLAG-INTER-PROVINCIAL");
+        var skipped = evaluation.Skipped.Single(s => s.RuleId == "SUG-INSTITUTIONAL-MINISTRY");
         Assert.True(skipped.Inactive);
-        Assert.Contains("replace the Provincial Land Commissioner", skipped.Reason, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("depends on the purpose", skipped.Reason, StringComparison.OrdinalIgnoreCase);
         Assert.NotEmpty(Build(facts));                 // generation still succeeds
     }
 
@@ -295,11 +293,85 @@ public sealed class RoutingRuleEngineTests
     public void TooBroadWordsDoNotPullInTheWrongInstitution(string use, string institution) =>
         Assert.DoesNotContain(institution, Externals(Build(Case(use: use))));
 
+    // ---- D6: flag.inter_provincial is derived from the verified location (development assumption, pending owner confirmation) ----
+
+    private static Dictionary<string, string> Spanning() => Case(district: "Puttalam, Anuradhapura", ds: "Kalpitiya, Nochchiyagama", location: "Along the district boundary");
+
     [Fact]
-    public void TheRuleFileVersion_IsOnePointTwo_AndThePublishedPolicyIsDerivedFromIt()
+    public void InterProvincial_Derived_True_WhenTheVerifiedAreasAreInMoreThanOneProvince()
     {
-        Assert.Equal("1.2", RoutingTestData.FileRules().Version);
-        Assert.Equal("3.0-rules-1.2", Merged().Version);
+        var evaluation = RoutingRuleEngine.Evaluate(Rules(), Spanning());
+        Assert.Contains("INTER_PROVINCIAL_LC", evaluation.Added.Keys);
+        Assert.Contains("PROVINCIAL_LC", evaluation.Replaced);
+        Assert.Contains("FLAG-INTER-PROVINCIAL", evaluation.MatchedRuleIds);
+        var stages = Build(Spanning(), RoutingRuleSetMerger.Apply(BasePolicy(), Rules()));
+        Assert.Contains(stages, s => s.StageCode.Value == "INTER_PROVINCIAL_LC");
+        Assert.DoesNotContain(stages, s => s.StageCode.Value == "PROVINCIAL_LC");
+    }
+
+    [Theory]
+    [InlineData("Puttalam", "Kalpitiya")]
+    [InlineData("Puttalam, Kurunegala", "Kalpitiya, Polgahawela")]   // two districts, one province
+    public void InterProvincial_Derived_False_WhenEverythingIsInOneProvince(string district, string ds)
+    {
+        var evaluation = RoutingRuleEngine.Evaluate(Rules(), Case(district: district, ds: ds));
+        Assert.DoesNotContain("INTER_PROVINCIAL_LC", evaluation.Added.Keys);
+        Assert.DoesNotContain("FLAG-INTER-PROVINCIAL", evaluation.MatchedRuleIds);
+        Assert.DoesNotContain(evaluation.Skipped, s => s.RuleId == "FLAG-INTER-PROVINCIAL");   // evaluated and false, not skipped
+        Assert.Contains(Build(Case(district: district, ds: ds)), s => s.StageCode.Value == "PROVINCIAL_LC");
+    }
+
+    [Theory]
+    [InlineData("Atlantis", "the district 'Atlantis' is not in the administrative-divisions reference")]
+    [InlineData("Puttalam, Atlantis", "the district 'Atlantis' is not in the administrative-divisions reference")]
+    public void InterProvincial_Unknown_DoesNotTrigger_AndSaysWhy(string district, string why)
+    {
+        var facts = Case(district: district); facts.Remove("divisional_secretariat_division");
+        var evaluation = RoutingRuleEngine.Evaluate(Rules(), facts);
+        Assert.DoesNotContain("INTER_PROVINCIAL_LC", evaluation.Added.Keys);
+        var skipped = evaluation.Skipped.Single(s => s.RuleId == "FLAG-INTER-PROVINCIAL");
+        Assert.False(skipped.Inactive);
+        Assert.Contains(why, skipped.Reason);
+        Assert.Contains("Provincial Land Commissioner stage is kept", skipped.Reason);
+    }
+
+    [Fact]
+    public void InterProvincial_Unknown_WhenThereIsNoVerifiedDistrict_OrNoReference()
+    {
+        var noDistrict = Case(); noDistrict.Remove("district");
+        Assert.Contains("no verified district", RoutingRuleEngine.Evaluate(Rules(), noDistrict).Skipped.Single(s => s.RuleId == "FLAG-INTER-PROVINCIAL").Reason);
+        var noReference = RoutingRuleEngine.Evaluate(Rules() with { Geography = null }, Case());
+        Assert.DoesNotContain("INTER_PROVINCIAL_LC", noReference.Added.Keys);
+        Assert.Contains("no administrative-divisions reference", noReference.Skipped.Single(s => s.RuleId == "FLAG-INTER-PROVINCIAL").Reason);
+    }
+
+    [Fact]
+    public void InterProvincial_Unknown_WhenADsDivisionIsNotInTheReference()
+    {
+        var facts = Case(district: "Puttalam", ds: "Kalpitiya, Nowhereville");
+        Assert.Contains("Nowhereville", RoutingRuleEngine.Evaluate(Rules(), facts).Skipped.Single(s => s.RuleId == "FLAG-INTER-PROVINCIAL").Reason);
+    }
+
+    [Fact]
+    public void InterProvincial_ASuppliedFalseFlag_IsNotOverriddenByTheDerivation()
+    {
+        var facts = Spanning(); facts["flag.inter_provincial"] = "false";
+        Assert.DoesNotContain("INTER_PROVINCIAL_LC", RoutingRuleEngine.Evaluate(Rules(), facts).Added.Keys);
+    }
+
+    [Fact]
+    public void InterProvincial_OnlyThatRuleChanged_AllOtherRuleIdsAndModesAreUnchanged()
+    {
+        var rules = Rules().Rules;
+        Assert.Equal(55, rules.Count);
+        Assert.Equal(["SUG-INSTITUTIONAL-MINISTRY"], rules.Where(r => !r.Active).Select(r => r.Id).ToList());
+    }
+
+    [Fact]
+    public void TheRuleFileVersion_IsOnePointThree_AndThePublishedPolicyIsDerivedFromIt()
+    {
+        Assert.Equal("1.3", RoutingTestData.FileRules().Version);
+        Assert.Equal("3.0-rules-1.3", Merged().Version);
     }
 
     [Fact]
@@ -311,12 +383,11 @@ public sealed class RoutingRuleEngineTests
     }
 
     [Fact]
-    public void WhenALocationFlagRuleIsSwitchedOn_TheGraphFollowsIt_ForInterProvincial()
+    public void WhenTheInterProvincialFlagIsSupplied_TheGraphFollowsIt()
     {
-        var rules = Rules() with { Rules = Rules().Rules.Select(r => r.Id == "FLAG-INTER-PROVINCIAL" ? r with { Active = true, InactiveReason = null } : r).ToList() };
         var facts = Case();
-        facts["flag.inter_provincial_scheme"] = "true";
-        var stages = Build(facts, RoutingRuleSetMerger.Apply(BasePolicy(), rules));
+        facts["flag.inter_provincial"] = "true";   // a flag supplied as a verified fact is respected, never overridden by the derivation
+        var stages = Build(facts, RoutingRuleSetMerger.Apply(BasePolicy(), Rules()));
         Assert.Contains(stages, s => s.StageCode.Value == "INTER_PROVINCIAL_LC");
         Assert.DoesNotContain(stages, s => s.StageCode.Value == "PROVINCIAL_LC");
         Assert.Contains("FLAG-INTER-PROVINCIAL", stages.Single(s => s.StageCode.Value == "INTER_PROVINCIAL_LC").ReasonDescription);
@@ -373,11 +444,12 @@ public sealed class RoutingRuleEngineTests
     [Fact]
     public void TheRuleFile_OnlyUsesInputsTheSystemHas_ForActiveRules()
     {
-        var available = new[] { "land_use", "applicant_category", "extent_acres", "district", "divisional_secretariat_division", "land_location" };
+        // flag.inter_provincial is derived by the engine from the verified location (see DeriveInterProvincial); no other flag has a source.
+        var available = new[] { "land_use", "applicant_category", "extent_acres", "district", "divisional_secretariat_division", "land_location", "flag.inter_provincial" };
         foreach (var rule in Rules().Rules.Where(r => r.Active))
             Assert.All(rule.When.Keys, key => Assert.Contains(key, available));
-        // Every rule that needs a location flag or an investor flag is switched off.
-        foreach (var rule in Rules().Rules.Where(r => r.When.Keys.Any(k => k.StartsWith("flag."))))
+        // Every other rule that needs a flag is switched off.
+        foreach (var rule in Rules().Rules.Where(r => r.When.Keys.Any(k => k.StartsWith("flag.") && k != "flag.inter_provincial")))
             Assert.False(rule.Active, rule.Id);
     }
 

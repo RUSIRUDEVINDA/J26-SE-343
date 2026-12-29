@@ -49,7 +49,7 @@ try {
         Invoke-Sql $database @('-q', '--single-transaction', '-f', (Join-Path $PSScriptRoot 'c4-rule-catalogue.sql')) | Out-Null
         $count = [int](Invoke-Sql $database @('-c', 'select count(*) from governance_intelligence.compliance_rules'))
     }
-    $level = Invoke-Sql $database @('-c', 'select max("MigrationId") from governance_intelligence.__ef_migrations_history')
+    $level = Invoke-Sql $database @('-c', "select max(to_jsonb(h)->>'MigrationId') from governance_intelligence.__ef_migrations_history h")
     Write-Host "Ready: $database, migration $level, $count rules."
 }
 finally {

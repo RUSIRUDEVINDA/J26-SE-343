@@ -55,6 +55,27 @@ public static class DependencyInjection
             sp.GetService<IHostEnvironment>()));
         services.AddHttpClient<IConsolidatedCaseScreeningAdapter, ConsolidatedCaseScreeningAdapter>(client =>
             client.Timeout = TimeSpan.FromSeconds(5));
+        services.AddHttpClient<IParcelDirectory, C1ParcelDirectory>(client => client.Timeout = TimeSpan.FromSeconds(5));
+        // Which of the 24 NPD rules apply. Default: all apply (development assumption, pending confirmation by Mr. T. Galappaththi).
+        // WorkflowGovernance:Screening:RuleApplicabilityPath may point at a JSON file such as docs/configuration/pending-approval/npd-rule-applicability.json.
+        services.TryAddSingleton(sp =>
+        {
+            var config = sp.GetService<Microsoft.Extensions.Configuration.IConfiguration>();
+            var path = config?["WorkflowGovernance:Screening:RuleApplicabilityPath"];
+            // Proof mode only: C3_SCREENING_APPLICABILITY_PROFILE=demo loads the demo file. A missing demo file is a startup error, never a silent fall back.
+            if (string.Equals(Environment.GetEnvironmentVariable("C3_SCREENING_APPLICABILITY_PROFILE"), "demo", StringComparison.OrdinalIgnoreCase))
+            {
+                var demo = FindUp("docs/configuration/pending-approval/npd-rule-applicability.demo.json")
+                    ?? throw new InvalidOperationException("C3_SCREENING_APPLICABILITY_PROFILE=demo but npd-rule-applicability.demo.json was not found.");
+                return StateLandGovernance.WorkflowGovernance.Application.Screening.ScreeningRuleApplicability.FromJson(File.ReadAllText(demo));
+            }
+            return StateLandGovernance.WorkflowGovernance.Application.Screening.ScreeningRuleApplicability.FromJson(
+                !string.IsNullOrWhiteSpace(path) && File.Exists(path) ? File.ReadAllText(path) : null);
+        });
+        // Development assumption, pending owner confirmation: off unless C3_ROUTING_ALLOW_DEVELOPMENT_DATASET=true (or WorkflowGovernance:Routing:AllowDevelopmentDataset).
+        services.TryAddSingleton(sp => new StateLandGovernance.WorkflowGovernance.Application.Commands.RoutingProvenanceOptions(
+            string.Equals(Environment.GetEnvironmentVariable("C3_ROUTING_ALLOW_DEVELOPMENT_DATASET"), "true", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(sp.GetService<Microsoft.Extensions.Configuration.IConfiguration>()?["WorkflowGovernance:Routing:AllowDevelopmentDataset"], "true", StringComparison.OrdinalIgnoreCase)));
         services.AddScoped<IWorkflowInstanceRepository, WorkflowInstanceRepository>();
         services.TryAddScoped<IComponent4ScreeningGateway>(sp =>
             new Component4ScreeningGateway(
@@ -150,6 +171,14 @@ public static class DependencyInjection
         services.AddScoped<ICorrectionRepository, PostgresCorrectionRepository>();
         services.AddScoped<ICorrectionSubmissionTransaction, PostgresCorrectionSubmissionTransaction>();
         services.AddScoped<ICaseAssignmentStore, PostgresCaseAssignmentStore>();
+        services.AddScoped<PostgresCaseParcelLinkStore>();
+        services.AddScoped<ICaseParcelLinkStore>(sp => sp.GetRequiredService<PostgresCaseParcelLinkStore>());
+        services.AddScoped<ICaseParcelLinkReader>(sp => sp.GetRequiredService<PostgresCaseParcelLinkStore>());
+        // Durable store only: the parcel link needs the assignment store, so it is registered with the Postgres persistence.
+        services.AddScoped<CaseParcelLinkService>();
+        // C3 receiver for the C4 referral handoff. AddGovernanceIntelligenceInfrastructure uses TryAdd for its unconfigured stand-in, so this wins
+        // unless C4 turns on its own synthetic PP1 integration (Development plus GovernanceIntelligence:Pp1:EnableSyntheticIntegration).
+        services.AddScoped<StateLandGovernance.GovernanceIntelligence.Application.Interfaces.IEarlyGovernanceReferralHandoff, EarlyGovernanceReferralReceiver>();
         services.AddScoped<CaseAssignmentService>();
         services.AddScoped<CompletenessConfigurationWriter>();
         services.AddScoped<IWorkflowPlanningStore, PostgresWorkflowPlanningStore>();
@@ -244,4 +273,14 @@ public static class DependencyInjection
         this IServiceCollection services,
         Action<Integrations.DocumentIntelligenceOptions> configureOptions)
         => services.AddWorkflowGovernanceDocumentIntelligence(configuration: null, configureOptions: configureOptions);
+
+    /// <summary>Walks up from the app and working folders to find a repo-relative config file.</summary>
+    internal static string? FindUp(string relative)
+    {
+        foreach (var start in new[] { AppContext.BaseDirectory, Directory.GetCurrentDirectory() })
+            for (var dir = new DirectoryInfo(start); dir is not null; dir = dir.Parent)
+                foreach (var candidate in new[] { Path.Combine(dir.FullName, relative), Path.Combine(dir.FullName, "StateLandGovernance", relative) })
+                    if (File.Exists(candidate)) return candidate;
+        return null;
+    }
 }

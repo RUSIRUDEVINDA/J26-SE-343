@@ -165,7 +165,9 @@ public sealed class GetApplicantCaseTrackingQueryHandler : IQueryHandler<GetAppl
             TotalMilestonesCount: milestones.Count,
             Milestones: milestones,
             Documents: docStatuses,
-            CorrectionNotices: correctionNotices
+            CorrectionNotices: correctionNotices,
+            StatusLine: execution?.Status == Domain.WorkflowExecution.WorkflowExecutionStatus.CommissionerReview && execution.CommissionerReview is { IsOpen: true }
+                ? ApplicantStatusLines.UnderCommissionerReview : null
         );
     }
 }

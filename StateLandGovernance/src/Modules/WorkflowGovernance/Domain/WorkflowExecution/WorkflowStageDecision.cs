@@ -18,6 +18,8 @@ public sealed class WorkflowStageDecision
     public Guid DecidingOfficerId { get; }
     public DateTime DecidedAt { get; }
     public ConsensusAssessmentId? ConsensusAssessmentId { get; }
+    /// <summary>Strict or advisory. Set on new rejections only; null on approvals and on rejections stored before D7.</summary>
+    public RejectionBasis? RejectionBasis { get; }
 
     internal WorkflowStageDecision(
         WorkflowStageDecisionId id,
@@ -28,7 +30,8 @@ public sealed class WorkflowStageDecision
         IEnumerable<string>? conditions,
         Guid decidingOfficerId,
         DateTime decidedAt,
-        ConsensusAssessmentId? consensusAssessmentId = null)
+        ConsensusAssessmentId? consensusAssessmentId = null,
+        RejectionBasis? rejectionBasis = null)
     {
         if (id.Value == Guid.Empty) throw new InvalidWorkflowStageDecisionException("Decision ID cannot be empty.");
         if (workflowStageId.Value == Guid.Empty) throw new InvalidWorkflowStageDecisionException("WorkflowStageId cannot be empty.");
@@ -37,6 +40,8 @@ public sealed class WorkflowStageDecision
         if (decidingOfficerId == Guid.Empty) throw new InvalidWorkflowStageDecisionException("DecidingOfficerId cannot be empty.");
         if (decidedAt.Kind != DateTimeKind.Utc) throw new InvalidWorkflowStageDecisionException("DecidedAt must be UTC.");
 
+        if (rejectionBasis.HasValue && !Enum.IsDefined(typeof(RejectionBasis), rejectionBasis.Value)) throw new InvalidWorkflowStageDecisionException("Rejection basis is invalid.");
+        if (rejectionBasis.HasValue && outcome != WorkflowStageDecisionOutcome.Rejected) throw new InvalidWorkflowStageDecisionException("A rejection basis can only be given with a rejection.");
         var trimmedReason = reason?.Trim();
         if (trimmedReason != null)
         {
@@ -94,5 +99,6 @@ public sealed class WorkflowStageDecision
         DecidingOfficerId = decidingOfficerId;
         DecidedAt = decidedAt;
         ConsensusAssessmentId = consensusAssessmentId;
+        RejectionBasis = rejectionBasis;
     }
 }

@@ -49,6 +49,9 @@ import { canOpenCaseReviewStep, caseReviewSteps, caseReviewStepState, caseReview
 import { applicantCorrectionStatus, correctionPackageStatus } from "@/modules/workflow-governance/services/correctionUx";
 import { ScreeningResultPanel } from "@/modules/workflow-governance/components/ScreeningResultPanel";
 import { getCaseScreening, runCaseScreening } from "@/modules/workflow-governance/services/caseScreeningApi";
+import { parseParcelId } from "@/modules/workflow-governance/services/screeningParcel";
+import { acknowledgeExtentDifference } from "@/modules/workflow-governance/services/extentAcknowledgementApi";
+import { confirmParcelLink, confirmParcelLinkBody, declareNotCovered, declareNotCoveredBody, getParcelLink, NO_C1_SPATIAL_EVIDENCE_LABEL, parcelLinkState, type ParcelLinkState } from "@/modules/workflow-governance/services/parcelLinkApi";
 import { isDemoScreeningBypassEnabled, runScreeningWithBlockFallback, screeningCanContinue, screeningStepSummary } from "@/modules/workflow-governance/services/screeningView";
 import type { CaseScreeningState } from "@/modules/workflow-governance/types/caseScreening";
 
@@ -68,23 +71,41 @@ export default function CaseDetailPage() {
   const [screeningRunning, setScreeningRunning] = useState(false);
   const [screeningError, setScreeningError] = useState<string | null>(null);
   const [screeningNotice, setScreeningNotice] = useState<string | null>(null);
+  // Optional C1 parcel for screening: from ?parcelId= in the URL (valid GUIDs only) or entered in the screening panel.
+  const [screeningParcelId, setScreeningParcelId] = useState<string | undefined>(undefined);
+  // The officer-confirmed parcel link is read from C3. A parcel from the URL is only a proposal until it is confirmed.
+  const [parcelLink, setParcelLink] = useState<ParcelLinkState | null>(null);
+  const [parcelConfirming, setParcelConfirming] = useState(false);
+  const [acknowledging, setAcknowledging] = useState(false);
+  const [acknowledgeError, setAcknowledgeError] = useState<string | null>(null);
+  const [parcelConfirmError, setParcelConfirmError] = useState<string | null>(null);
+  const [declaringNotCovered, setDeclaringNotCovered] = useState(false);
+  const [declareNotCoveredError, setDeclareNotCoveredError] = useState<string | null>(null);
   // Local demonstration only: held in memory, lost on reload, never sent to the server.
   const [demoContinue, setDemoContinue] = useState(false);
   useEffect(()=>{const open=(event:Event)=>{const eventDetail=(event as CustomEvent<string | { view: string; factCode?: string }>).detail;const view=typeof eventDetail === "string" ? eventDetail : eventDetail.view;if(isCaseReviewStep(view))setActiveTab(view);if(typeof eventDetail !== "string" && eventDetail.factCode){const field=detail?.fieldInventory.find(item=>item.factCode===eventDetail.factCode);if(field)setSelectedField(field);}};window.addEventListener("open-case-view",open);return()=>window.removeEventListener("open-case-view",open);},[detail]);
   useEffect(()=>{const view=new URLSearchParams(window.location.search).get("view");if(isCaseReviewStep(view))setActiveTab(view);},[caseId]);
+  useEffect(()=>{setScreeningParcelId(parseParcelId(new URLSearchParams(window.location.search).get("parcelId")));},[caseId]);
   useEffect(() => {
     setScreeningState(null); setScreeningError(null); setScreeningNotice(null); setDemoContinue(false);
   }, [caseId]);
   useEffect(() => {
+    if (activeTab !== "screening") return;
+    let cancelled = false;
+    // A 403 here means the caller is not the assigned officer; the panel then shows no link instead of failing.
+    getParcelLink(caseId).then(link => { if (!cancelled) setParcelLink(link); }).catch(() => { if (!cancelled) setParcelLink(null); });
+    return () => { cancelled = true; };
+  }, [caseId, activeTab]);
+  useEffect(() => {
     if (activeTab !== "screening" && activeTab !== "planning") return;
     let cancelled = false;
     setScreeningLoading(true);
-    getCaseScreening(caseId)
+    getCaseScreening(caseId, undefined, screeningParcelId)
       .then(state => { if (!cancelled) { setScreeningState(state); setScreeningError(null); } })
       .catch(loadError => { if (!cancelled) setScreeningError(loadError instanceof Error ? loadError.message : "The screening state could not be loaded."); })
       .finally(() => { if (!cancelled) setScreeningLoading(false); });
     return () => { cancelled = true; };
-  }, [caseId, activeTab]);
+  }, [caseId, activeTab, screeningParcelId]);
   const [selectedAnalysisRunId, setSelectedAnalysisRunId] = useState<string | undefined>();
 
   // Reanalysis and action states
@@ -398,10 +419,39 @@ export default function CaseDetailPage() {
       const outcome = await runScreeningWithBlockFallback(screeningState, { run: runCaseScreening, get: getCaseScreening });
       setScreeningState(outcome.state); setScreeningNotice(outcome.notice);
     } catch (runError) {
-      setScreeningError(runError instanceof Error ? runError.message : "Screening could not be run.");
+      setScreeningError(`Screening could not be completed. ${runError instanceof Error && runError.message ? runError.message : "Please try again."}`);
     } finally { setScreeningRunning(false); }
   };
+  const acknowledgeExtent = async (reason: string) => {
+    if (!screeningState) return;
+    setAcknowledging(true); setAcknowledgeError(null);
+    try { setScreeningState(await acknowledgeExtentDifference(screeningState, reason)); }
+    catch (ackError) { setAcknowledgeError(ackError instanceof Error && ackError.message ? ackError.message : "The acknowledgement could not be saved. Only the officer assigned to this case can save it."); }
+    finally { setAcknowledging(false); }
+  };
   const continueToWorkflow = () => setActiveTab("planning");
+  const confirmParcel = async (parcelId: string, reason: string) => {
+    setParcelConfirming(true); setParcelConfirmError(null);
+    try {
+      const link = await confirmParcelLink(caseId, confirmParcelLinkBody(parcelId, reason, parcelLink));
+      setParcelLink(link);
+      setScreeningState(await getCaseScreening(caseId, undefined, parcelId));
+    } catch (confirmError) {
+      // A 409 carries C3's own sentence (changed revision, screening already assessed another parcel, C1 unreachable).
+      setParcelConfirmError(confirmError instanceof Error && confirmError.message ? confirmError.message : "The parcel could not be confirmed. Please try again.");
+    } finally { setParcelConfirming(false); }
+  };
+
+  const declareNoParcel = async (reason: string) => {
+    setDeclaringNotCovered(true); setDeclareNotCoveredError(null);
+    try {
+      setParcelLink(await declareNotCovered(caseId, declareNotCoveredBody(reason, parcelLink)));
+      setScreeningState(await getCaseScreening(caseId));
+    } catch (declareError) {
+      setDeclareNotCoveredError(declareError instanceof Error && declareError.message ? declareError.message : "The declaration could not be saved. Only the officer assigned to this case can save it.");
+    } finally { setDeclaringNotCovered(false); }
+  };
+
   const continueWithoutScreening = () => { setDemoContinue(true); setActiveTab("planning"); };
 
   return (
@@ -415,6 +465,7 @@ export default function CaseDetailPage() {
             <Link href="/workflow-governance/cases">← Back to Case Queue</Link>
           </div>
           <h1 className={styles.caseTitle}>Application {detail.applicationReference}</h1>
+          {parcelLinkState(parcelLink) === "NotCoveredByC1" && <p data-no-c1-spatial-evidence><strong>{NO_C1_SPATIAL_EVIDENCE_LABEL}</strong>: C1 has no parcel for this proposal (declared by the assigned officer).</p>}
           <strong className={styles.projectTitle}>{projectTitle}</strong>
           <div className={styles.caseMetaRow}>
             <span className={styles.metaItem}><strong>Applicant:</strong> {applicantName}</span>
@@ -473,10 +524,11 @@ export default function CaseDetailPage() {
       {activeTab === "screening" && !canOpenCaseReviewStep("screening", reviewProgress) && <aside className={styles.stageHelp}><strong>Resolve fact verification, completeness review, and outstanding corrections first.</strong></aside>}
       {activeTab === "screening" && canOpenCaseReviewStep("screening", reviewProgress) && (
         <ScreeningResultPanel state={screeningState} loading={screeningLoading} running={screeningRunning} error={screeningError} notice={screeningNotice}
-          onRun={() => void runScreening()} onContinue={continueToWorkflow}
+          onRun={() => void runScreening()} onContinue={continueToWorkflow} onParcelSubmit={setScreeningParcelId}
+          parcelLink={parcelLink} onDeclareNotCovered={(reason) => void declareNoParcel(reason)} declaringNotCovered={declaringNotCovered} declareNotCoveredError={declareNotCoveredError} onConfirmParcel={(parcelId, reason) => void confirmParcel(parcelId, reason)} onAcknowledgeExtent={(reason) => void acknowledgeExtent(reason)} acknowledging={acknowledging} acknowledgeError={acknowledgeError} confirming={parcelConfirming} confirmError={parcelConfirmError}
           showDemoContinue={isDemoScreeningBypassEnabled()} onDemoContinue={continueWithoutScreening} />
       )}
-      {activeTab === "execution" && <WorkflowExecutionWorkspace caseId={caseId} />}
+      {activeTab === "execution" && <WorkflowExecutionWorkspace caseId={caseId} noC1SpatialEvidence={parcelLinkState(parcelLink) === "NotCoveredByC1"} />}
       {activeTab === "fulfillment" && <ProjectFulfillmentWorkspace caseId={caseId} hidePostWorkflow />}
       {/* 17-Field Fact Verification: retained as the canonical persisted review surface. */}
       {activeTab === "evaluation" && <EvaluationWorkspace caseId={caseId} />}

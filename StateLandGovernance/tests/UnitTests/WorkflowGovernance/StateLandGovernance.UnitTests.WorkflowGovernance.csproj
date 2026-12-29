@@ -25,6 +25,10 @@
     <Using Include="Xunit" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Pure fixture rules of the C3 provisioner tool, compiled here so they can be tested without running the tool. -->
+    <Compile Include="..\..\..\tools\ProjectWorkflowProvisioner\MatchingParcelFixture.cs" Link="Tools\MatchingParcelFixture.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\..\src\BuildingBlocks\StateLandGovernance.BuildingBlocks.csproj" />
     <ProjectReference Include="..\..\..\src\Modules\WorkflowGovernance\Domain\StateLandGovernance.WorkflowGovernance.Domain.csproj" />
     <ProjectReference Include="..\..\..\src\Modules\WorkflowGovernance\Application\StateLandGovernance.WorkflowGovernance.Application.csproj" />

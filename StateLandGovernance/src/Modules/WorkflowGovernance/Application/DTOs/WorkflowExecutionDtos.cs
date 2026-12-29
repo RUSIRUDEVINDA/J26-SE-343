@@ -4,12 +4,19 @@ public sealed record InstitutionalActorContext(VerifiedAuthorityContext Authorit
 public sealed record WorkflowExecutionState(Guid CaseId, Guid? ExecutionId, Guid? PlanId, int? Revision,
     string Status, bool Current, IReadOnlyList<string> MissingInputs, IReadOnlyList<ExecutionStageDto> Stages,
     IReadOnlyList<ExecutionPlanHistoryDto> PlanHistory, bool IsDevelopmentMock,
-    int CaseRevision = 0, Guid? ActivePlanId = null, int? ActivePlanRevision = null, string? ActivePlanStatus = null);
+    int CaseRevision = 0, Guid? ActivePlanId = null, int? ActivePlanRevision = null, string? ActivePlanStatus = null,
+    CommissionerReviewDto? CommissionerReview = null);
+public sealed record CommissionerReferralDto(Guid Id, DateTime ReferredAt, string Source, string ReferredBy, Guid? StageId,
+    string? ReasonCode, string Reason, IReadOnlyList<string> EvidenceReferences);
+/// <summary>The case is, or was, with the Land Commissioner. Development assumption, pending owner confirmation.</summary>
+public sealed record CommissionerReviewDto(Guid Id, string ProcessReference, bool IsOpen, DateTime StartedAt,
+    IReadOnlyList<CommissionerReferralDto> Referrals, DateTime? ReleasedAt, Guid? ReleasedBy, string? ReleaseReason);
+public sealed record ReleaseCommissionerReviewRequest(int ExpectedExecutionRevision, string Reason);
 public sealed record ExecutionStageDto(Guid Id, string Code, string Institution, string Capability,
     string Status, IReadOnlyList<Guid> Dependencies, string Request,
     ExecutionDecisionDto? Decision, IReadOnlyList<ExecutionDecisionHistoryDto> DecisionHistory);
 public sealed record ExecutionDecisionDto(Guid Id, string Outcome, string? Reason, IReadOnlyList<string> Conditions,
-    Guid ActorId, DateTime At);
+    Guid ActorId, DateTime At, string? RejectionBasis = null);
 public sealed record ExecutionDecisionHistoryDto(ExecutionDecisionDto Previous, ExecutionDecisionDto Replacement,
     string Reason, int Revision);
 public sealed record ExecutionPlanHistoryDto(Guid PreviousPlanId, Guid ReplacementPlanId, Guid ActorId, string Reason,
@@ -18,7 +25,7 @@ public sealed record StartExecutionRequest(Guid PlanId, int ExpectedPlanRevision
 public sealed record StageActionRequest(int ExpectedExecutionRevision);
 public sealed record StageDecisionRequest(int ExpectedExecutionRevision, string Outcome, string Reason,
     IReadOnlyList<string> Conditions, IReadOnlyList<DecisionDocumentBinding>? Documents = null,
-    Guid? PriorDecisionId = null, string? RevisionReason = null);
+    Guid? PriorDecisionId = null, string? RevisionReason = null, string? RejectionBasis = null);
 public sealed record DecisionDocumentBinding(Guid DocumentId, Guid VersionId);
 public sealed record AddDepartmentRequest(int ExpectedExecutionRevision, int ExpectedCaseRevision,
     string Institution, string Reason);

@@ -6,6 +6,8 @@ export type InboxItem = {
   stageId: string; stageCode: string; stageName: string; institution: string;
   status: "Waiting" | "Decided"; outcome: string | null; waitingSinceUtc: string; waitingHours: number; decidedAtUtc: string | null;
   ruleIds: string[];
+  // Lease period and purpose are the verified facts requested_lease_period and project_purpose. The due date is derived (see dueDateBasis).
+  leasePeriod?: string | null; purpose?: string | null; dueDateUtc?: string | null; dueDateBasis?: string;
 };
 export type InboxFilter = "waiting" | "decided" | "all";
 
@@ -37,6 +39,13 @@ export function waitingLabel(hours: number): string {
 }
 
 export const ruleLabel = (ruleIds: readonly string[]) => (ruleIds.length === 0 ? "Base workflow" : ruleIds.join(", "));
+/** "12 Jan 2027" for a derived due date, or "not set" when the step has no configured days. */
+export function dueDateLabel(item: Pick<InboxItem, "dueDateUtc">): string {
+  if (!item.dueDateUtc) return "not set";
+  const d = new Date(item.dueDateUtc);
+  return Number.isNaN(d.getTime()) ? "not set" : d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+}
+
 export const valueOrDash = (value: string | null | undefined) => (value && value.trim() ? value : "—");
 
 export type RequiredDocument = { code: string; title: string; titlePending: boolean; applicability?: string | null; institution: string };

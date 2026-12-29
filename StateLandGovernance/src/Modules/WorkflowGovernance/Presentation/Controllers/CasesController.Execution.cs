@@ -33,6 +33,15 @@ public sealed partial class CasesController
         if (!IsOfficer() || ExecutionAuthority(caseId, "WorkflowExecutor") is not { } authority) return StatusCode(403);
         return Ok(await service.StartAsync(caseId, request, authority, ct));
     }
+    /// <summary>The Land Commissioner releases a case held in review. Needs the CommissionerReviewer capability for this case; the reason is recorded.</summary>
+    [Authorize(Policy = "WorkflowGovernance.Officer")]
+    [HttpPost("{caseId:guid}/workflow-execution/commissioner-review/release")]
+    public async Task<IActionResult> ReleaseCommissionerReview(Guid caseId, ReleaseCommissionerReviewRequest request, [FromServices] WorkflowExecutionService service, CancellationToken ct)
+    {
+        if (!IsOfficer() || ExecutionAuthority(caseId, "CommissionerReviewer") is not { } authority) return StatusCode(403);
+        return Ok(await service.ReleaseFromCommissionerReviewAsync(caseId, request, authority, ct));
+    }
+
     [Authorize(Policy = "WorkflowGovernance.Institution")]
     [HttpGet("{caseId:guid}/institutional-requests/{stageId:guid}")]
     public async Task<IActionResult> InstitutionalRequest(Guid caseId, Guid stageId, [FromServices] WorkflowExecutionService service, CancellationToken ct)
