@@ -4,7 +4,12 @@ export type GuardUser = { tokenRole: string; home: string } | null;
 export type GuardDecision = { action: "allow" } | { action: "wait" } | { action: "redirect"; to: string };
 
 /** Routes that stay reachable without a session. Everything else needs sign-in once the web identity mode is not legacy. */
-const PUBLIC_EXACT = new Set(["/", "/sign-in"]);
+const PUBLIC_EXACT = new Set([
+  "/",
+  "/sign-in",
+  "/identity/sign-up",
+  "/identity/verify-email",
+]);
 
 export function isPublicRoute(pathname: string): boolean {
   const p = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
