@@ -178,10 +178,13 @@ export function Sidebar({
                   isActive(pathname, other.href, basePath),
               ));
 
+          const emphasizePrimary =
+            item.primary && !active && !isLandIntelligenceNav;
+
           const className = [
             styles.link,
             active ? styles.active : styles.inactive,
-            item.primary && !active ? styles.primaryAction : "",
+            emphasizePrimary ? styles.primaryAction : "",
           ]
             .filter(Boolean)
             .join(" ");

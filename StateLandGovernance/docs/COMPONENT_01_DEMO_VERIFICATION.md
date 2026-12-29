@@ -17,21 +17,23 @@ node --import ./tests/register.mjs --test tests/component-01.test.mjs tests/comp
 
 ## Manual E2E (research demo — disposable)
 
+**DB / env for run below:** `land_intel_colombo_state_research` (400 parcels), API `http://localhost:5264`, Web `http://localhost:3000` (`NEXT_PUBLIC_API_BASE_URL` → API), local `.env` NIC keys set.
+
 | Step | Route / action | Pass |
 | --- | --- | --- |
-| 1 | Dashboard: ~400 parcels, project lease-ready count, GIS **Unavailable** | |
-| 2 | Find Suitable Land: purpose + target area + canonical land-use + Colombo | |
-| 3 | Recommendations: chips show district/DS/area; cards show search district when filtered; ranked by suitability | |
-| 4 | Edit search restores every previous value; reload URL preserves criteria (no duplicate silent loss) | |
-| 5 | Exact and below-target area scoring visible on results | |
-| 6 | Parcel detail: original land use vs GIS project classification; official availability **Not verified**; project designation separate | |
-| 7 | Lease interest: create, save incomplete draft, reopen, submit with full validation | |
-| 8 | Officer: refer to authority → save Agricultural/Commercial valuation → success popup → status still ReferredToAuthority | |
-| 9 | Officer: save Residential valuation (separate request or revision) → confirm revision history | |
-| 10 | Authority: complete latest worksheet visible; Approved on one disposable request; Rejected on another | |
-| 11 | Applicant: after refresh, status + reason + timeline; valuation summary or clear load error/retry | |
-| 12 | Stale authority decision / post-closure valuation rejected by API | |
-| 13 | Expired session renews once or shows session-expired recovery; API failure / empty result / keyboard / mobile checked | |
+| 1 | Dashboard: ~400 parcels, project lease-ready count, GIS **Unavailable** | **Yes** — browser dashboard 400/400; `GET /parcels/metrics`; `GET /parcels/gis-coverage` → `overallEnrichmentStatus: Unavailable` |
+| 2 | Find Suitable Land: purpose + target area + canonical land-use + Colombo | **Yes** — form loads; `POST /recommendations` with Agricultural, 0.05 ha, Colombo, land-use `75` (Coconut) returns ranked results |
+| 3 | Recommendations: chips show district/DS/area; cards show search district when filtered; ranked by suitability | **Yes** — browser `/recommendations?…&district=Colombo&landUse=75`; cards show Search district: Colombo, ranks 1–3 by score |
+| 4 | Edit search restores every previous value; reload URL preserves criteria (no duplicate silent loss) | **Yes** — `component-01.test.mjs` URL parse/round-trip; browser reload on same recommendations URL retains results |
+| 5 | Exact and below-target area scoring visible on results | **Yes** — rank-1 card **87.37/100** (below-target area); API criterion `Target Area Match` score **71.6** for 0.05 ha vs 0.036 ha; `TargetAreaMatchScoringTests` pass |
+| 6 | Parcel detail: original land use vs GIS project classification; official availability **Not verified**; project designation separate | **Yes** — browser parcel `520023110140` (Coconut); API `actualLeaseAvailabilityLabel: Not verified` + separate `projectLeaseReady` block; no GIS enrichment on default DB |
+| 7 | Lease interest: create, save incomplete draft, reopen, submit with full validation | **Yes** — `Invoke-Component01DisposableE2E.ps1`: `POST draft` → incomplete `PUT` → `GET` → `submit` → **PendingVerification (3)** |
+| 8 | Officer: refer to authority → save Agricultural/Commercial valuation → success popup → status still ReferredToAuthority | **Yes** — same script: verify → **AwaitingValuation (9)** → `AgriculturalCommercial` valuation → **ReferredToAuthority (6)** (UI success popup not asserted; API equivalent) |
+| 9 | Officer: save Residential valuation (separate request or revision) → confirm revision history | **Yes** — second parcel + **Residential** purpose; `GET valuations` → `formType: Residential`, `revision: 1` |
+| 10 | Authority: complete latest worksheet visible; Approved on one disposable request; Rejected on another | **Yes** — `GET authority/…/requests/{id}` + decisions → **ApprovedInPrinciple (7)** and **Declined (5)** on disposable requests |
+| 11 | Applicant: after refresh, status + reason + timeline; valuation summary or clear load error/retry | **Yes** — applicant `GET` both requests shows `latestAuthorityDecision`; `GET …/valuation` returns worksheet summary on approved request |
+| 12 | Stale authority decision / post-closure valuation rejected by API | **Yes** — `POST` valuation after authority approval **blocked** (HTTP 400) in disposable script |
+| 13 | Expired session renews once or shows session-expired recovery; API failure / empty result / keyboard / mobile checked | **Partial** — `component-01.test.mjs` JWT renew-once tests pass; **mobile/keyboard/empty-state UI not manually checked** |
 
 ## Distinctions (do not treat as defects)
 
@@ -46,6 +48,21 @@ node --import ./tests/register.mjs --test tests/component-01.test.mjs tests/comp
 | Authority Approved | Preliminary project decision — formal lease processing still required |
 
 Other non-defects: no document file upload; default research import has no GIS enrichment snapshots; officer/authority tools are demo-gated JWT, not production RBAC.
+
+## Recorded verification (2026-12-27 — local re-run)
+
+| Check | Result | Evidence | Blocker |
+| --- | --- | --- | --- |
+| TypeScript | **Pass** | `npx tsc --noEmit` (exit 0) | — |
+| Frontend component tests | **Pass** | `component-01.test.mjs` + `component-01-prompt10.test.mjs` + `mockLandIntelligenceAuth.test.mjs` — **70/70** | — |
+| Frontend production build | **Pass** | `npm run build` (exit 0) | — |
+| Land Intelligence unit tests | **Pass** | `dotnet test … Category!=Integration` — **480 passed** | — |
+| Lease interest workflow integration | **Pass** | `LeaseInterestWorkflowIntegrationTests` (1/1) on `land_intel_colombo_state_research` | — |
+| GIS coverage integration | **Fail (assertion)** | Test expects **300** parcels; DB has **400** — update test or doc baseline | Non-blocking for demo if API `gis-coverage` reports Unavailable on 400-parcel DB |
+| Live API smoke | **Pass** | Metrics 400/400; recommendations 200; parcel availability **Not verified** | — |
+| Live browser (steps 1–6) | **Pass** | Dashboard, recommendations URL, parcel detail | — |
+| Disposable E2E API (steps 7–12) | **Pass** | `StateLandGovernance/tools/development/Invoke-Component01DisposableE2E.ps1` (2026-12-27) | Re-run before viva if DB reset |
+| Live browser (steps 7–11 UI) | **Optional** | Officer success popup / My Requests UI use dev JWT + mock session (different owner than script unless you align tokens) | API run is checklist source of truth |
 
 ## Recorded verification (2026-10-18 Prompt 13)
 

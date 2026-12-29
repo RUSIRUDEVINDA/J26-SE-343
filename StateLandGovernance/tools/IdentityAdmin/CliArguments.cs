@@ -22,6 +22,7 @@ public static class CliArguments
         ["list-grants"] = (["username", "actor-id"], []),
         ["extend-grants"] = (["username", "actor-id", "days", "cases"], ["yes"]),
         ["import-legacy"] = (["legacy-json", "accept-db-id", "source-connection-env"], ["dry-run"]),
+        ["bootstrap-commissioner"] = (["email", "username", PasswordEnvOption], []),
     };
 
     public static IReadOnlyCollection<string> CommandNames => Commands.Keys;

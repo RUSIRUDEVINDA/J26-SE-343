@@ -42,6 +42,20 @@
   flex-shrink: 0;
 }
 
+.emblemLink {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  text-decoration: none;
+}
+
+.emblemLink:focus-visible {
+  outline: 3px solid #b76b27;
+  outline-offset: 3px;
+}
+
 .emblem {
   flex-shrink: 0;
   object-fit: contain;
@@ -96,4 +110,118 @@
   }
 }
 
-.account{margin-left:auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:flex-end;min-width:0;font:13px/1.4 PP1Inter,Arial,sans-serif}.identity{display:grid;gap:2px;text-align:right}.identity strong{font-size:13px;font-weight:600}.identity small{font-size:11px;color:#655e58}.account .signIn{margin:0;border:0;background:#850906;color:#fff;padding:8px 12px;border-radius:6px;font:inherit;cursor:pointer}@media(max-width:600px){.header:has(.account){flex-wrap:wrap;border-radius:8px}.account{width:100%;justify-content:space-between;padding-top:7px;border-top:1px solid #eee6de}.identity{text-align:left}}
+.account {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  min-width: 0;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.signedIn {
+  margin: 0;
+  text-align: right;
+  color: #3d3438;
+  white-space: nowrap;
+}
+
+.signedIn strong {
+  font-weight: 650;
+  color: #1a1416;
+}
+
+.accountActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  justify-content: flex-end;
+}
+
+.headerOutlineBtn {
+  margin: 0;
+  border: 1px solid #850906;
+  border-radius: 6px;
+  padding: 0.5rem 0.85rem;
+  min-height: 44px;
+  box-sizing: border-box;
+  background: #fff;
+  color: #850906;
+  font: inherit;
+  font-weight: 600;
+  line-height: 1.35;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.headerOutlineBtn:hover {
+  background: #faf5f5;
+}
+
+.headerOutlineBtn:focus-visible {
+  outline: 3px solid #b76b27;
+  outline-offset: 2px;
+}
+
+.headerOutlineBtn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.identity {
+  display: grid;
+  gap: 2px;
+  text-align: right;
+}
+
+.identity strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.identity small {
+  font-size: 11px;
+  color: #655e58;
+}
+
+.account .signIn {
+  margin: 0;
+}
+
+@media (max-width: 1100px) {
+  .signedIn {
+    white-space: normal;
+    max-width: 14rem;
+  }
+}
+
+@media (max-width: 720px) {
+  .header:has(.account) {
+    flex-wrap: wrap;
+  }
+
+  .account {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    padding-top: 0.5rem;
+    border-top: 1px solid #eee6de;
+  }
+
+  .signedIn {
+    text-align: left;
+    max-width: none;
+  }
+
+  .accountActions {
+    justify-content: flex-start;
+  }
+
+  .identity {
+    text-align: left;
+  }
+}

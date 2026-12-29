@@ -992,7 +992,7 @@ export function FindSuitableLandForm() {
                     <span>{sourceLandUseDisabled
                       ? "Unavailable for current coverage"
                       : selectedLandUseChoice
-                        ? `${selectedLandUseChoice.label} (${selectedLandUseChoice.count})`
+                        ? selectedLandUseChoice.label
                         : "All Land Uses"}</span>
                     <span className={styles.landUseChevron} aria-hidden="true">▾</span>
                   </button>
@@ -1028,7 +1028,7 @@ export function FindSuitableLandForm() {
                           aria-selected={selectedLandUseChoice?.value === choice.value}
                           className={styles.landUseOption}
                           onClick={() => { updateField("sourceReportedLandUse", choice.value); setLandUseOpen(false); landUseTriggerRef.current?.focus(); }}>
-                          <span>{choice.label}</span><span className={styles.landUseCount}>{choice.count}</span>
+                          <span>{choice.label}</span>
                         </button>
                       ))}
                     </div>

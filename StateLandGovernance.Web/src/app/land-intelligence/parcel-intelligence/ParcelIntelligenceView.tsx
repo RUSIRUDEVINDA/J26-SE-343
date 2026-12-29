@@ -630,7 +630,7 @@ export function ParcelIntelligenceView({
                 <option value="">All land uses</option>
                 {landUseChoices.map((choice) => (
                   <option key={choice.value} value={choice.value}>
-                    {choice.label} ({choice.count})
+                    {choice.label}
                   </option>
                 ))}
               </select>

@@ -132,6 +132,15 @@ public static class PortalAccountStore
                 if (!await db.Settings.AnyAsync(x => x.Key == section.Name))
                     db.Settings.Add(new() { Key=section.Name, Json=value });
             }
+        // C4 route admission reads WorkflowGovernance:IntakeReviewers from portal settings.
+        if (!await db.Settings.AnyAsync(x => x.Key == "WorkflowGovernance"))
+        {
+            db.Settings.Add(new()
+            {
+                Key = "WorkflowGovernance",
+                Json = """{"AuthorityAssignments":[],"IntakeCoordinators":[],"IntakeReviewers":[]}""",
+            });
+        }
         await db.SaveChangesAsync();
         Console.WriteLine("Demo account setup complete. Existing accounts and passwords preserved. No case data changed.");
     }

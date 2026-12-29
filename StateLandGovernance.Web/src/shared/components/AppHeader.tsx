@@ -1,8 +1,11 @@
 import Image from "next/image";
+import Link from "next/link";
 import { DevelopmentSessionBar } from "./DevelopmentSessionBar";
+import { IdentityHeaderActions } from "./IdentityHeaderActions";
 import { identityMode } from "../../modules/identity/identityMode";
 import { SignInLink } from "./SignInLink";
 import {
+  MAIN_MENU_PATH,
   SYSTEM_TITLE,
   SYSTEM_TITLE_SINHALA,
   SYSTEM_TITLE_TAMIL,
@@ -17,14 +20,21 @@ export function AppHeader({
   return (
     <header className={styles.header}>
       <div className={styles.brand}>
-        <Image
-          src="/images/sri-lanka-emblem.png"
-          alt="Coat of arms of Sri Lanka"
-          width={48}
-          height={48}
-          className={styles.emblem}
-          priority
-        />
+        <Link
+          href={MAIN_MENU_PATH}
+          className={styles.emblemLink}
+          aria-label="Main menu"
+          title="Main menu"
+        >
+          <Image
+            src="/images/sri-lanka-emblem.png"
+            alt=""
+            width={48}
+            height={48}
+            className={styles.emblem}
+            priority
+          />
+        </Link>
         <div className={styles.titles}>
           <p className={styles.sinhala} lang="si">
             {SYSTEM_TITLE_SINHALA}
@@ -38,7 +48,11 @@ export function AppHeader({
         </div>
       </div>
       {unifiedAccount ? (
-        identityMode() === "standard" ? null : <DevelopmentSessionBar compact />
+        identityMode() === "standard" ? (
+          <IdentityHeaderActions />
+        ) : (
+          <DevelopmentSessionBar compact />
+        )
       ) : (
         <SignInLink className={styles.signIn} />
       )}

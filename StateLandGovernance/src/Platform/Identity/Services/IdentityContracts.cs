@@ -37,7 +37,7 @@ public sealed record ChangePasswordResult(ChangePasswordStatus Status, string? R
 
 public sealed record NewUser(
     Guid? ActorId, string Username, string DisplayName, string Role, string? InstitutionCode,
-    string? DisplayRole = null, string? HomePath = null);
+    string? DisplayRole = null, string? HomePath = null, string? Email = null);
 
 public sealed record LegacyAccount(
     Guid ActorId, string Username, string DisplayName, string? DisplayRole, string Role, string? InstitutionCode,

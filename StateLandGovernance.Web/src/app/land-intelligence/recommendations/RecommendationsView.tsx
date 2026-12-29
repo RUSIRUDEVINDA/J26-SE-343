@@ -564,11 +564,7 @@ export function RecommendationsView() {
               }
             />
           </div>
-          <RecommendationAssessmentPanel
-            candidateCount={response.candidateCount}
-            resultCount={response.recommendations.length}
-            transparency={response.transparency ?? null}
-          />
+          <RecommendationAssessmentPanel />
         </div>
       ) : (
         <div className={styles.layout}>
@@ -591,11 +587,7 @@ export function RecommendationsView() {
             ))}
           </div>
 
-          <RecommendationAssessmentPanel
-            candidateCount={response.candidateCount}
-            resultCount={response.recommendations.length}
-            transparency={response.transparency ?? null}
-          />
+          <RecommendationAssessmentPanel />
         </div>
       )}
     </>
