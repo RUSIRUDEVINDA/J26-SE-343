@@ -4,6 +4,8 @@ using Microsoft.AspNetCore.Cors.Infrastructure;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ApplicationModels;
 using Microsoft.Extensions.Options;
+using Microsoft.AspNetCore.Authorization;
+using StateLandGovernance.Identity.Domain;
 using StateLandGovernance.Identity.Services;
 
 namespace StateLandGovernance.Api.Identity;
@@ -22,6 +24,10 @@ public static class IdentityHostRegistration
         services.Configure<IdentityOptions>(configuration.GetSection(IdentityOptions.SectionName));
         // named policies used by the WorkflowGovernance controllers (enforced only in Standard)
         services.AddWorkflowGovernancePolicies();
+        services.AddSingleton<IAuthorizationHandler, PermissionAuthorizationHandler>();
+        services.AddAuthorizationCore(o =>
+            o.AddPolicy(IdentityPolicies.UsersManage, p =>
+                p.AddRequirements(new PermissionRequirement(PlatformPermissions.UsersManage, PlatformPermissions.Admin))));
 
         if (options.Mode == IdentityMode.Legacy)
         {
@@ -41,14 +47,14 @@ public static class IdentityHostRegistration
             ?? throw new InvalidOperationException(
                 "Identity:Mode is not Legacy but no connection is configured. Set IDENTITY_CONNECTION (or WORKFLOW_GOVERNANCE_CONNECTION).");
 
-        services.AddIdentityStore(connection, o => configuration.GetSection(IdentityOptions.SectionName).Bind(o));
+        services.AddIdentityStore(connection, o => configuration.GetSection(IdentityOptions.SectionName).Bind(o), configuration);
         services.AddSingleton<IAccessTokenIssuer, LandIntelligenceAccessTokenIssuer>();
 
         // Credentialed CORS only for the exact origins, attached by [EnableCors] on the identity controller only.
         services.Configure<CorsOptions>(c => c.AddPolicy(CorsPolicy, p => p
             .WithOrigins(options.AllowedOrigins)
             .AllowCredentials()
-            .WithMethods("GET", "POST")
+            .WithMethods("GET", "POST", "PUT")
             .WithHeaders("Authorization", "Content-Type", "X-Requested-With", "X-Correlation-ID")
             .WithExposedHeaders("Retry-After", "X-Correlation-ID")));
 

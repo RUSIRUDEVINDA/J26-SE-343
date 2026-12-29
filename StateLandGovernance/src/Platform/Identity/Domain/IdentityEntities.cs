@@ -19,6 +19,9 @@ public sealed class UserAccount
     public Guid Id { get; set; }
     public string Username { get; set; } = "";
     public string NormalizedUsername { get; set; } = "";
+    public string Email { get; set; } = "";
+    public string NormalizedEmail { get; set; } = "";
+    public DateTimeOffset? EmailConfirmedAt { get; set; }
     public string DisplayName { get; set; } = "";
     public string? DisplayRole { get; set; }
     public string Role { get; set; } = IdentityRoles.Applicant;
@@ -103,4 +106,31 @@ public static class LoginEventTypes
     public const string UserEnabled = "user_enabled";
     public const string SessionsRevoked = "sessions_revoked";
     public const string GrantsExtended = "grants_extended";
+    public const string SignUp = "sign_up";
+    public const string EmailVerified = "email_verified";
+    public const string VerificationSent = "verification_sent";
+    public const string PermissionGranted = "permission_granted";
+    public const string PermissionRevoked = "permission_revoked";
+    public const string UserUpdated = "user_updated";
+}
+
+public sealed class UserPermission
+{
+    public Guid Id { get; set; }
+    public Guid UserId { get; set; }
+    public string Permission { get; set; } = "";
+    public DateTimeOffset GrantedAt { get; set; }
+    public string GrantedBy { get; set; } = "";
+    public DateTimeOffset? ExpiresAt { get; set; }
+    public DateTimeOffset? RevokedAt { get; set; }
+    public string? RevokedBy { get; set; }
+}
+
+public sealed class EmailVerificationToken
+{
+    public Guid Id { get; set; }
+    public Guid UserId { get; set; }
+    public byte[] TokenHash { get; set; } = Array.Empty<byte>();
+    public DateTimeOffset ExpiresAt { get; set; }
+    public DateTimeOffset? UsedAt { get; set; }
 }
