@@ -1,0 +1,129 @@
+name: CI
+
+# Builds and tests every part of the system on each pull request into Dev and each push to Dev.
+# It never deploys and uses no repository secrets. The PostgreSQL container is a throwaway database
+# that exists only for the length of the job.
+
+on:
+  pull_request:
+    branches: [Dev]
+  push:
+    branches: [Dev]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dotnet:
+    name: .NET build and unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          # The C4 tests only run against a database whose name starts with this prefix.
+          POSTGRES_DB: component4_screening_test_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      COMPONENT4_TEST_POSTGRES_CONNECTION: Host=localhost;Port=5432;Database=component4_screening_test_ci;Username=postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: StateLandGovernance/src/Modules/GovernanceIntelligence/ML/requirements.txt
+      - name: Install the Python packages the live anomaly tests start
+        run: pip install -r StateLandGovernance/src/Modules/GovernanceIntelligence/ML/requirements.txt
+      # The solution also lists tests/IntegrationTests, which does not compile (its proof folders
+      # each have their own Program.cs), so only the test projects below are built and run.
+      - name: Build and test
+        env:
+          COMPONENT4_TEST_PYTHON_EXECUTABLE: python
+        run: |
+          failed=0
+          for project in StateLandGovernance/tests/UnitTests/*/*.csproj StateLandGovernance/tests/ArchitectureTests/*.csproj; do
+            name=$(basename "$project" .csproj)
+            echo "::group::$name"
+            # C1 marks tests that need its private dataset or database as Category=Integration.
+            filter=()
+            case "$name" in *LandIntelligence) filter=(--filter "Category!=Integration") ;; esac
+            dotnet test "$project" "${filter[@]}" --configuration Release --logger "trx;LogFileName=$name.trx" --results-directory test-results || failed=1
+            echo "::endgroup::"
+          done
+          exit $failed
+      - name: Keep the test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dotnet-test-results
+          path: test-results
+          if-no-files-found: ignore
+
+  web:
+    name: Web type check and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: StateLandGovernance.Web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: StateLandGovernance.Web/package-lock.json
+      - run: npm ci
+      - name: Type check
+        run: npx tsc --noEmit
+      - name: Tests
+        run: npm test
+
+  ledger:
+    name: Go ledger service build and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: governance-blockchain-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: governance-blockchain-service/go.mod
+          cache-dependency-path: governance-blockchain-service/go.sum
+      - run: go build ./...
+      - run: go test ./...
+
+  anomaly-model:
+    name: Anomaly model tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: StateLandGovernance/src/Modules/GovernanceIntelligence/ML
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: StateLandGovernance/src/Modules/GovernanceIntelligence/ML/requirements.txt
+      - run: pip install -r requirements.txt
+      - run: python -m pytest anomaly_detection/tests -q
