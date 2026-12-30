@@ -49,42 +49,5 @@ function ActiveGate({ mode, children }: { mode: "dual" | "standard"; children: R
   if (decision.action !== "allow") {
     return <p role="status" style={{ padding: "2rem", font: "inherit" }}>{decision.action === "wait" ? "Restoring your session…" : "Redirecting…"}</p>;
   }
-  return (
-    <>
-      {session && <IdentityBar />}
-      {children}
-    </>
-  );
-}
-
-function IdentityBar() {
-  const client = identityClient();
-  const router = useRouter();
-  const session = useSyncExternalStore(
-    (l) => client.subscribe(l),
-    () => client.current(),
-    () => null,
-  );
-  const [busy, setBusy] = useState(false);
-  if (!session) return null;
-  return (
-    <div
-      data-testid="identity-bar"
-      style={{ display: "flex", gap: "0.75rem", alignItems: "center", justifyContent: "flex-end", padding: "0.35rem 1rem", fontSize: "0.85rem", background: "#f3f4f6", borderBottom: "1px solid #d1d5db" }}
-    >
-      <span>Signed in as <strong>{session.user.displayName}</strong> ({session.user.role})</span>
-      <button type="button" onClick={() => router.push("/identity/change-password")}>Change password</button>
-      <button
-        type="button"
-        disabled={busy}
-        onClick={async () => {
-          setBusy(true);
-          await client.signOut();
-          router.replace("/sign-in");
-        }}
-      >
-        {busy ? "Signing out…" : "Sign out"}
-      </button>
-    </div>
-  );
+  return <>{children}</>;
 }

@@ -17,6 +17,9 @@ public sealed class EarlyGovernanceReferralReceiver(IWorkflowExecutionStore exec
     : IEarlyGovernanceReferralHandoff
 {
     public const string ReferrerPrefix = "system:governance-intelligence:referral:";
+    public const string NoActiveExecutionCode = "no_active_execution_evaluated_at_activation";
+    public const string RouteRunId = "c3-match:workflow-run-id";
+    public const string RouteCase = "c3-match:case-id";
 
     public async Task<EarlyGovernanceReferralHandoffResult> SendAsync(EarlyGovernanceReferralHandoffRequest request, CancellationToken cancellationToken = default)
     {
@@ -24,9 +27,12 @@ public sealed class EarlyGovernanceReferralReceiver(IWorkflowExecutionStore exec
             !Guid.TryParse(request.CaseId, out var caseId))
             return new(EarlyGovernanceReferralHandoffOutcome.Rejected, FailureCode: "invalid_request");
 
+        // Matching, in order: (1) the C4 WorkflowRunId is this case's C3 execution id; (2) otherwise the case's own execution, because C4's callers
+        // today send a generated or fixture id (development assumption, pending owner confirmation). With no execution nothing is invented:
+        // the referral is not confirmed, and the case's C4 result is evaluated when the execution is activated.
         var execution = await executions.GetAsync(caseId, cancellationToken);
-        if (execution is null) return new(EarlyGovernanceReferralHandoffOutcome.WorkflowRunNotFound, FailureCode: "no_execution_for_case");
-        if (execution.Id.Value != request.WorkflowRunId) return new(EarlyGovernanceReferralHandoffOutcome.CaseWorkflowRunMismatch, FailureCode: "run_is_not_the_case_execution");
+        if (execution is null) return new(EarlyGovernanceReferralHandoffOutcome.WorkflowRunNotFound, FailureCode: NoActiveExecutionCode);
+        var route = execution.Id.Value == request.WorkflowRunId ? RouteRunId : RouteCase;
 
         // The same correlation is never processed twice, even if the case has since been released or completed.
         if (execution.HasReferralWithCorrelation(request.CorrelationId))
@@ -38,7 +44,7 @@ public sealed class EarlyGovernanceReferralReceiver(IWorkflowExecutionStore exec
         {
             var review = execution.ReferToCommissionerReview(CommissionerReferralSources.EarlyGovernanceReferral,
                 ReferrerPrefix + request.ReferralId.ToString("D"), request.CorrelationId, null, request.ReasonCode, request.Reason,
-                request.EvidenceReferences, clock.GetUtcNow().UtcDateTime);
+                request.EvidenceReferences.Append(route).ToList(), clock.GetUtcNow().UtcDateTime);
             await executions.SaveAsync(execution, cancellationToken);
             await unit.CommitAsync(cancellationToken);
             return new(EarlyGovernanceReferralHandoffOutcome.Acknowledged, review.ProcessReference);

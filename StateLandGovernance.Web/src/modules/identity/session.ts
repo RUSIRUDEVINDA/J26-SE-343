@@ -77,6 +77,7 @@ export function identityAsDevelopmentSession() {
       caseId: user.caseId ?? "",
       reference: user.reference ?? "",
       home: user.home,
+      permissions: user.permissions,
     },
   };
 }

@@ -200,6 +200,8 @@ export interface ApplicantCaseTrackingDto {
   milestones: ApplicantMilestoneDto[];
   documents: ApplicantDocumentStatusDto[];
   correctionNotices: ApplicantCorrectionNoticeDto[];
+  /** One plain line for the applicant, such as "Under review by the Land Commissioner". Never a finding or a reason code. */
+  statusLine?: string | null;
 }
 
 export interface DocumentRequirementSnapshotDto {

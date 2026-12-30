@@ -40,8 +40,12 @@ public static class ProjectWorkflowGraph
         return configured with { Provinces = province is null ? configured.Provinces : [province], SelectedDepartmentReasons = reasons };
     }
 
-    public static string? SourceBindingError(ProjectRoutingContext context, StoredCaseScreening? assessment, bool isDevelopmentMock)
+    public static string? SourceBindingError(ProjectRoutingContext context, StoredCaseScreening? assessment, bool isDevelopmentMock,
+        bool allowDevelopmentDataset = false)
     {
+        // Development assumption, pending owner confirmation: a labelled development routing dataset may serve a screening that has no
+        // development spatial mock, only when explicitly enabled. The reverse (a mock screening with real routing) is never allowed.
+        if (context.IsDevelopmentMock && !isDevelopmentMock && allowDevelopmentDataset) return null;
         if (context.IsDevelopmentMock != isDevelopmentMock)
             return "Routing spatial provenance differs from the screening evidence; development mocks cannot become real coverage.";
         try

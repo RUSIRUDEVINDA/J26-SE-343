@@ -200,7 +200,7 @@ public sealed class CommissionerReviewTests
         var referral = Assert.Single(x.Execution.CommissionerReview!.Referrals);
         Assert.StartsWith(EarlyGovernanceReferralReceiver.ReferrerPrefix, referral.ReferredBy);
         Assert.Equal("EARLY_GOVERNANCE_BLOCKED", referral.ReasonCode);
-        Assert.Equal(["assessment:1"], referral.EvidenceReferences);
+        Assert.Equal(["assessment:1", EarlyGovernanceReferralReceiver.RouteRunId], referral.EvidenceReferences);
         var retry = await receiver.SendAsync(request with { ReferralId = Guid.NewGuid() });
         Assert.Equal(EarlyGovernanceReferralHandoffOutcome.AlreadyProcessed, retry.Outcome);
         Assert.Equal(first.CommissionerReviewProcessReference, retry.CommissionerReviewProcessReference);
@@ -211,8 +211,10 @@ public sealed class CommissionerReviewTests
     public async Task Receiver_RefusesWhatItCannotMatch()
     {
         var x = Build(); var receiver = new EarlyGovernanceReferralReceiver(new Store(x.Execution), new Unit(), new Clock());
-        Assert.Equal(EarlyGovernanceReferralHandoffOutcome.WorkflowRunNotFound, (await receiver.SendAsync(Request(x, caseId: Guid.NewGuid().ToString("D")))).Outcome);
-        Assert.Equal(EarlyGovernanceReferralHandoffOutcome.CaseWorkflowRunMismatch, (await receiver.SendAsync(Request(x, run: Guid.NewGuid()))).Outcome);
+        var none = await receiver.SendAsync(Request(x, caseId: Guid.NewGuid().ToString("D")));
+        Assert.Equal(EarlyGovernanceReferralHandoffOutcome.WorkflowRunNotFound, none.Outcome);
+        Assert.Equal(EarlyGovernanceReferralReceiver.NoActiveExecutionCode, none.FailureCode);
+        Assert.False(none.ConfirmsTransition);
         Assert.Equal(EarlyGovernanceReferralHandoffOutcome.Rejected, (await receiver.SendAsync(Request(x, caseId: "not-a-guid"))).Outcome);
         Assert.Equal(EarlyGovernanceReferralHandoffOutcome.Rejected, (await receiver.SendAsync(Request(x, correlation: Guid.Empty))).Outcome);
         Assert.Equal(EarlyGovernanceReferralHandoffOutcome.Rejected, (await receiver.SendAsync(Request(x) with { Reason = " " })).Outcome);
@@ -229,5 +231,123 @@ public sealed class CommissionerReviewTests
         Assert.Contains(m.GetCustomAttributes(typeof(Microsoft.AspNetCore.Mvc.HttpPostAttribute), false).Cast<Microsoft.AspNetCore.Mvc.HttpPostAttribute>(),
             a => a.Template == "{caseId:guid}/workflow-execution/commissioner-review/release");
         Assert.True(typeof(IEarlyGovernanceReferralHandoff).IsAssignableFrom(typeof(EarlyGovernanceReferralReceiver)));
+    }
+
+    [Fact]
+    public async Task Receiver_MatchesOnTheRunIdFirst_AndOtherwiseOnTheCase()
+    {
+        var byRun = Build(); var a = await new EarlyGovernanceReferralReceiver(new Store(byRun.Execution), new Unit(), new Clock()).SendAsync(Request(byRun));
+        Assert.Equal(EarlyGovernanceReferralHandoffOutcome.Acknowledged, a.Outcome);
+        Assert.Contains(EarlyGovernanceReferralReceiver.RouteRunId, byRun.Execution.CommissionerReview!.Referrals.Single().EvidenceReferences);
+
+        var byCase = Build(); var b = await new EarlyGovernanceReferralReceiver(new Store(byCase.Execution), new Unit(), new Clock()).SendAsync(Request(byCase, run: Guid.NewGuid()));
+        Assert.Equal(EarlyGovernanceReferralHandoffOutcome.Acknowledged, b.Outcome);
+        Assert.Contains(EarlyGovernanceReferralReceiver.RouteCase, byCase.Execution.CommissionerReview!.Referrals.Single().EvidenceReferences);
+        Assert.DoesNotContain(EarlyGovernanceReferralReceiver.RouteRunId, byCase.Execution.CommissionerReview.Referrals.Single().EvidenceReferences);
+    }
+
+    [Fact]
+    public async Task Receiver_TheCaseRoute_IsIdempotentOnTheCorrelationId()
+    {
+        var x = Build(); var store = new Store(x.Execution); var unit = new Unit(); var receiver = new EarlyGovernanceReferralReceiver(store, unit, new Clock());
+        var correlation = Guid.NewGuid();
+        var first = await receiver.SendAsync(Request(x, correlation: correlation, run: Guid.NewGuid()));
+        var again = await receiver.SendAsync(Request(x, correlation: correlation, run: Guid.NewGuid()));
+        Assert.Equal(EarlyGovernanceReferralHandoffOutcome.Acknowledged, first.Outcome);
+        Assert.Equal(EarlyGovernanceReferralHandoffOutcome.AlreadyProcessed, again.Outcome);
+        Assert.Equal(first.CommissionerReviewProcessReference, again.CommissionerReviewProcessReference);
+        Assert.Single(x.Execution.CommissionerReview!.Referrals); Assert.Equal(1, store.Saves); Assert.Equal(1, unit.Commits);
+    }
+
+    [Fact]
+    public async Task Receiver_WithNoExecution_InventsNothingAndSaysWhy()
+    {
+        var x = Build(); var store = new Store(null); var unit = new Unit();
+        var result = await new EarlyGovernanceReferralReceiver(store, unit, new Clock()).SendAsync(Request(x));
+        Assert.Equal(EarlyGovernanceReferralHandoffOutcome.WorkflowRunNotFound, result.Outcome);
+        Assert.Equal("no_active_execution_evaluated_at_activation", result.FailureCode);
+        Assert.False(result.ConfirmsTransition);
+        Assert.Equal(0, store.Saves); Assert.Equal(0, unit.Commits);
+    }
+
+    [Theory]
+    [InlineData(false)]   // C3 registered first (the order in Program.cs)
+    [InlineData(true)]    // C4 registered first
+    public void TheRealRegistration_ResolvesC3sReceiver_NotC4sUnconfiguredHandoff(bool c4First)
+    {
+        var config = new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build();
+        var env = new Microsoft.Extensions.Hosting.Internal.HostingEnvironment { EnvironmentName = "Development" };
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+        void C3() => StateLandGovernance.WorkflowGovernance.Infrastructure.DependencyInjection.AddWorkflowGovernancePostgresPersistence(services, "Host=127.0.0.1;Port=1;Database=none;Username=none;Password=none");
+        if (c4First) { C4(services, config, env); C3(); } else { C3(); C4(services, config, env); }
+        var descriptor = services.Last(d => d.ServiceType == typeof(IEarlyGovernanceReferralHandoff));
+        Assert.Equal(typeof(EarlyGovernanceReferralReceiver), descriptor.ImplementationType);
+    }
+
+    private static void C4(Microsoft.Extensions.DependencyInjection.IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration config,
+        Microsoft.Extensions.Hosting.IHostEnvironment env) =>
+        StateLandGovernance.GovernanceIntelligence.Infrastructure.DependencyInjection.ServiceCollectionExtensions.AddGovernanceIntelligenceInfrastructure(services, config, env);
+
+    // ---- Stage 4: the screening decision stops the case for the Commissioner ----
+    private sealed class FakeScreening(StateLandGovernance.WorkflowGovernance.Application.DTOs.CaseScreeningState state) : StateLandGovernance.WorkflowGovernance.Application.Interfaces.ICaseScreeningReadiness
+    {
+        public Task<StateLandGovernance.WorkflowGovernance.Application.DTOs.CaseScreeningState> GetAsync(Guid caseId, Guid? snapshotId, Guid? parcelId, CancellationToken ct) => Task.FromResult(state);
+    }
+    private static StateLandGovernance.WorkflowGovernance.Application.DTOs.CaseScreeningState ScreeningState(Guid caseId, string kind, bool current = true, Guid? assessment = null) =>
+        new(caseId, 1, null, null, "Assessed", current, [], null, Decision: new(kind, assessment ?? Guid.Parse("a6666666-6666-4666-8666-666666666666"), "C4_BLOCKED",
+            "C4 screening needs the Commissioner's review: NPD-ECO-001 NonCompliant.", ["Lessee must file a plan."], [], ["NPD-ECO-001"], true));
+    private static StateLandGovernance.WorkflowGovernance.Application.Commands.WorkflowExecutionService Service(Store store, Unit unit, StateLandGovernance.WorkflowGovernance.Application.DTOs.CaseScreeningState state) =>
+        new(null!, store, null!, new FakeScreening(state), null!, unit, new Clock());
+
+    [Fact]
+    public async Task ScreeningDecision_ReferredCase_StopsForTheCommissioner_WithConditionsRecordedNotApplied()
+    {
+        var x = Build(); var store = new Store(x.Execution); var unit = new Unit();
+        var changed = await Service(store, unit, ScreeningState(x.CaseId.Value, "CommissionerReview")).ApplyScreeningDecisionAsync(x.CaseId.Value, default);
+        Assert.True(changed);
+        Assert.Equal(WorkflowExecutionStatus.CommissionerReview, x.Execution.Status);
+        var referral = Assert.Single(x.Execution.CommissionerReview!.Referrals);
+        Assert.Equal(CommissionerReferralSources.ScreeningDecision, referral.Source);
+        Assert.Equal("C4_BLOCKED", referral.ReasonCode);
+        Assert.Contains("Lessee must file a plan.", referral.Reason);
+        Assert.Contains("rule:NPD-ECO-001", referral.EvidenceReferences);
+        Assert.Contains(referral.EvidenceReferences, e => e.StartsWith("assessment:"));
+        Assert.Contains("applicability:pending-confirmation-by-T.Galappaththi", referral.EvidenceReferences);
+    }
+
+    [Fact]
+    public async Task ScreeningDecision_IsIdempotentPerAssessmentId_AndANewAssessmentAddsOneMoreReferral()
+    {
+        var x = Build(); var store = new Store(x.Execution); var unit = new Unit();
+        var first = ScreeningState(x.CaseId.Value, "CommissionerReview");
+        Assert.True(await Service(store, unit, first).ApplyScreeningDecisionAsync(x.CaseId.Value, default));
+        Assert.False(await Service(store, unit, first).ApplyScreeningDecisionAsync(x.CaseId.Value, default));
+        Assert.Single(x.Execution.CommissionerReview!.Referrals); Assert.Equal(1, store.Saves); Assert.Equal(1, unit.Commits);
+        var second = ScreeningState(x.CaseId.Value, "CommissionerReview", assessment: Guid.NewGuid());
+        Assert.True(await Service(store, unit, second).ApplyScreeningDecisionAsync(x.CaseId.Value, default));
+        Assert.Equal(2, x.Execution.CommissionerReview!.Referrals.Count);
+    }
+
+    [Theory]
+    [InlineData("Cleared", true)]
+    [InlineData("NeedsMoreInformation", true)]   // goes back to the officer, never to the Commissioner
+    [InlineData("CommissionerReview", false)]    // a stale result is never used
+    public async Task ScreeningDecision_ClearedMissingInputAndStale_NeverReachTheCommissioner(string kind, bool current)
+    {
+        var x = Build(); var store = new Store(x.Execution); var unit = new Unit();
+        Assert.False(await Service(store, unit, ScreeningState(x.CaseId.Value, kind, current)).ApplyScreeningDecisionAsync(x.CaseId.Value, default));
+        Assert.Null(x.Execution.CommissionerReview); Assert.Equal(WorkflowExecutionStatus.Active, x.Execution.Status);
+        Assert.Equal(0, store.Saves); Assert.Equal(0, unit.Commits);
+    }
+
+    [Fact]
+    public async Task ScreeningDecision_ReleasedByTheCommissioner_IsNotReferredAgainForTheSameAssessment()
+    {
+        var x = Build(); var store = new Store(x.Execution); var unit = new Unit(); var state = ScreeningState(x.CaseId.Value, "CommissionerReview");
+        await Service(store, unit, state).ApplyScreeningDecisionAsync(x.CaseId.Value, default);
+        x.Execution.ReleaseFromCommissionerReview(x.Execution.Revision, Guid.NewGuid(), "Reviewed and released with the conditions noted.", T0.AddHours(7));
+        Assert.Equal(WorkflowExecutionStatus.Active, x.Execution.Status);
+        Assert.False(await Service(store, unit, state).ApplyScreeningDecisionAsync(x.CaseId.Value, default));
+        Assert.Equal(WorkflowExecutionStatus.Active, x.Execution.Status);
     }
 }

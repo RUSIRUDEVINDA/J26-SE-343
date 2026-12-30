@@ -1,3 +1,10 @@
+import {
+  canUseLandIntelligenceApplicantNav,
+  canUseLandIntelligenceOfficerNav,
+  landIntelligenceHomeForPermissions,
+  landIntelligenceOfficerNavItemsForPermissions,
+} from "@/modules/identity/platformPermissions";
+
 export const SYSTEM_TITLE =
   "State Land Lease Information and Management System";
 
@@ -6,6 +13,9 @@ export const SYSTEM_TITLE_SINHALA =
 
 export const SYSTEM_TITLE_TAMIL =
   "அரச காணி தொடர்பான தகவல் மற்றும் முகாமைத்துவ முறைமை";
+
+/** Top-level module picker (home). */
+export const MAIN_MENU_PATH = "/";
 
 export const LAND_INTELLIGENCE_BASE = "/land-intelligence";
 
@@ -73,23 +83,132 @@ export const authorityLeaseInterestQueueNavItem: NavItem = {
   icon: "⚖",
 };
 
+const landIntelligenceOfficerAuthorityNavExtras: NavItem[] = [
+  officerLeaseInterestQueueNavItem,
+  officerLeaseInterestValuationQueueNavItem,
+  officerLeaseInterestLookupNavItem,
+  authorityLeaseInterestQueueNavItem,
+];
+
+/** Platform sign-in usernames allowed to see officer / authority Land Intelligence queues. */
+export const LAND_INTELLIGENCE_PRIVILEGED_PLATFORM_USERNAMES = new Set([
+  "valuation",
+  "commissioner",
+]);
+
+export function canSeeLandIntelligenceOfficerAuthorityNav(
+  platformUsername: string | undefined | null,
+): boolean {
+  if (!platformUsername?.trim()) {
+    return false;
+  }
+  return LAND_INTELLIGENCE_PRIVILEGED_PLATFORM_USERNAMES.has(
+    platformUsername.trim().toLowerCase(),
+  );
+}
+
+export function isLandIntelligenceOfficerOrAuthorityRoute(pathname: string): boolean {
+  const normalized = pathname.split("?")[0].replace(/\/$/, "") || "/";
+  const base = LAND_INTELLIGENCE_BASE.replace(/\/$/, "");
+  if (!normalized.startsWith(base)) {
+    return false;
+  }
+  const rest = normalized.slice(base.length);
+  return (
+    rest.startsWith("/officer") ||
+    rest.startsWith("/authority")
+  );
+}
+
 /** Full Component 1 sidebar: applicant, officer, and authority routes (research demo). */
 export function landIntelligenceFullNavItems(): NavItem[] {
-  const extras = [
-    officerLeaseInterestQueueNavItem,
-    officerLeaseInterestValuationQueueNavItem,
-    officerLeaseInterestLookupNavItem,
-    authorityLeaseInterestQueueNavItem,
-  ];
   const seen = new Set(component01NavItems.map((item) => item.href));
   const merged: NavItem[] = [...component01NavItems];
-  for (const item of extras) {
+  for (const item of landIntelligenceOfficerAuthorityNavExtras) {
     if (!seen.has(item.href)) {
       seen.add(item.href);
       merged.push(item);
     }
   }
   return merged;
+}
+
+/** Applicant sidebar for general users; queue-only sidebar for officers with LI permissions. */
+export function landIntelligenceNavItemsForPermissions(
+  permissions: readonly string[] | undefined,
+): NavItem[] {
+  const officerOnly =
+    canUseLandIntelligenceOfficerNav(permissions) &&
+    !canUseLandIntelligenceApplicantNav(permissions);
+  if (officerOnly) {
+    return landIntelligenceOfficerNavItemsForPermissions(permissions) as NavItem[];
+  }
+  const items: NavItem[] = [...component01NavItems];
+  if (canUseLandIntelligenceOfficerNav(permissions)) {
+    for (const extra of landIntelligenceOfficerNavItemsForPermissions(permissions) as NavItem[]) {
+      if (!items.some((item) => item.href === extra.href)) items.push(extra);
+    }
+  }
+  return items;
+}
+
+export function landIntelligenceHomeForPermissionsNav(
+  permissions: readonly string[] | undefined,
+): string {
+  return landIntelligenceHomeForPermissions(permissions);
+}
+
+/** @deprecated Use landIntelligenceNavItemsForPermissions when identity permissions are available. */
+export function landIntelligenceNavItemsForPlatformUser(
+  platformUsername: string | undefined | null,
+): NavItem[] {
+  if (!canSeeLandIntelligenceOfficerAuthorityNav(platformUsername)) {
+    return [...component01NavItems];
+  }
+  return [...landIntelligenceOfficerAuthorityNavExtras];
+}
+
+/** @deprecated Use landIntelligenceHomeForPermissionsNav. */
+export function landIntelligenceHomeForPlatformUser(
+  platformUsername: string | undefined | null,
+): string {
+  const normalized = platformUsername?.trim().toLowerCase();
+  if (normalized === "commissioner") {
+    return authorityLeaseInterestQueueNavItem.href;
+  }
+  if (normalized === "valuation") {
+    return officerLeaseInterestValuationQueueNavItem.href;
+  }
+  if (canSeeLandIntelligenceOfficerAuthorityNav(platformUsername)) {
+    return officerLeaseInterestQueueNavItem.href;
+  }
+  return LAND_INTELLIGENCE_BASE;
+}
+
+/** Applicant-facing Land Intelligence routes (hidden from valuation / commissioner nav). */
+export function isLandIntelligenceApplicantWorkspaceRoute(
+  pathname: string,
+): boolean {
+  if (isLandIntelligenceOfficerOrAuthorityRoute(pathname)) {
+    return false;
+  }
+
+  const normalized = pathname.split("?")[0].replace(/\/$/, "") || "/";
+  const base = LAND_INTELLIGENCE_BASE.replace(/\/$/, "");
+  if (!normalized.startsWith(base)) {
+    return false;
+  }
+
+  const rest = normalized.slice(base.length);
+  if (!rest || rest === "") {
+    return true;
+  }
+
+  if (rest.startsWith("/parcels") || rest.startsWith("/parcel-intelligence")) {
+    return false;
+  }
+
+  return true;
 }
 
 export const LEASE_FILE_WORKSPACE_BASE = "/lease-file-workspace";

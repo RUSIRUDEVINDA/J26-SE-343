@@ -22,7 +22,7 @@
   padding: 0.55rem 0.85rem;
   border-radius: 14px;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   text-decoration: none;
   line-height: 1.35;
   transition: filter 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
@@ -47,11 +47,13 @@
 .active {
   background: var(--color-primary);
   color: #fff !important;
+  font-weight: 700;
 }
 
 .inactive {
   background: transparent;
   color: var(--color-text);
+  font-weight: 500;
 }
 
 .inactive:hover {
@@ -62,7 +64,7 @@
   background: var(--color-nav-inactive);
   border: 1px solid #e8d4d3;
   color: var(--color-primary);
-  font-weight: 700;
+  font-weight: 500;
 }
 
 .primaryAction:hover {

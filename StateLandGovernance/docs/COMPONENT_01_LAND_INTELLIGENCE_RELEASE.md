@@ -8,6 +8,7 @@ This document describes the **current** Colombo state research pilot (`land_inte
 | --- | --- |
 | **Colombo research demo** (cadastre + project lease-ready designation + simulated workflow when flagged) | **Yes** — primary target for J26-SE-343 |
 | **Authenticated preliminary lease-interest pilot** (applicant JWT, officer review under demo gates) | **Yes** — non-production; not legal leasing |
+| **Platform identity (Standard)** — email sign-up, per-user data, commissioner RBAC | **Yes** — see [PLATFORM_IDENTITY.md](./PLATFORM_IDENTITY.md) |
 | **Customer-facing government leasing product** | **No** — see [COMPONENT_01_CUSTOMER_RELEASE_PLAN.md](./COMPONENT_01_CUSTOMER_RELEASE_PLAN.md) |
 
 ### Three labels that must not be conflated

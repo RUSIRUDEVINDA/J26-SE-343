@@ -51,7 +51,8 @@ public sealed class HashingAndPolicyTests
 
     [Theory]
     [InlineData(null, false)]
-    [InlineData("short", false)]
+    [InlineData("short", false)] // 5 characters
+    [InlineData("abc12x", true)] // minimum length
     [InlineData("password1234", false)]
     [InlineData("aaaaaaaaaaaaaaaa", false)]
     [InlineData("a perfectly fine passphrase", true)]

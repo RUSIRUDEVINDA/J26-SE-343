@@ -12,6 +12,9 @@ export type IdentityUser = {
   reference: string;
   home: string;
   mustChangePassword?: boolean;
+  email?: string;
+  emailConfirmed?: boolean;
+  permissions?: string[];
 };
 
 export type IdentitySession = { accessToken: string; expiresAtUtc: string; user: IdentityUser };
@@ -45,6 +48,15 @@ export function lockoutMessage(retryAfterSeconds?: number): string {
   return minutes <= 1
     ? "Too many failed attempts. Try again in about a minute."
     : `Too many failed attempts. Try again in about ${minutes} minutes.`;
+}
+
+function identityNetworkFailureResponse(apiBase: string): Response {
+  return new Response(
+    JSON.stringify({
+      detail: `Cannot reach the API at ${apiBase}. Start it from StateLandGovernance/src/Api with dotnet run.`,
+    }),
+    { status: 503, headers: { "Content-Type": "application/json" } },
+  );
 }
 
 export class IdentityClient {
@@ -95,6 +107,41 @@ export class IdentityClient {
     this.timer = null;
     this.emit();
     await this.deps.onCleared?.(reason);
+  }
+
+  async signUp(email: string, password: string, displayName: string): Promise<{ ok: true } | { ok: false; message: string }> {
+    try {
+      const response = await this.deps.fetch(`${this.deps.apiBase}/api/identity/sign-up`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password, displayName }),
+      });
+      if (response.status === 202 || response.status === 200) return { ok: true };
+      if (response.status === 409) return { ok: false, message: "An account with this email already exists." };
+      try {
+        const body = (await response.json()) as { detail?: string };
+        return { ok: false, message: body.detail ?? "Sign-up could not be completed." };
+      } catch {
+        return { ok: false, message: "Sign-up could not be completed." };
+      }
+    } catch {
+      return { ok: false, message: "Sign-up is unavailable. Please try again later." };
+    }
+  }
+
+  async verifyEmail(token: string): Promise<{ ok: true; message: string } | { ok: false; message: string }> {
+    try {
+      const response = await this.deps.fetch(`${this.deps.apiBase}/api/identity/verify-email`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token }),
+      });
+      const body = (await response.json()) as { message?: string; detail?: string };
+      if (response.ok) return { ok: true, message: body.message ?? "Email confirmed." };
+      return { ok: false, message: body.detail ?? "This verification link is invalid or has expired." };
+    } catch {
+      return { ok: false, message: "Verification is unavailable. Please try again later." };
+    }
   }
 
   async signIn(username: string, password: string): Promise<SignInResult> {
@@ -216,15 +263,25 @@ export class IdentityClient {
       if (token) headers.set("Authorization", `Bearer ${token}`);
       return this.deps.fetch(input, { ...init, headers });
     };
-    const first = await send(this.session?.accessToken ?? null);
+
+    let first: Response;
+    try {
+      first = await send(this.session?.accessToken ?? null);
+    } catch {
+      return identityNetworkFailureResponse(this.deps.apiBase);
+    }
     if (first.status !== 401) return first;
     const renewed = await this.refresh();
     if (!renewed) {
       if (this.session) await this.clear("expired");
       return first;
     }
-    const second = await send(renewed.accessToken);
-    if (second.status === 401) await this.clear("expired");
-    return second;
+    try {
+      const second = await send(renewed.accessToken);
+      if (second.status === 401) await this.clear("expired");
+      return second;
+    } catch {
+      return identityNetworkFailureResponse(this.deps.apiBase);
+    }
   }
 }

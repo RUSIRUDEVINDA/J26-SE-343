@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using StateLandGovernance.Identity.Persistence;
+using StateLandGovernance.Identity.Domain;
 using StateLandGovernance.Identity.Services;
 
 namespace IdentityAdmin;
@@ -19,8 +20,9 @@ public static class Program
             await using var db = new AuthDbContext(new DbContextOptionsBuilder<AuthDbContext>()
                 .UseNpgsql(connection, AuthDbContext.ConfigureNpgsql).Options);
             var identity = new IdentityService(db, new NoTokenIssuer(), Microsoft.Extensions.Options.Options.Create(new IdentityOptions()), TimeProvider.System);
-            var admin = new IdentityAdministration(db, identity, TimeProvider.System);
-            return await Run(command, db, admin, actor, CancellationToken.None);
+            var permissions = new PermissionService(db, TimeProvider.System);
+            var admin = new IdentityAdministration(db, identity, permissions, TimeProvider.System);
+            return await Run(command, db, admin, permissions, actor, CancellationToken.None);
         }
         catch (CliUsageException e) { Console.Error.WriteLine("error: " + e.Message); Console.Error.WriteLine(Usage); return 2; }
         catch (IdentityAdminException e) { Console.Error.WriteLine("error: " + e.Message); return 1; }
@@ -32,7 +34,7 @@ public static class Program
         }
     }
 
-    public static async Task<int> Run(ParsedCommand cmd, AuthDbContext db, IdentityAdministration admin, string actor, CancellationToken ct)
+    public static async Task<int> Run(ParsedCommand cmd, AuthDbContext db, IdentityAdministration admin, PermissionService permissions, string actor, CancellationToken ct)
     {
         string Need(string key) => cmd.Options.TryGetValue(key, out var v) && !string.IsNullOrWhiteSpace(v)
             ? v : throw new CliUsageException($"Option '--{key}' is required.");
@@ -51,7 +53,7 @@ public static class Program
                 var password = PasswordSource.Read(cmd.Options.GetValueOrDefault(CliArguments.PasswordEnvOption));
                 var user = await admin.CreateUserAsync(new NewUser(actorId, Need("username"), cmd.Options.GetValueOrDefault("display-name") ?? "",
                     Need("role"), cmd.Options.GetValueOrDefault("institution"), cmd.Options.GetValueOrDefault("display-role"),
-                    cmd.Options.GetValueOrDefault("home")), password, actor, ct);
+                    cmd.Options.GetValueOrDefault("home")), password, actor, null, ct);
                 Console.WriteLine($"created {user.Username} ({user.Role}{(user.InstitutionCode is null ? "" : "/" + user.InstitutionCode)}) id {user.Id}");
                 return 0;
             }
@@ -81,6 +83,9 @@ public static class Program
 
             case "import-legacy":
                 return await ImportLegacy(cmd, admin, actor, ct);
+
+            case "bootstrap-commissioner":
+                return await BootstrapCommissioner(cmd, db, admin, permissions, actor, ct);
         }
         throw new CliUsageException("Unhandled command.");
     }
@@ -175,8 +180,30 @@ public static class Program
             throw new InvalidOperationException("The admin tool never issues tokens.");
     }
 
+    private static async Task<int> BootstrapCommissioner(
+        ParsedCommand cmd, AuthDbContext db, IdentityAdministration admin, PermissionService permissions, string actor, CancellationToken ct)
+    {
+        var email = (cmd.Options.GetValueOrDefault("email") ?? "commissioner@lands.gov.lk").Trim();
+        var username = cmd.Options.GetValueOrDefault("username") ?? email;
+        var password = PasswordSource.Read(cmd.Options.GetValueOrDefault(CliArguments.PasswordEnvOption));
+        if (await db.Users.AnyAsync(u => u.NormalizedEmail == EmailAddressPolicy.Normalize(email), ct))
+        {
+            Console.WriteLine("commissioner account already exists for that email.");
+            return 0;
+        }
+        var user = await admin.CreateUserAsync(
+            new NewUser(null, username, "Land Commissioner", IdentityRoles.Officer, "COMMISSIONER", "Land Commissioner", "/identity/admin", email),
+            password,
+            actor,
+            PlatformPermissions.CommissionerBootstrap.ToList(),
+            ct);
+        Console.WriteLine($"commissioner ready: {user.Email} id {user.Id}");
+        return 0;
+    }
+
     private const string Usage =
         "usage: IdentityAdmin <migrate --yes | create-user --username U --role Applicant|Officer [--institution I] [--display-name N] [--actor-id GUID] [--password-env VAR] |\n" +
+        "                      bootstrap-commissioner [--email E] [--username U] [--password-env VAR] |\n" +
         "                      reset-password --username U [--password-env VAR] [--must-change] | unlock --username U | disable-user --username U | enable-user --username U |\n" +
         "                      list-grants (--username U | --actor-id G) | extend-grants (--username U | --actor-id G) --days N [--cases G,G] [--yes] |\n" +
         "                      list-users | import-legacy [--legacy-json PATH] [--accept-db-id ds] [--dry-run]>\n" +

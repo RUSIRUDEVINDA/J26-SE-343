@@ -13,6 +13,8 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : DbC
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<LoginEvent> LoginEvents => Set<LoginEvent>();
     public DbSet<ExternalIdentity> ExternalIdentities => Set<ExternalIdentity>();
+    public DbSet<UserPermission> UserPermissions => Set<UserPermission>();
+    public DbSet<EmailVerificationToken> EmailVerificationTokens => Set<EmailVerificationToken>();
 
     public static void ConfigureNpgsql(Npgsql.EntityFrameworkCore.PostgreSQL.Infrastructure.NpgsqlDbContextOptionsBuilder npgsql) =>
         npgsql.MigrationsHistoryTable(MigrationsHistoryTable, Schema);
@@ -28,7 +30,10 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : DbC
             b.Property(x => x.Id).ValueGeneratedNever();
             b.Property(x => x.Username).HasMaxLength(100).IsRequired();
             b.Property(x => x.NormalizedUsername).HasMaxLength(100).IsRequired();
+            b.Property(x => x.Email).HasMaxLength(256).IsRequired();
+            b.Property(x => x.NormalizedEmail).HasMaxLength(256).IsRequired();
             b.HasIndex(x => x.NormalizedUsername).IsUnique();
+            b.HasIndex(x => x.NormalizedEmail).IsUnique();
             b.Property(x => x.DisplayName).HasMaxLength(200).IsRequired();
             b.Property(x => x.DisplayRole).HasMaxLength(100);
             b.Property(x => x.Role).HasMaxLength(50).IsRequired();
@@ -82,6 +87,32 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : DbC
             b.Property(x => x.Provider).HasMaxLength(100).IsRequired();
             b.Property(x => x.Subject).HasMaxLength(300).IsRequired();
             b.HasIndex(x => new { x.Provider, x.Subject }).IsUnique();
+            b.HasOne<UserAccount>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<UserPermission>(b =>
+        {
+            b.ToTable("user_permissions");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.Property(x => x.Permission).HasMaxLength(100).IsRequired();
+            b.Property(x => x.GrantedBy).HasMaxLength(200).IsRequired();
+            b.Property(x => x.RevokedBy).HasMaxLength(200);
+            b.HasIndex(x => x.UserId);
+            b.HasIndex(x => new { x.UserId, x.Permission })
+                .IsUnique()
+                .HasFilter("revoked_at IS NULL");
+            b.HasOne<UserAccount>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<EmailVerificationToken>(b =>
+        {
+            b.ToTable("email_verification_tokens");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.Property(x => x.TokenHash).IsRequired();
+            b.HasIndex(x => x.TokenHash).IsUnique();
+            b.HasIndex(x => x.UserId);
             b.HasOne<UserAccount>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
         });
 

@@ -1,0 +1,14 @@
+{
+  "pendingConfirmation": true,
+  "label": "Development assumption: all 24 rules apply, pending confirmation by Mr. T. Galappaththi, Assistant Commissioner of Lands.",
+  "rules": [
+    { "code": "NPD-BUD-001", "applies": true }, { "code": "NPD-CONS-001", "applies": true }, { "code": "NPD-DRR-001", "applies": true },
+    { "code": "NPD-ECO-001", "applies": true }, { "code": "NPD-EVD-001", "applies": true }, { "code": "NPD-FIN-001", "applies": true },
+    { "code": "NPD-FIN-002", "applies": true }, { "code": "NPD-IMP-001", "applies": true }, { "code": "NPD-IMPACT-001", "applies": true },
+    { "code": "NPD-LAND-001", "applies": true }, { "code": "NPD-LOC-001", "applies": true }, { "code": "NPD-ME-001", "applies": true },
+    { "code": "NPD-POL-001", "applies": true }, { "code": "NPD-RAT-001", "applies": true }, { "code": "NPD-READY-001", "applies": true },
+    { "code": "NPD-RESULT-001", "applies": true }, { "code": "NPD-RISK-001", "applies": true }, { "code": "NPD-SOC-001", "applies": true },
+    { "code": "NPD-SOC-002", "applies": true }, { "code": "NPD-SOC-003", "applies": true }, { "code": "NPD-STK-001", "applies": true },
+    { "code": "NPD-STK-002", "applies": true }, { "code": "NPD-SUST-001", "applies": true }, { "code": "NPD-SUST-002", "applies": true }
+  ]
+}

@@ -9,6 +9,8 @@ import { isInstitutionalDecisionSubmittable } from "../services/institutionalDec
 import { Button } from "@/shared/components/Button";
 import { SuggestedInstitutions } from "./SuggestedInstitutions";
 import { RequiredDocumentsPanel } from "./RequiredDocumentsPanel";
+import { CommissionerReviewPanel } from "./CommissionerReviewPanel";
+import { releaseBody, releasePath, type CommissionerReview } from "../services/commissionerReview";
 import { addDepartmentBody, EXECUTION_ADDITION_MESSAGE, suggestionsPath, type PlanSuggestion } from "../services/suggestedInstitutions";
 
 type Decision = { id: string; outcome: string; reason?: string; conditions: string[]; actorId: string; at: string };
@@ -16,7 +18,7 @@ type History = { previous: Decision; replacement: Decision; reason: string; revi
 type Stage = { id: string; code: string; institution: string; status: string; request: string; decision?: Decision; decisionHistory: History[] };
 type State = { caseId: string; executionId?: string; planId?: string; revision?: number; status: string; current: boolean;
   missingInputs: string[]; stages: Stage[]; planHistory: { previousPlanId: string; replacementPlanId: string; reason: string; at: string }[];
-  isDevelopmentMock: boolean; caseRevision: number; activePlanId?: string; activePlanRevision?: number; activePlanStatus?: string };
+  isDevelopmentMock: boolean; caseRevision: number; activePlanId?: string; activePlanRevision?: number; activePlanStatus?: string; commissionerReview?: CommissionerReview | null };
 type Restricted = { caseId: string; executionId: string; revision: number; stageId: string; institution: string; status: string;
   request: string; ownDecision?: Decision; ownDecisionHistory: History[]; caseRevision: number; canStart: boolean };
 const base = (id: string) => `/api/workflow-governance/cases/${encodeURIComponent(id)}`;
@@ -28,8 +30,15 @@ function DecisionView({ decision, history }: { decision?: Decision; history: His
     {history.map(h => <details key={h.revision}><summary>Decision revision {h.revision}: {h.reason}</summary>
       <p>{h.previous.outcome} ({h.previous.at}) → {h.replacement.outcome} ({h.replacement.at})</p></details>)}</>;
 }
-export function WorkflowExecutionWorkspace({ caseId }: { caseId: string }) {
+export function WorkflowExecutionWorkspace({ caseId, noC1SpatialEvidence }: { caseId: string; noC1SpatialEvidence?: boolean }) {
   const [state, setState] = useState<State>(); const [error, setError] = useState(""); const [busy, setBusy] = useState(false);
+  const [releasing, setReleasing] = useState(false); const [releaseError, setReleaseError] = useState<string | null>(null);
+  const release = async (reason: string) => {
+    if (!state?.revision) return; setReleasing(true); setReleaseError(null);
+    try { await apiPost(releasePath(caseId), releaseBody(state.revision, reason), init(), role()); await refresh(); }
+    catch (e) { setReleaseError(e instanceof Error && e.message ? e.message : "Only the Land Commissioner can release this case."); }
+    finally { setReleasing(false); }
+  };
   const refresh = useCallback(async () => { try { setState(await apiGet<State>(`${base(caseId)}/workflow-execution`, init(), role())); }
     catch (e) { setError(e instanceof Error ? e.message : "Execution unavailable"); } }, [caseId]);
   useEffect(() => { void refresh(); }, [refresh]);
@@ -50,6 +59,7 @@ export function WorkflowExecutionWorkspace({ caseId }: { caseId: string }) {
       <Button disabled={busy || !state.current || !!state.executionId} onClick={() => void act()}>Activate displayed approved plan</Button>
       {state.executionId && state.activePlanStatus === "Draft" && <Button disabled={busy} onClick={() => void act(true)}>Approve and adopt displayed governed revision</Button>}
       {!state.executionId && <p>No persisted institutional execution.</p>}
+      <CommissionerReviewPanel review={state.commissionerReview} onRelease={(reason) => void release(reason)} releasing={releasing} releaseError={releaseError} noC1SpatialEvidence={noC1SpatialEvidence} />
       {state.stages.map(s => <article key={s.id}><h3>{s.code} · {s.institution} · {s.status}</h3><p>{s.request}</p>
         <DecisionView decision={s.decision} history={s.decisionHistory} />
         <Link href={`/workflow-governance/institutional/${caseId}/${s.id}`}>Open restricted institutional request</Link>

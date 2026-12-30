@@ -19,7 +19,7 @@ using StateLandGovernance.WorkflowGovernance.Infrastructure.Persistence;
 
 internal static class PortalResearchProvisioner
 {
- public static async Task RunAsync(bool reviewFixture = false, bool twelveAcre = false)
+ public static async Task RunAsync(bool reviewFixture = false, bool twelveAcre = false, Guid? matchingParcel = null, bool notCovered = false)
  {
   // Explicit operator command only. Never called by host startup; creates no C4 result or real-case review.
   EnvFileLoader.LoadFromRepositoryRoot();
@@ -28,24 +28,29 @@ internal static class PortalResearchProvisioner
   // The 12-acre fixture may also go into an explicitly enabled local c3_* copy, so a teammate need not touch their main database.
   var isolatedCopy=twelveAcre && string.Equals(Environment.GetEnvironmentVariable("C3_PROVISIONING_ALLOW_ISOLATED_DB"),"true",StringComparison.OrdinalIgnoreCase)
     && target.Database?.StartsWith("c3_",StringComparison.OrdinalIgnoreCase)==true;
-  if(target.Host is not ("localhost" or "127.0.0.1") || (target.Database!="state_land_governance" && !isolatedCopy))
+  var matching=matchingParcel.HasValue||notCovered;
+  // The matching-parcel fixture is never written to the main database: local c3_* copy with the explicit flag only.
+  if(matching && !MatchingParcelFixture.TargetAllowed(target.Host,target.Database,Environment.GetEnvironmentVariable("C3_PROVISIONING_ALLOW_ISOLATED_DB")))
+    throw new InvalidOperationException("The matching-parcel fixture accepts only a local c3_* copy database with C3_PROVISIONING_ALLOW_ISOLATED_DB=true.");
+  if(!matching && (target.Host is not ("localhost" or "127.0.0.1") || (target.Database!="state_land_governance" && !isolatedCopy)))
     throw new InvalidOperationException("Local Development database only; the 12-acre fixture also accepts an explicitly enabled local c3_* copy.");
   var projectRoot=Path.GetFullPath("StateLandGovernance");
   using var config=JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(projectRoot,"src/Api/development-accounts.local.json")));
   var account=config.RootElement.GetProperty("LocalDevelopmentSignIn").GetProperty("Accounts").EnumerateArray().SingleOrDefault(a=>a.GetProperty("Username").GetString()==(reviewFixture ? "reviewapplicant" : "research"));
-  var caseId=Guid.Parse(twelveAcre ? "de4c0000-0000-4000-8000-000000000041" : reviewFixture ? "de4c0000-0000-4000-8000-000000000021" : "de4c0000-0000-4000-8000-000000000001"); var docId=Guid.Parse(twelveAcre ? "de4c0000-0000-4000-8000-000000000044" : reviewFixture ? "de4c0000-0000-4000-8000-000000000024" : "de4c0000-0000-4000-8000-000000000004");var code=twelveAcre?"DEV-12A":"DEV-RESEARCH";var actor=Guid.TryParse(Environment.GetEnvironmentVariable("PROVISION_ACTOR_ID"),out var actorOverride)&&actorOverride!=Guid.Empty?actorOverride:Guid.Parse(account.GetProperty("ActorId").GetString()!);
+  var caseId=Guid.Parse(matching ? (notCovered ? MatchingParcelFixture.NotCoveredCaseId : MatchingParcelFixture.CaseId) : twelveAcre ? "de4c0000-0000-4000-8000-000000000041" : reviewFixture ? "de4c0000-0000-4000-8000-000000000021" : "de4c0000-0000-4000-8000-000000000001"); var docId=Guid.Parse(matching ? (notCovered ? MatchingParcelFixture.NotCoveredDocumentId : MatchingParcelFixture.DocumentId) : twelveAcre ? "de4c0000-0000-4000-8000-000000000044" : reviewFixture ? "de4c0000-0000-4000-8000-000000000024" : "de4c0000-0000-4000-8000-000000000004");var code=matching?(notCovered?"DEV-NOCOVER":"DEV-MATCH"):twelveAcre?"DEV-12A":"DEV-RESEARCH";var actor=Guid.TryParse(Environment.GetEnvironmentVariable("PROVISION_ACTOR_ID"),out var actorOverride)&&actorOverride!=Guid.Empty?actorOverride:Guid.Parse(account.GetProperty("ActorId").GetString()!);
   var sc=new ServiceCollection();sc.AddLogging();sc.AddWorkflowGovernanceApplication().AddWorkflowGovernanceInfrastructure(true).AddWorkflowGovernancePostgresPersistence(connection);
   sc.AddWorkflowGovernanceLocalDocumentStorage(configureOptions:o=>o.RootPath=Path.Combine(projectRoot,"src/Api/.local-data/workflow-governance"));
   using var sp=sc.BuildServiceProvider();using var scope=sp.CreateScope();var services=scope.ServiceProvider;
   var cases=services.GetRequiredService<ILeaseCaseRepository>();
   if(await cases.GetByIdAsync(new(caseId)) is not null){Console.WriteLine("Separate Development research case already exists; preserved without replacement.");await EnsureAssignmentAsync(services,caseId,docId,reviewFixture?Guid.Parse("de4c0000-0000-4000-8000-000000000025"):actor);return;}
   var db=services.GetRequiredService<WorkflowGovernanceDbContext>();await using var tx=await db.Database.BeginTransactionAsync();
-  var now=DateTime.UtcNow;const string label="DEVELOPMENT RESEARCH FIXTURE ONLY; synthetic source, not OCR/Gemini, not an actual applicant or approval";
+  var now=DateTime.UtcNow;var label=matching?MatchingParcelFixture.Label+"; synthetic source, not OCR/Gemini":"DEVELOPMENT RESEARCH FIXTURE ONLY; synthetic source, not OCR/Gemini, not an actual applicant or approval";
   var caseAuthority=new VerifiedAuthorityContext(actor,["LeaseInitiator","DocumentSubmitter","ProposalReviewer"],"LeaseCase",caseId.ToString("D"),now.AddMinutes(-1),now,now.AddHours(1));
-  var c=new LeaseCase(new(caseId),twelveAcre ? "DEVELOPMENT-C4-12ACRE-001" : reviewFixture ? "DEVELOPMENT-UI-REVIEW-001" : "DEVELOPMENT-C4-RESEARCH-001",actor,now,caseAuthority.ToDomain());await cases.AddAsync(c);
+  var c=new LeaseCase(new(caseId),matching ? (notCovered ? MatchingParcelFixture.NotCoveredReference : MatchingParcelFixture.Reference) : twelveAcre ? "DEVELOPMENT-C4-12ACRE-001" : reviewFixture ? "DEVELOPMENT-UI-REVIEW-001" : "DEVELOPMENT-C4-RESEARCH-001",actor,now,caseAuthority.ToDomain());await cases.AddAsync(c);
   var facts=new Dictionary<string,string>{["applicant_name"]="DEVELOPMENT SYNTHETIC APPLICANT",["proposed_land_use"]="Agriculture",["land_extent"]="51",["land_extent_unit"]="acres",["requested_lease_period"]="30 years",["investment_amount"]="1000000",["investment_currency"]="LKR",["district"]="DEVELOPMENT SYNTHETIC DISTRICT",["divisional_secretariat_division"]="DEVELOPMENT SYNTHETIC DS"};
+  if(matching){facts=new Dictionary<string,string>(notCovered ? MatchingParcelFixture.NotCoveredFacts() : MatchingParcelFixture.Facts(await ReadParcelAsync(matchingParcel!.Value)));}
   // The 12-acre case uses the existing synthetic proposal: its own PDF, its stated values and the pages that state them.
-  var pages=facts.ToDictionary(f=>f.Key,_=>1);var proposalFolder=Path.GetFullPath("output/pdf/synthetic-proposal-12-acre");
+  var pages=facts.ToDictionary(f=>f.Key,_=>1);if(matching)Console.WriteLine("Matching-parcel fixture: facts taken from the C1 parcel read endpoint (non-personal fields).");var proposalFolder=Path.GetFullPath("output/pdf/synthetic-proposal-12-acre");
   if(twelveAcre){using var proposal=JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(proposalFolder,"expected-17-fields.json")));
    foreach(var key in facts.Keys.ToArray())facts[key]=proposal.RootElement.GetProperty(key).GetString()!;
    foreach(var key in new[]{"requested_lease_period","district","divisional_secretariat_division"})pages[key]=2;}
@@ -79,6 +84,17 @@ internal static class PortalResearchProvisioner
   var p=await services.GetRequiredService<ICommandHandler<AssessProposalContentCommand,ProposalContentAssessmentDto>>().HandleAsync(new(caseId,docId,version,receipt.ChecksumAlgorithm,receipt.ChecksumValue,code+"-TEMPLATE","1",runId.Value.ToString("D"),[new("DEVELOPMENT_CONTENT","Present",1,label,artifactKey,runId.Value.ToString("D"))],c.Revision));
   await services.GetRequiredService<ICommandHandler<ConfirmProposalContentAssessmentCommand,ProposalContentAssessmentDto>>().HandleAsync(new(caseId,p.Id,actor,caseAuthority,c.Revision,label));
   await tx.CommitAsync();await EnsureAssignmentAsync(services,caseId,docId,reviewFixture?Guid.Parse("de4c0000-0000-4000-8000-000000000025"):actor);Console.WriteLine(JsonSerializer.Serialize(new{label,caseId,documentId=docId,version,analysisId=analysis.Id.Value,snapshotId=c.CurrentVerifiedFactSnapshotId,reference=c.ApplicationReference,realCaseModified=false,c4AssessmentCreated=false}));
+ }
+ /// <summary>Reads one parcel through C1's public read endpoint, the one screening uses. Non-personal body only; nothing is written to C1.</summary>
+ private static async Task<JsonElement> ReadParcelAsync(Guid parcelId)
+ {
+  var baseUrl=Environment.GetEnvironmentVariable("C3_C1_BASE_URL")??throw new InvalidOperationException("Set C3_C1_BASE_URL to the running C1 read endpoint (the API on the proof port).");
+  using var http=new HttpClient{Timeout=TimeSpan.FromSeconds(10)};
+  using var response=await http.GetAsync(new Uri(new Uri(baseUrl.TrimEnd('/')+"/"),$"api/v1/land/parcels/{parcelId:D}"));
+  if(!response.IsSuccessStatusCode)throw new InvalidOperationException($"C1 parcel read returned HTTP {(int)response.StatusCode}.");
+  using var doc=JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+  if(!doc.RootElement.TryGetProperty("id",out var id)||id.GetGuid()!=parcelId)throw new InvalidOperationException("C1 returned a different parcel.");
+  return doc.RootElement.Clone();
  }
  /// <summary>Development fixture only: gives the development account the same reviewer grant AssignDirectAtIntake would give.</summary>
  private static async Task EnsureAssignmentAsync(IServiceProvider services,Guid caseId,Guid docId,Guid actor)

@@ -12,10 +12,17 @@ namespace StateLandGovernance.Api.Identity;
 [ApiController]
 [Route("api/identity")]
 [EnableCors(IdentityHostRegistration.CorsPolicy)]
-public sealed class IdentityController(IdentityService identity, IOptions<IdentityOptions> options) : ControllerBase
+public sealed class IdentityController(
+    IdentityService identity,
+    IdentityRegistrationService registration,
+    PermissionService permissions,
+    IOptions<IdentityOptions> options) : ControllerBase
 {
     public sealed record SignInRequest(string? Username, string? Password);
     public sealed record ChangePasswordRequest(string? CurrentPassword, string? NewPassword);
+    public sealed record SignUpRequest(string? Email, string? Password, string? DisplayName);
+    public sealed record VerifyEmailRequest(string? Token);
+    public sealed record ResendVerificationRequest(string? Email);
 
     private IdentityOptions Settings => options.Value;
     private string RefreshPath => "/api/identity/refresh";
@@ -32,12 +39,47 @@ public sealed class IdentityController(IdentityService identity, IOptions<Identi
         {
             case SignInStatus.Success:
                 SetRefreshCookie(result.RefreshToken!, result.RefreshExpiresAt!.Value);
-                return Ok(Session(result.User!, result.Access!));
+                return Ok(await SessionAsync(result.User!, result.Access!, ct));
             case SignInStatus.LockedOut:
                 return Locked(result.RetryAfter);
             default:
                 return Unauthorized(new ProblemDetails { Status = 401, Title = "Sign-in failed", Detail = "Incorrect username or password." });
         }
+    }
+
+    [HttpPost("sign-up"), AllowAnonymous]
+    public async Task<IActionResult> SignUp([FromBody] SignUpRequest request, CancellationToken ct)
+    {
+        NoStore();
+        var result = await registration.SignUpAsync(request.Email, request.Password, request.DisplayName, Context(), ct);
+        return result.Status switch
+        {
+            SignUpStatus.Accepted => Accepted(new { message = "Check your email to confirm your account before signing in." }),
+            SignUpStatus.EmailInUse => Conflict(new ProblemDetails { Status = 409, Title = "Email already registered", Detail = "An account with this email already exists." }),
+            SignUpStatus.PolicyViolation => BadRequest(new ProblemDetails { Status = 400, Title = "Sign-up not accepted", Detail = result.Reason }),
+            _ => BadRequest(),
+        };
+    }
+
+    [HttpPost("verify-email"), AllowAnonymous]
+    public async Task<IActionResult> VerifyEmail([FromBody] VerifyEmailRequest request, CancellationToken ct)
+    {
+        NoStore();
+        var result = await registration.VerifyEmailAsync(request.Token, Context(), ct);
+        return result.Status switch
+        {
+            VerifyEmailStatus.Success => Ok(new { message = "Email confirmed. You can sign in now." }),
+            VerifyEmailStatus.AlreadyVerified => Ok(new { message = "Email was already confirmed." }),
+            _ => BadRequest(new ProblemDetails { Status = 400, Title = "Invalid link", Detail = "This verification link is invalid or has expired." }),
+        };
+    }
+
+    [HttpPost("resend-verification"), AllowAnonymous]
+    public async Task<IActionResult> ResendVerification([FromBody] ResendVerificationRequest request, CancellationToken ct)
+    {
+        NoStore();
+        await registration.ResendVerificationAsync(request.Email, Context(), ct);
+        return Accepted(new { message = "If that email is registered and not yet confirmed, a new message was sent." });
     }
 
     [HttpPost("refresh"), AllowAnonymous]
@@ -53,7 +95,7 @@ public sealed class IdentityController(IdentityService identity, IOptions<Identi
             return Unauthorized(new ProblemDetails { Status = 401, Title = "Session expired", Detail = "Please sign in again." });
         }
         SetRefreshCookie(result.RefreshToken!, result.RefreshExpiresAt!.Value);
-        return Ok(Session(result.User!, result.Access!));
+        return Ok(await SessionAsync(result.User!, result.Access!, ct));
     }
 
     [HttpPost("sign-out"), Authorize]
@@ -89,7 +131,7 @@ public sealed class IdentityController(IdentityService identity, IOptions<Identi
         NoStore();
         if (!TryIdentity(out var userId, out _)) return Unauthorized();
         var user = await identity.FindUserAsync(userId, ct);
-        return user == null ? Unauthorized() : Ok(View(user));
+        return user == null ? Unauthorized() : Ok(await ViewAsync(user, ct));
     }
 
     // ---- helpers ----
@@ -138,16 +180,30 @@ public sealed class IdentityController(IdentityService identity, IOptions<Identi
         });
     }
 
-    private static object Session(UserAccount user, AccessToken access) => new
+    private async Task<object> SessionAsync(UserAccount user, AccessToken access, CancellationToken ct) => new
     {
-        accessToken = access.Token, expiresAtUtc = access.ExpiresAt, user = View(user),
+        accessToken = access.Token, expiresAtUtc = access.ExpiresAt, user = await ViewAsync(user, ct),
     };
 
     /// <summary>Same field names as the development sign-in session so the web can adopt it without a new shape.</summary>
-    private static object View(UserAccount user) => new
+    private async Task<object> ViewAsync(UserAccount user, CancellationToken ct)
     {
-        username = user.Username, displayName = user.DisplayName, role = user.DisplayRole ?? user.Role, tokenRole = user.Role,
-        institution = user.InstitutionCode, actorId = user.Id, caseId = "", reference = "",
-        home = IdentityService.HomeFor(user), mustChangePassword = user.MustChangePassword,
-    };
+        var permissionList = await permissions.GetActivePermissionsAsync(user.Id, ct);
+        return new
+        {
+            username = user.Username,
+            displayName = user.DisplayName,
+            role = user.DisplayRole ?? user.Role,
+            tokenRole = user.Role,
+            institution = user.InstitutionCode,
+            actorId = user.Id,
+            caseId = "",
+            reference = "",
+            home = IdentityService.HomeFor(user),
+            mustChangePassword = user.MustChangePassword,
+            email = user.Email,
+            emailConfirmed = user.EmailConfirmedAt != null,
+            permissions = permissionList,
+        };
+    }
 }

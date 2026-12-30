@@ -14,7 +14,7 @@ public sealed partial class CasesController
     public async Task<IActionResult> InstitutionInbox([FromQuery] string? filter, [FromServices] WorkflowInboxService service, CancellationToken ct)
     {
         var institutions = CallerInstitutions();
-        if (!IsOfficer() || institutions.Length == 0) return StatusCode(403);
+        if (!Security.InboxAccess.Allowed(User)) return StatusCode(403);   // not IsOfficer(): see InboxAccess for why
         return Ok(await service.ListAsync(institutions, filter, DateTime.UtcNow, ct));
     }
 
@@ -24,7 +24,7 @@ public sealed partial class CasesController
     public IActionResult InstitutionDocuments()
     {
         var institutions = CallerInstitutions();
-        if (!IsOfficer() || institutions.Length == 0) return StatusCode(403);
+        if (!Security.InboxAccess.Allowed(User)) return StatusCode(403);
         var codes = institutions.Select(InstitutionAliases.CatalogueCode).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return Ok(ProjectFulfillmentService.Catalogue.Where(o => codes.Contains(o.Institution))
             .Select(o => new { o.Code, o.Title, o.TitlePending, o.Applicability, institution = o.Institution }));

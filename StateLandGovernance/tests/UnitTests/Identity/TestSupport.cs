@@ -83,7 +83,8 @@ public sealed class Harness(PostgresFixture fixture, DateTimeOffset? start = nul
     {
         var db = fixture.NewContext();
         var identity = new IdentityService(db, new FakeIssuer(), Microsoft.Extensions.Options.Options.Create(Options), Clock);
-        return (db, identity, new IdentityAdministration(db, identity, Clock));
+        var permissions = new PermissionService(db, Clock);
+        return (db, identity, new IdentityAdministration(db, identity, permissions, Clock));
     }
 
     public async Task<string> NewUserAsync(string role = IdentityRoles.Officer, string? institution = "DS", string? password = null)

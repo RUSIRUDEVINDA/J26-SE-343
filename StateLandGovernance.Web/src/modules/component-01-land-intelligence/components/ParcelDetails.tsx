@@ -96,6 +96,12 @@ export function ParcelDetails({
             <DetailRow label="Province" value={displayOrUnavailable(parcel.location.province)} />
             <DetailRow label="District" value={displayOrUnavailable(parcel.location.district)} />
             <DetailRow label="Grama Niladhari division" value={gnDisplay} />
+            {parcel.cadastralSource?.gnIndex ? (
+              <DetailRow
+                label="Source-reported GN index (DCS)"
+                value={parcel.cadastralSource.gnIndex}
+              />
+            ) : null}
           </div>
           {gnMapping ? (
             <p className={styles.inlineNote}>
@@ -157,7 +163,6 @@ export function ParcelDetails({
                 )}
               />
               <DetailRow label="Source parcel status code" value={displayOrUnavailable(parcel.cadastralSource.sourceParcelStatusCode)} />
-              <DetailRow label="Research record ID" value={displayOrUnavailable(parcel.cadastralSource.researchRecordId ?? parcel.availability?.researchRecordId)} />
               <DetailRow label="Cadastral source GN index" value={displayOrUnavailable(parcel.cadastralSource.gnIndex)} />
             </>
           ) : null}
