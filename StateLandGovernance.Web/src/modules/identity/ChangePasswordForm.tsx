@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { PageLayout } from "@/shared/components/PageLayout";
+import { MAIN_MENU_PATH } from "@/shared/constants/navigation";
 import styles from "@/app/sign-in/sign-in.module.css";
 import { identityClient } from "./session";
 
@@ -12,14 +13,12 @@ export function ChangePasswordForm() {
   const [next, setNext] = useState("");
   const [again, setAgain] = useState("");
   const [message, setMessage] = useState("");
-  const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (busy) return;
     if (next !== again) {
-      setDone(false);
       setMessage("The new passwords do not match.");
       return;
     }
@@ -31,10 +30,9 @@ export function ChangePasswordForm() {
       setNext("");
       setAgain("");
       if (result.ok) {
-        setDone(true);
-        setMessage("Your password has been changed. Other devices have been signed out.");
+        router.replace(home);
+        return;
       } else {
-        setDone(false);
         setMessage(result.message);
       }
     } finally {
@@ -42,7 +40,7 @@ export function ChangePasswordForm() {
     }
   }
 
-  const home = identityClient().current()?.user.home || "/";
+  const home = MAIN_MENU_PATH;
 
   return (
     <PageLayout showSidebar={false}>
@@ -52,7 +50,7 @@ export function ChangePasswordForm() {
           <h1 className={styles.title}>Change password</h1>
           <p className={styles.subtitle}>Choose a new password for your account. You will stay signed in on this device.</p>
           {message && (
-            <p className={done ? styles.success : styles.errorAlert} role={done ? "status" : "alert"}>
+            <p className={styles.errorAlert} role="alert">
               {message}
             </p>
           )}
