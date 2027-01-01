@@ -12,6 +12,10 @@ import {
 import { ApiClientError } from "@/lib/apiClient";
 import { Button } from "@/shared/components/Button";
 import { EmptyState } from "@/shared/components/EmptyState";
+import {
+  ApiErrorPanel,
+  userFacingApiError,
+} from "@/shared/components/ApiErrorPanel";
 import { ErrorMessage } from "@/shared/components/ErrorMessage";
 import { LoadingState } from "@/shared/components/LoadingState";
 import { PageHeading } from "@/shared/components/PageLayout";
@@ -108,7 +112,8 @@ function latestSavedAt(items: ParcelShortlistItem[]): string | null {
 export default function ShortlistPage() {
   const [items, setItems] = useState<ParcelShortlistItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ApiClientError | null>(null);
+  const [actionError, setActionError] = useState<ApiClientError | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [sortMode, setSortMode] = useState<SortMode>("saved-desc");
   const [removingId, setRemovingId] = useState<string | null>(null);
@@ -125,9 +130,15 @@ export default function ShortlistPage() {
       .catch((err) => {
         if (!cancelled) {
           if (err instanceof ApiClientError) {
-            setError(err.detail || err.title);
+            setError(err);
           } else {
-            setError("Unable to load shortlist.");
+            setError(
+              new ApiClientError({
+                status: 0,
+                title: "Unable to load",
+                detail: "Unable to load shortlist. Please try again later.",
+              }),
+            );
           }
         }
       })
@@ -149,17 +160,49 @@ export default function ShortlistPage() {
   const areaTotal = useMemo(() => totalAreaHectares(items), [items]);
   const lastSaved = useMemo(() => latestSavedAt(items), [items]);
 
+  function loadShortlist() {
+    setLoading(true);
+    setError(null);
+    return listShortlist()
+      .then((rows) => {
+        setItems(rows);
+      })
+      .catch((err) => {
+        if (err instanceof ApiClientError) {
+          setError(err);
+        } else {
+          setError(
+            new ApiClientError({
+              status: 0,
+              title: "Unable to load",
+              detail: "Unable to load shortlist. Please try again later.",
+            }),
+          );
+        }
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+  }
+
   async function handleRemove(id: string) {
     setRemovingId(id);
+    setActionError(null);
     try {
       await removeParcelFromShortlist(id);
       setItems((prev) => prev.filter((item) => item.landParcelId !== id));
     } catch (err) {
-      const message =
-        err instanceof ApiClientError
-          ? err.detail || err.title
-          : "Could not remove this parcel.";
-      setError(message);
+      if (err instanceof ApiClientError) {
+        setActionError(err);
+      } else {
+        setActionError(
+          new ApiClientError({
+            status: 0,
+            title: "Unable to remove",
+            detail: "Could not remove this parcel. Please try again.",
+          }),
+        );
+      }
     } finally {
       setRemovingId(null);
     }
@@ -173,7 +216,15 @@ export default function ShortlistPage() {
       />
 
       {loading ? <LoadingState message="Loading shortlist…" /> : null}
-      {error ? <ErrorMessage message={error} /> : null}
+      {error ? (
+        <ApiErrorPanel error={error} onRetry={() => void loadShortlist()} />
+      ) : null}
+      {actionError ? (
+        <ErrorMessage
+          title={userFacingApiError(actionError).title}
+          message={userFacingApiError(actionError).message}
+        />
+      ) : null}
 
       {!loading && !error && items.length === 0 ? (
         <EmptyState
