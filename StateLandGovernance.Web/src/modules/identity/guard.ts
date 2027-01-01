@@ -49,6 +49,6 @@ export function guardDecision(input: {
     return input.mode === "dual" ? { action: "allow" } : { action: "redirect", to: signInPath(input.pathname, input.search) };
   }
   const need = requiredRole(input.pathname);
-  if (need && input.user.tokenRole !== need) return { action: "redirect", to: input.user.home || "/" };
+  if (need && input.user.tokenRole !== need) return { action: "redirect", to: "/" };
   return { action: "allow" };
 }
