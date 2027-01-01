@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using MongoDB.EntityFrameworkCore.Extensions;
 using StateLandGovernance.Identity.Domain;
 
 namespace StateLandGovernance.Identity.Persistence;
@@ -6,6 +7,8 @@ namespace StateLandGovernance.Identity.Persistence;
 /// <summary>Identity store: schema "auth" with its own migrations history table in that schema.</summary>
 public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : DbContext(options)
 {
+    public static bool UseMongoStore { get; set; }
+
     public const string Schema = "auth";
     public const string MigrationsHistoryTable = "__ef_migrations_history";
 
@@ -21,6 +24,12 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : DbC
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        if (UseMongoStore)
+        {
+            ConfigureMongo(modelBuilder);
+            return;
+        }
+
         modelBuilder.HasDefaultSchema(Schema);
 
         modelBuilder.Entity<UserAccount>(b =>
@@ -120,6 +129,43 @@ public sealed class AuthDbContext(DbContextOptions<AuthDbContext> options) : DbC
         foreach (var entity in modelBuilder.Model.GetEntityTypes())
             foreach (var property in entity.GetProperties())
                 property.SetColumnName(ToSnake(property.Name));
+    }
+
+    private static void ConfigureMongo(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<UserAccount>(b =>
+        {
+            b.ToCollection("users");
+            b.HasKey(x => x.Id);
+        });
+        modelBuilder.Entity<RefreshToken>(b =>
+        {
+            b.ToCollection("refresh_tokens");
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => x.TokenHash).IsUnique();
+        });
+        modelBuilder.Entity<LoginEvent>(b =>
+        {
+            b.ToCollection("login_events");
+            b.HasKey(x => x.Id);
+        });
+        modelBuilder.Entity<ExternalIdentity>(b =>
+        {
+            b.ToCollection("user_external_identities");
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.Provider, x.Subject }).IsUnique();
+        });
+        modelBuilder.Entity<UserPermission>(b =>
+        {
+            b.ToCollection("user_permissions");
+            b.HasKey(x => x.Id);
+        });
+        modelBuilder.Entity<EmailVerificationToken>(b =>
+        {
+            b.ToCollection("email_verification_tokens");
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => x.TokenHash).IsUnique();
+        });
     }
 
     /// <summary>Application-level append-only guard; the database trigger in the migration is the second layer.</summary>
