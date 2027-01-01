@@ -3,6 +3,7 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { guardDecision } from "./guard";
+import { IdentityGatePending } from "./IdentityGatePending";
 import { identityMode } from "./identityMode";
 import { identityClient } from "./session";
 
@@ -47,7 +48,7 @@ function ActiveGate({ mode, children }: { mode: "dual" | "standard"; children: R
   }, [decision.action, decision.action === "redirect" ? decision.to : "", router]);
 
   if (decision.action !== "allow") {
-    return <p role="status" style={{ padding: "2rem", font: "inherit" }}>{decision.action === "wait" ? "Restoring your session…" : "Redirecting…"}</p>;
+    return <IdentityGatePending />;
   }
   return <>{children}</>;
 }
