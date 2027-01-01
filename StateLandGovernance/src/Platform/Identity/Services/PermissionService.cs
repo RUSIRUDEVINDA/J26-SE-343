@@ -75,6 +75,7 @@ public sealed class PermissionService(AuthDbContext db, TimeProvider clock)
 
     private static LoginEvent Audit(Guid userId, string type, DateTimeOffset now, string actor, string permission) => new()
     {
+        Id = LoginEventIds.New(),
         OccurredAt = now,
         UserId = userId,
         EventType = type,
