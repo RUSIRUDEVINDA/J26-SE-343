@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc.ApplicationModels;
 using Microsoft.Extensions.Options;
 using Microsoft.AspNetCore.Authorization;
 using StateLandGovernance.Identity.Domain;
+using StateLandGovernance.Identity.Persistence;
 using StateLandGovernance.Identity.Services;
 
 namespace StateLandGovernance.Api.Identity;
@@ -41,11 +42,11 @@ public static class IdentityHostRegistration
             if (origin == "*" || !Uri.TryCreate(origin, UriKind.Absolute, out var uri) || uri.AbsolutePath != "/" || origin.EndsWith('/'))
                 throw new InvalidOperationException("Identity:AllowedOrigins must be exact origins such as http://localhost:3000 (no wildcard, no path).");
 
-        var connection = configuration["ConnectionStrings:Identity"]
-            ?? Environment.GetEnvironmentVariable("IDENTITY_CONNECTION")
+        var connection = IdentityConnection.ResolveMongoUri(configuration)
+            ?? IdentityConnection.ResolvePostgresConnection(configuration)
             ?? Environment.GetEnvironmentVariable("WORKFLOW_GOVERNANCE_CONNECTION")
             ?? throw new InvalidOperationException(
-                "Identity:Mode is not Legacy but no connection is configured. Set IDENTITY_CONNECTION (or WORKFLOW_GOVERNANCE_CONNECTION).");
+                "Identity:Mode is not Legacy but no connection is configured. Set IDENTITY_MONGODB_URI for MongoDB Atlas, or IDENTITY_CONNECTION for PostgreSQL.");
 
         services.AddIdentityStore(connection, o => configuration.GetSection(IdentityOptions.SectionName).Bind(o), configuration);
         services.AddSingleton<IAccessTokenIssuer, LandIntelligenceAccessTokenIssuer>();

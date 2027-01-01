@@ -70,7 +70,8 @@ public sealed class IdentityAdminController(
         if (email.Length == 0 || username.Length == 0)
             return BadRequest(new ProblemDetails { Status = 400, Title = "Invalid request", Detail = "Email and username are required." });
 
-        var password = request.Password ?? Guid.NewGuid().ToString("N") + "Aa1!";
+        var autoPassword = string.IsNullOrWhiteSpace(request.Password);
+        var password = autoPassword ? Guid.NewGuid().ToString("N") + "Aa1!" : request.Password!.Trim();
         try
         {
             var grants = (request.Permissions ?? [])
@@ -83,8 +84,16 @@ public sealed class IdentityAdminController(
                 password,
                 Actor(),
                 grants,
+                mustChangePassword: autoPassword,
                 ct);
-            return Created($"/api/identity/admin/users/{user.Id}", new { user.Id, user.Username, user.Email });
+            return Created($"/api/identity/admin/users/{user.Id}", new
+            {
+                user.Id,
+                user.Username,
+                user.Email,
+                temporaryPassword = autoPassword ? password : null,
+                mustChangePassword = autoPassword,
+            });
         }
         catch (IdentityAdminException ex)
         {

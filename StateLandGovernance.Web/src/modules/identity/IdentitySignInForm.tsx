@@ -2,13 +2,15 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { PageLayout } from "@/shared/components/PageLayout";
 import styles from "@/app/sign-in/sign-in.module.css";
-import { safeReturnPath } from "./guard";
+import { MAIN_MENU_PATH } from "@/shared/constants/navigation";
 import { identityMode } from "./identityMode";
 import { identityClient } from "./session";
 
 export function IdentitySignInForm() {
+  const router = useRouter();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -36,11 +38,10 @@ export function IdentitySignInForm() {
         setError(result.message);
         return;
       }
-      const returnTo = safeReturnPath(new URLSearchParams(window.location.search).get("returnTo"));
       const destination = result.session.user.mustChangePassword
         ? "/identity/change-password"
-        : returnTo ?? (result.session.user.home || "/");
-      window.location.assign(destination);
+        : MAIN_MENU_PATH;
+      router.replace(destination);
     } finally {
       setBusy(false);
     }
