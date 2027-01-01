@@ -23,6 +23,7 @@ public sealed class IdentityAdministration(AuthDbContext db, IdentityService ide
         string password,
         string createdBy,
         IReadOnlyList<string>? permissionGrants = null,
+        bool mustChangePassword = false,
         CancellationToken ct = default)
     {
         var username = (spec.Username ?? "").Trim();
@@ -52,6 +53,7 @@ public sealed class IdentityAdministration(AuthDbContext db, IdentityService ide
             DisplayName = string.IsNullOrWhiteSpace(spec.DisplayName) ? username : spec.DisplayName.Trim(),
             DisplayRole = spec.DisplayRole, Role = spec.Role, InstitutionCode = spec.InstitutionCode?.Trim(), HomePath = spec.HomePath,
             Status = UserStatus.Active, PasswordHash = PasswordHasher.Hash(password), PasswordChangedAt = now,
+            MustChangePassword = mustChangePassword,
             CreatedAt = now, UpdatedAt = now, CreatedBy = createdBy,
         };
         db.Users.Add(user);
@@ -158,12 +160,20 @@ public sealed class IdentityAdministration(AuthDbContext db, IdentityService ide
     private async Task<UserAccount> Require(string username, CancellationToken ct)
     {
         var normalized = IdentityService.Normalize(username);
-        return await db.Users.SingleOrDefaultAsync(u => u.NormalizedUsername == normalized, ct)
-            ?? throw new IdentityAdminException("No such user.");
+        var matches = await db.Users
+            .Where(u => u.NormalizedUsername == normalized || u.NormalizedEmail == normalized)
+            .ToListAsync(ct);
+        return matches.Count switch
+        {
+            0 => throw new IdentityAdminException("No such user."),
+            1 => matches[0],
+            _ => throw new IdentityAdminException("Multiple accounts share that login identifier."),
+        };
     }
 
     private static LoginEvent Event(Guid userId, string username, string type, DateTimeOffset now, string actor) => new()
     {
+        Id = LoginEventIds.New(),
         OccurredAt = now, UserId = userId, UsernameAttempted = username, EventType = type,
         Detail = System.Text.Json.JsonSerializer.Serialize(new { by = actor }),
     };

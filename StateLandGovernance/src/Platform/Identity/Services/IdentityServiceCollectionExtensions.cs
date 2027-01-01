@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using MongoDB.Driver;
 using StateLandGovernance.Identity.Persistence;
 
 namespace StateLandGovernance.Identity.Services;
@@ -21,7 +22,17 @@ public static class IdentityServiceCollectionExtensions
             services.Configure<EmailSenderOptions>(o =>
                 configuration.GetSection(EmailSenderOptions.SectionName).Bind(o));
         }
-        services.AddDbContext<AuthDbContext>(o => o.UseNpgsql(connectionString, AuthDbContext.ConfigureNpgsql));
+
+        var useMongo = IdentityConnection.IsMongoConnectionString(connectionString);
+        if (useMongo)
+        {
+            var (uri, database) = IdentityConnection.ParseMongo(connectionString);
+            services.AddSingleton(new MongoClient(uri));
+            services.Configure<MongoIdentityOptions>(o => o.DatabaseName = database);
+            services.AddHostedService<MongoIdentityIndexInitializer>();
+        }
+
+        services.AddDbContext<AuthDbContext>(o => IdentityConnection.ConfigureDbContext(o, connectionString));
         Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddSingleton(services, TimeProvider.System);
         services.AddScoped<IdentityService>();
         services.AddScoped<IdentityAdministration>();
