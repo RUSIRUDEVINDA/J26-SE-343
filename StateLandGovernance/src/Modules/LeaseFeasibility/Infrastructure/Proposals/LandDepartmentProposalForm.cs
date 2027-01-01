@@ -100,7 +100,7 @@ public static class LandDepartmentProposalForm
         if (V("Applicant-estimated monthly sales") != "") P($"මුළු මාසික ආදායම: {Money("Applicant-estimated monthly sales")}   වාර්ෂික: {Money("Annual sales assuming 12 identical operating months")}");
         H("08. කාරක ප්‍රාග්ධන අවශ්‍යතාවය (මසකට)"); P("අමුද්‍රව්‍ය / කම්කරු කුලී / ඇසුරුම් / ඉන්ධන / පොහොර ආදිය");
         Grid("workingCapital", new[] { "අනු අංකය", "විස්තරය", "මුදල (රු)" }, new double[] { 10,65,25 }, 10, 21);
-        T(new[] { "", "", "" }, new[] { new[] { "", "මුළු වියදම", Money("Monthly working capital subtotal (production + operating costs)") } }, new double[] { 10,65,25 }, 21);
+        T(new[] { "", "", "" }, new[] { new[] { "", "මුළු වියදම", Money("Monthly working capital subtotal (production + operating costs + lease)") } }, new double[] { 10,65,25 }, 21);
         Page();
         H("09. ව්‍යාපෘතියේ මුළු පිරිවැය සහ එය සපයා ගන්නා ආකාරය (මුළු ආයෝජනය)");
         Grid("investmentPlan", new[] { "අනු අංකය", "විස්තරය", "මුළු වියදම (රු)", "දැනටමත් දරා ඇති මුදල (රු)", "තමන් යෙදවීමට අපේක්ෂිත මුදල (රු)", "හිඟ මුදල හා සපයාගන්නා ආකාරය" },
@@ -118,8 +118,9 @@ public static class LandDepartmentProposalForm
         profitRows.Add(new[] { "දළ ලාභය", Money("Monthly gross profit"), Annual(Money("Monthly gross profit")) });
         profitRows.Add(new[] { "අඩු කළා (පවත්වාගෙන යාමේ / වක්‍ර / මෙහෙයුම් වියදම්)", "", "" });
         string[] operatingLabels = { "වේතන", "ප්‍රවාහන වියදම්", "කුලිය", "අලෙවි වියදම්", "විදුලි බිල්", "දුරකථන බිල්", "ණය පොලී", "ක්ෂය වීම" };
-        for (var i = 0; i < 12; i++) profitRows.Add(new[] { $"{i + 1}. {(i < operatingLabels.Length ? operatingLabels[i] : "")}", "", "" });
-        profitRows.Add(new[] { "මුළු මෙහෙයුම් වියදම", Money("Applicant-estimated monthly operating costs"), Money("Annual operating costs (12 equal months)") });
+        for (var i = 0; i < 12; i++) profitRows.Add(new[] { $"{i + 1}. {(i < operatingLabels.Length ? operatingLabels[i] : "")}",
+            i == 2 ? Money("Separately estimated monthly lease payment") : "", i == 2 ? Annual(Money("Separately estimated monthly lease payment")) : "" });
+        profitRows.Add(new[] { "මුළු මෙහෙයුම් වියදම", Money("Monthly operating costs including lease"), Money("Annual operating costs (12 equal months)") });
         profitRows.Add(new[] { "ශුද්ධ ලාභය", Money("Monthly net profit"), Money("Annual net profit (12 equal months)") });
         T(new[] { "විස්තරය", "මාසික (රු)", "වාර්ෂික (රු)" }, profitRows, new double[] { 52,24,24 }, 16);
         if (V("Annual sales assuming 12 identical operating months") != "") P("වාර්ෂික ඇස්තමේන්තු සමාන මෙහෙයුම් මාස 12කට අදාළය.");
@@ -156,15 +157,18 @@ public static class LandDepartmentProposalForm
         {
             if (line == "REVIEW NOTES") break;
             if (Regex.IsMatch(line, @"^[0-9]{2}\. ") || line.StartsWith("Required information still missing:") || line.StartsWith("Source [")) { current = ""; continue; }
-            if (line.StartsWith("AI narrative suggestion") || line.StartsWith("User-confirmed financial assessment")) { current = "annexure"; continue; }
+            if (line.StartsWith("AI narrative suggestion") || line.StartsWith("User-confirmed financial assessment") || line.StartsWith("User-confirmed financial consistency"))
+            { current = "annexure"; annexure.Add(line); continue; }
+            // Narrative and financial review lines may contain colons or start with
+            // "Monthly"; retain them together rather than treating them as form cells.
+            if (current == "annexure") { if (!string.IsNullOrWhiteSpace(line)) annexure.Add(line); continue; }
             var colon = line.IndexOf(':');
-            if (colon >= 0 && (labelKeys.ContainsKey(line[..colon]) || line.StartsWith("Applicant-estimated ") || line.StartsWith("Monthly ") || line.StartsWith("Annual ") || line.StartsWith("Initial investment:") || line.StartsWith("Planned own funding:") || line.StartsWith("Remaining funding requirement:")))
+            if (colon >= 0 && (labelKeys.ContainsKey(line[..colon]) || line.StartsWith("Applicant-estimated ") || line.StartsWith("Monthly ") || line.StartsWith("Annual ") || line.StartsWith("Separately estimated monthly lease payment:") || line.StartsWith("Initial investment:") || line.StartsWith("Planned own funding:") || line.StartsWith("Remaining funding requirement:")))
             {
                 var label = line[..colon]; current = labelKeys.GetValueOrDefault(label, label);
                 var value = line[(colon + 1)..].Trim();
                 result[current] = value == "[TO BE CONFIRMED]" ? "" : value;
             }
-            else if (current == "annexure") { if (!string.IsNullOrWhiteSpace(line)) annexure.Add(line); }
             else if (current != "" && !string.IsNullOrWhiteSpace(line)) result[current] += "\n" + line;
             else if (headings.Count > 0 && !string.IsNullOrWhiteSpace(line) && !line.StartsWith("Application:") && !line.StartsWith("Template:") && !line.StartsWith("Generated:") && !line.StartsWith("PROJECT PROPOSAL") && line != text.Split('\n')[0]) annexure.Add(line);
         }

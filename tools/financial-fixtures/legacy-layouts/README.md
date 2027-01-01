@@ -1,0 +1,1 @@
+Retained source generators from removed output packs, for reference only. Historical output paths in these scripts are retired. Current scenarios are output/pdf/scenarios; organize_scenario_outputs.py validates/consolidates them.

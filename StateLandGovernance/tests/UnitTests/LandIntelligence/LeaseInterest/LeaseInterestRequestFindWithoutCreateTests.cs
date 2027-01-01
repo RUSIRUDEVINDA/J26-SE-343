@@ -8,6 +8,7 @@ using StateLandGovernance.LandIntelligence.Application.Validators;
 using StateLandGovernance.LandIntelligence.Domain.Entities;
 using StateLandGovernance.LandIntelligence.Domain.Enums;
 using StateLandGovernance.LandIntelligence.Domain.ValueObjects;
+using StateLandGovernance.LandIntelligence.Domain.Exceptions;
 using StateLandGovernance.LandIntelligence.Infrastructure.LeaseInterest;
 using StateLandGovernance.LandIntelligence.Infrastructure.Persistence;
 using StateLandGovernance.LandIntelligence.Infrastructure.Persistence.Entities;
@@ -130,6 +131,98 @@ public sealed class LeaseInterestRequestFindWithoutCreateTests : IDisposable
         Assert.Equal(LeaseInterestRequestStatus.PendingVerification, found.Status);
         Assert.Equal(1, await _db.LeaseInterestRequests.CountAsync());
     }
+
+    [Fact]
+    public async Task DeleteDraft_removes_owned_draft()
+    {
+        var draft = await _service.GetDraftOrCreateAsync(_parcel.Id, CancellationToken.None);
+
+        await _service.DeleteDraftAsync(draft.Id, CancellationToken.None);
+
+        Assert.Equal(0, await _db.LeaseInterestRequests.CountAsync());
+        Assert.Null(await _service.FindForParcelAsync(_parcel.Id, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task SubmitForParcel_without_prior_draft_creates_submitted_request_only()
+    {
+        var body = ValidSubmitDraft();
+        var submitted = await _service.SubmitForParcelAsync(
+            _parcel.Id,
+            body,
+            Guid.NewGuid().ToString("N"),
+            CancellationToken.None);
+
+        Assert.Equal(LeaseInterestRequestStatus.PendingVerification, submitted.Status);
+        Assert.Equal(1, await _db.LeaseInterestRequests.CountAsync());
+        var row = await _db.LeaseInterestRequests.SingleAsync();
+        Assert.Equal(LeaseInterestRequestStatus.PendingVerification, row.Status);
+        var found = await _service.FindForParcelAsync(_parcel.Id, CancellationToken.None);
+        Assert.NotNull(found);
+        Assert.Equal(LeaseInterestRequestStatus.PendingVerification, found!.Status);
+    }
+
+    [Fact]
+    public async Task SubmitForParcel_reuses_existing_draft_and_leaves_no_draft_row()
+    {
+        var draft = await _service.GetDraftOrCreateAsync(_parcel.Id, CancellationToken.None);
+        var body = ValidSubmitDraft();
+        var submitted = await _service.SubmitForParcelAsync(
+            _parcel.Id,
+            body,
+            Guid.NewGuid().ToString("N"),
+            CancellationToken.None);
+
+        Assert.Equal(draft.Id, submitted.Id);
+        Assert.Equal(1, await _db.LeaseInterestRequests.CountAsync());
+        Assert.Equal(LeaseInterestRequestStatus.PendingVerification, submitted.Status);
+    }
+
+    [Fact]
+    public async Task DeleteDraft_rejects_submitted_request()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var entity = new LeaseInterestRequestEntity
+        {
+            Id = Guid.NewGuid(),
+            OwnerId = _ownerId,
+            LandParcelId = _parcel.Id,
+            Status = LeaseInterestRequestStatus.PendingVerification,
+            PayloadJson = "{}",
+            RequestedPurpose = (int)LandUseType.Agricultural,
+            ConsentToPreliminaryAssessment = true,
+            CreatedAtUtc = now,
+            UpdatedAtUtc = now,
+            SubmittedAtUtc = now,
+        };
+        _db.LeaseInterestRequests.Add(entity);
+        await _db.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<LeaseInterestInvalidStateException>(() =>
+            _service.DeleteDraftAsync(entity.Id, CancellationToken.None));
+    }
+
+    private static UpsertLeaseInterestDraftDto ValidSubmitDraft() =>
+        new(
+            new LeaseInterestApplicantDto(
+                LeaseInterestApplicantKindDto.Individual,
+                "Test Applicant",
+                "+94111222333",
+                "test.applicant@example.com",
+                "123 Test Lane, Colombo",
+                null,
+                null,
+                "199512345678",
+                null),
+            new LeaseInterestProposalDto(
+                LandUseType.Agricultural,
+                "Pilot crop trial",
+                1.0m,
+                "2026-Q3",
+                5,
+                "Unit test preliminary interest."),
+            new LeaseInterestSupportingInfoDto("Unit test supporting notes."),
+            true);
 
     private sealed class StubCaller(Guid ownerId) : ILandIntelligenceCallerContext
     {

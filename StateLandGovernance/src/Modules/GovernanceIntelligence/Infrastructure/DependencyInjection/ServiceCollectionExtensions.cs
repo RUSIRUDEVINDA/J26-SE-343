@@ -1,4 +1,6 @@
+using StateLandGovernance.GovernanceIntelligence.Application.Complaints;
 using System;
+using StateLandGovernance.GovernanceIntelligence.Application.RegulatoryReports;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -49,8 +51,22 @@ public static class ServiceCollectionExtensions
             throw new ArgumentNullException(nameof(environment));
         }
 
+        services.TryAddScoped<IComplaintActorContext, UnavailableComplaintActor>();
+        services.TryAddScoped<IComplaintOfficerDirectory, UnavailableComplaintDirectory>();
+        // Safe defaults so the module composes on its own; a host registration (Api/Program.cs) takes precedence.
+        services.TryAddSingleton<IConfiguration>(configuration);
+        services.TryAddScoped<ICommissionerReportReadAccess, UnavailableCommissionerReportReadAccess>();
+        services.TryAddTransient<EvaluateComplianceCommandHandler>();
+        services.Configure<CentralComplaintOptions>(configuration.GetSection("GovernanceIntelligence:CentralComplaints"));
+        services.AddScoped(sp => sp.GetRequiredService<IOptionsSnapshot<CentralComplaintOptions>>().Value);
+        services.AddScoped<ComplaintAssignmentAuditInterceptor>();
+        services.AddScoped<ScreeningEvidenceAuditInterceptor>();
+        services.AddScoped<InvestigationEvidenceAuditInterceptor>();
+        services.AddScoped<RegulatoryFollowupAuditInterceptor>();
+        services.AddScoped<ComplaintRoutingPolicy>();
         services.AddComplaintClassifier(configuration);
         services.AddWorkflowAnomalyClient(configuration);
+        services.Configure<PostWorkflowDemonstrationOptions>(configuration.GetSection("GovernanceIntelligence:PostWorkflowDemonstrations"));
         services.AddGroqExplainability(configuration);
         var enablePp1SyntheticIntegration = environment.IsDevelopment() &&
             configuration.GetValue<bool>("GovernanceIntelligence:Pp1:EnableSyntheticIntegration", false);
@@ -70,8 +86,8 @@ public static class ServiceCollectionExtensions
 
         if (!string.IsNullOrWhiteSpace(connectionString))
         {
-            services.AddDbContext<GovernanceIntelligenceDbContext>(options =>
-                options.UseNpgsql(connectionString, npgsqlOptions =>
+            services.AddDbContext<GovernanceIntelligenceDbContext>((sp, options) =>
+                options.AddInterceptors(sp.GetRequiredService<InvestigationEvidenceAuditInterceptor>(),sp.GetRequiredService<ComplaintAssignmentAuditInterceptor>(),sp.GetRequiredService<ScreeningEvidenceAuditInterceptor>(),sp.GetRequiredService<RegulatoryFollowupAuditInterceptor>()).UseNpgsql(connectionString, npgsqlOptions =>
                 {
                     npgsqlOptions.MigrationsHistoryTable("__ef_migrations_history", GovernanceIntelligenceDbContext.SchemaName);
                 }));
@@ -80,6 +96,10 @@ public static class ServiceCollectionExtensions
             services.AddScoped<IGovernanceAuditCaseHistoryReader, PostgresGovernanceAuditRepository>();
             services.AddScoped<IGovernanceEvaluationStore, PostgresGovernanceEvaluationStore>();
             services.AddScoped<IComplianceRuleCatalogue, PostgresComplianceRuleCatalogue>();
+            services.AddScoped<IIndependentRegulatoryReportStore, IndependentRegulatoryReportStore>();
+            services.AddScoped<IRegulatorySubmissionStore,RegulatorySubmissionStore>();
+            services.AddScoped<IRegisteredComplaintStore, RegisteredComplaintStore>();
+            services.AddScoped<IConsolidatedGovernanceScreeningStore, PostgresConsolidatedGovernanceScreeningStore>();
             services.AddScoped<IEarlyGovernanceScreeningStore, PostgresEarlyGovernanceScreeningStore>();
             services.AddScoped<IComplaintClassificationAssessmentStore, PostgresComplaintClassificationAssessmentStore>();
             services.AddScoped<IComponent1GovernanceCaseProjectionStore, PostgresComponent1GovernanceCaseProjectionStore>();
@@ -88,6 +108,24 @@ public static class ServiceCollectionExtensions
             services.AddScoped<ILeaseApprovalTimingAssessmentStore, PostgresLeaseApprovalTimingAssessmentStore>();
             services.AddScoped<IGovernanceAuditAnchorStore, PostgresGovernanceAuditAnchorStore>();
             services.AddScoped<IGovernanceDashboardReader, GovernanceDashboardReader>();
+            // These stores need GovernanceIntelligenceDbContext, which exists only with Postgres persistence.
+            // Registering them without it made ValidateOnBuild fail for any host with no connection string.
+            services.AddScoped<OfficerSequenceStore>();
+            services.AddScoped<StateLandGovernance.GovernanceIntelligence.Application.OfficerFlows.IOfficerSequenceStore>(sp=>sp.GetRequiredService<OfficerSequenceStore>());
+            services.AddScoped<StateLandGovernance.GovernanceIntelligence.Application.OfficerFlows.IOfficerSequencePrerequisites>(sp=>sp.GetRequiredService<OfficerSequenceStore>());
+            services.AddScoped<StateLandGovernance.GovernanceIntelligence.Application.OfficerFlows.IInvestigationEvidenceStore, InvestigationEvidenceStore>();
+            services.AddScoped<IRegulatoryFollowupStore, RegulatoryFollowupStore>();
+            services.AddScoped<StateLandGovernance.GovernanceIntelligence.Application.OfficerFlows.IManualEvidenceStore, ManualEvidenceStore>();
+            services.AddScoped<StateLandGovernance.GovernanceIntelligence.Application.OfficerFlows.ICaseEvidenceReviewStore, CaseEvidenceReviewStore>();
+            services.AddScoped<CentralComplaintService>();
+            services.AddScoped<IComplaintRoutingStore, ComplaintRoutingStore>();
+            services.AddScoped<IComplaintHandlingStore, ComplaintHandlingStore>();
+            services.AddScoped<IPostWorkflowDemonstrationStore, PostWorkflowDemonstrationStore>();
+            services.AddScoped<StateLandGovernance.GovernanceIntelligence.Application.OfficerFlows.IOfficerFlowStore, OfficerFlowStore>();
+            services.AddScoped<RegulatorySubmissionService>();
+            services.AddScoped<RegisteredComplaintService>();
+            services.AddScoped<StateLandGovernance.GovernanceIntelligence.Application.Demonstrations.IKiwulaAssessmentStore, KiwulaAssessmentStore>();
+            services.AddScoped<StateLandGovernance.GovernanceIntelligence.Application.Demonstrations.KiwulaAssessmentService>();
         }
         else if (environment.IsDevelopment() || environment.IsEnvironment("Testing"))
         {
@@ -122,6 +160,7 @@ public static class ServiceCollectionExtensions
         }
 
         services.TryAddSingleton<IConsolidatedGovernanceScreeningStore, InMemoryConsolidatedGovernanceScreeningStore>();
+        services.AddScoped<IApprovedScreeningPolicySource>(sp => new ApprovedScreeningPolicySource(sp.GetRequiredService<IComplianceRuleCatalogue>(), configuration));
 
         services.AddTransient<GetAuditReceiptQueryHandler>();
         services.AddTransient<GetAuditHistoryByCaseQueryHandler>();
@@ -139,11 +178,22 @@ public static class ServiceCollectionExtensions
                 if (!baseUrl.EndsWith('/')) baseUrl += "/";
                 client.BaseAddress = new Uri(baseUrl);
                 client.Timeout = TimeSpan.FromSeconds(30);
+                // Shared secret for the ledger service; sent only when configured.
+                var token = cfg[$"{BlockchainOptions.SectionName}:ApiKey"] ?? cfg["LEDGER_API_TOKEN"];
+                if (!string.IsNullOrWhiteSpace(token)) client.DefaultRequestHeaders.Add("X-Api-Key", token);
             });
 
         // Dispatches persisted audit hashes asynchronously; evaluations remain independent of ledger availability.
-        services.AddHostedService<GovernanceAuditAnchorOutboxProcessor>();
+        if (configuration.GetValue<bool>("GovernanceIntelligence:Blockchain:OutboxWorker:Enabled", true))
+        {
+            services.AddHostedService<GovernanceAuditAnchorOutboxProcessor>();
+        }
 
+        services.TryAddScoped<IIndependentRegulatoryReportStore, UnavailableIndependentRegulatoryReportStore>();
+        services.TryAddScoped<IIndependentRegulatoryReadAssignments, DenyIndependentRegulatoryReadAssignments>();
+        services.AddScoped<IndependentRegulatoryReportQueries>();
+        services.TryAddScoped<IRegulatoryCaseBindingValidator,UnavailableRegulatoryCaseBindingValidator>();
+        services.TryAddScoped<IComplaintReferenceAccess, UnavailableComplaintReferenceAccess>();
         return services;
     }
 

@@ -95,28 +95,10 @@ public class GovernanceIntelligenceControllerExplainTests
             _evalStore,
             _testTimeProvider);
 
-        var riskHandler = new EvaluateGovernanceRiskCommandHandler(
-            new GovernanceRiskEngine(),
-            _evalStore,
-            _testTimeProvider);
-
-        var consensusHandler = new EvaluateGovernanceConsensusCommandHandler(
-            new GovernanceConsensusEngine(),
-            _evalStore,
-            _testTimeProvider);
-
-        var verificationHandler = new EvaluateConditionalVerificationCommandHandler(
-            new ConditionalGovernanceVerificationEngine(),
-            _evalStore,
-            _testTimeProvider);
-
         var controller = new GovernanceIntelligenceController(
             complianceHandler,
             conflictHandler,
-            riskHandler,
-            _explanationHandler,
-            consensusHandler,
-            verificationHandler);
+            _explanationHandler);
 
         var inputDto = new GovernanceExplanationInputDto("PARCEL-301", null, null, null);
         var command = new GenerateGovernanceExplanationCommand("ExplainAction", inputDto);
@@ -140,28 +122,10 @@ public class GovernanceIntelligenceControllerExplainTests
             _evalStore,
             _testTimeProvider);
 
-        var riskHandler = new EvaluateGovernanceRiskCommandHandler(
-            new GovernanceRiskEngine(),
-            _evalStore,
-            _testTimeProvider);
-
-        var consensusHandler = new EvaluateGovernanceConsensusCommandHandler(
-            new GovernanceConsensusEngine(),
-            _evalStore,
-            _testTimeProvider);
-
-        var verificationHandler = new EvaluateConditionalVerificationCommandHandler(
-            new ConditionalGovernanceVerificationEngine(),
-            _evalStore,
-            _testTimeProvider);
-
         var controller = new GovernanceIntelligenceController(
             complianceHandler,
             conflictHandler,
-            riskHandler,
-            _explanationHandler,
-            consensusHandler,
-            verificationHandler);
+            _explanationHandler);
 
         var actionResultNullCommand = await controller.Explain(null!, CancellationToken.None);
         Assert.IsType<BadRequestObjectResult>(actionResultNullCommand.Result);

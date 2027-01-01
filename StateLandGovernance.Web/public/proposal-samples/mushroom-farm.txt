@@ -1,0 +1,176 @@
+SYNTHETIC TEST DRAFT - NOT APPROVED, NOT FOR SUBMISSION
+
+[SYNTHETIC] Oyster Mushroom Growing Unit
+PROJECT PROPOSAL - DRAFT FOR REVIEW
+Application: DEMO-MUSHROOM-FARM
+Template: land-department-supplied-14-v1
+Generated: 2026-10-26T07:42:33.7542870+00:00
+
+01. Applicant information
+Applicant name: Demo Applicant C (fictional test identity)
+Address: DEMO ONLY, fictional address, Sri Lanka
+Residential GN division: Demo residential GN; not an official location
+Residential Divisional Secretariat: Demo residential DS; not verified
+Mobile telephone: NOT PROVIDED - fictional test; no real contact
+Fixed telephone (or not applicable): Not applicable in this synthetic scenario
+Identity number: DEMO-NOT-A-VALID-NIC
+Date of birth: 1990-01-01 (synthetic)
+Age: 36 (synthetic, at October 2026)
+Gender: Not specified for synthetic review
+Marital status: Not specified for synthetic review
+Educational qualifications: Synthetic applicant: secondary education completed
+Vocational courses: Illustrative six-month course relevant to Agriculture: oyster mushroom cultivation
+Technical knowledge: Illustrative knowledge of production hygiene, stock control, costing and record keeping; no certificate supplied
+Practical knowledge and experience: Illustrative three years assisting a similar business; no employment evidence supplied
+Required information still missing: None identified by field-presence check; content still requires review.
+Source [department-1]: minimum requirements proposal.pdf, PDF pages 1 (requirement). Required fields: Applicant name; Address; Residential GN division; Residential Divisional Secretariat; Mobile telephone; Fixed telephone (or not applicable); Identity number; Date of birth; Age; Gender; Marital status; Educational qualifications; Vocational courses; Technical knowledge; Practical knowledge and experience
+
+02. Project and land details
+Project: [SYNTHETIC] Oyster Mushroom Growing Unit
+Purpose: Illustrative request to lease land for oyster mushroom growing unit; actual land eligibility, access, approvals and lease terms remain unverified.
+Project nature: Agriculture: oyster mushroom cultivation
+Project introduction and objectives: SYNTHETIC TEST PROPOSAL. Establish oyster mushroom growing unit to supply fresh oyster mushrooms to domestic buyers. All quantities, demand and costs are assumptions for software review, not surveyed evidence.
+Land Divisional Secretariat: Demo land DS - no real parcel selected
+Land GN division: Demo land GN - no real parcel selected
+Local authority: Authority to be identified after actual site selection
+Land extent and units: Illustrative 0.4 hectares; ownership and availability unverified
+Existing business registration name, number and date (or not applicable): Proposed business; not registered; no registration number exists
+Individual / partnership / company ownership: Individual enterprise proposed by the fictional applicant
+Initial permanent structures and areas in square metres: 100 m2 growing room; 30 m2 preparation room proposed, subject to design and permits
+Initial temporary structures and areas in square metres: 20 m2 removable tool shelter proposed; no works started
+Permanent structures planned within 15 years and areas: Illustrative additional 50 m2 store within years 5-10, conditional on demand, finance and approvals
+Temporary structures planned within 15 years and areas: Illustrative 30 m2 removable shelter within years 3-5, conditional on approvals
+Initial site layout attachment reference: NOT ATTACHED. Prepare an actual surveyed initial site plan before submission.
+15-year development layout attachment reference: NOT ATTACHED. Prepare an actual 15-year development layout before submission.
+Access sketch from nearest town attachment reference: NOT ATTACHED. Actual town, road access and legal access must be verified.
+Job roles and female / male employee numbers: Production assistants | 1 | 1
+Packing and records assistant | 1 | 0
+Required information still missing: None identified by field-presence check; content still requires review.
+Source [department-2]: minimum requirements proposal.pdf, PDF pages 1, 2, 3, 4, 5 (requirement). Required fields: Project nature; Project introduction and objectives; Land Divisional Secretariat; Land GN division; Local authority; Land extent and units; Existing business registration name, number and date (or not applicable); Individual / partnership / company ownership; Initial permanent structures and areas in square metres; Initial temporary structures and areas in square metres; Permanent structures planned within 15 years and areas; Temporary structures planned within 15 years and areas; Initial site layout attachment reference; 15-year development layout attachment reference; Access sketch from nearest town attachment reference; Job roles and female / male employee numbers
+Source [coconut-2]: Proposal1.pdf, PDF pages 4, 5, 6, 7 (example-unverified-outcome). Describe the cultivation activity, site, land extent, ownership and proposed facilities.
+Source [poultry-2]: Leo farm proposal.pdf, PDF pages 9, 10, 11, 12 (example-unverified-outcome). Include a survey plan, administrative location and boundaries; separate project objectives and management roles.
+
+03. Materials and sourcing
+Required materials and sourcing methods: 01 | Substrate and spawn | Illustrative domestic supplier; obtain quotations
+02 | Packaging | Illustrative local wholesaler; obtain quotations
+Required information still missing: None identified by field-presence check; content still requires review.
+Source [department-3]: minimum requirements proposal.pdf, PDF pages 5 (requirement). Required fields: Required materials and sourcing methods
+Source [coconut-3]: Proposal1.pdf, PDF pages 7 (example-unverified-outcome). List coconut seedlings, fertilizer and other inputs with sourcing methods.
+Source [poultry-3]: Leo farm proposal.pdf, PDF pages 15 (example-unverified-outcome). Explain where chicks, feed, vaccines and other poultry inputs are sourced.
+
+04. Material cost estimate
+Materials, units, unit costs, monthly quantities and monthly / annual costs: Substrate and spawn | units | 50 | 4000 | 200000 | 2400000
+Required information still missing: None identified by field-presence check; content still requires review.
+Source [department-4]: minimum requirements proposal.pdf, PDF pages 5 (requirement). Required fields: Materials, units, unit costs, monthly quantities and monthly / annual costs
+Source [coconut-4]: Proposal1.pdf, PDF pages 8 (example-unverified-outcome). Use an itemized input table with units, unit prices, quantities and annual costs.
+Source [poultry-4]: Leo farm proposal.pdf, PDF pages 15 (example-unverified-outcome). Show input quantities and unit-price calculations; identify the production cycle.
+
+05. Market and marketing plan
+Current market and evidence: Illustrative local retailers and direct customers. No market survey, purchase order or signed buyer agreement supplied.
+Future domestic marketing plan: Obtain at least three buyer quotations, test product quality, run a small pilot and review demand monthly before expanding.
+Export marketing plan (or not applicable): Not applicable; export sales are not included in this scenario.
+Required information still missing: None identified by field-presence check; content still requires review.
+Source [department-5]: minimum requirements proposal.pdf, PDF pages 6 (requirement). Required fields: Current market and evidence; Future domestic marketing plan; Export marketing plan (or not applicable)
+Source [coconut-5]: Proposal1.pdf, PDF pages 8, 9 (example-unverified-outcome). Separate domestic marketing from possible export opportunities.
+Source [poultry-5]: Leo farm proposal.pdf, PDF pages 4 (example-unverified-outcome). Describe live-bird and fresh-chicken sales channels and existing business activities.
+
+06. Project operations and assumptions
+Production process, cycle / harvest timing and income assumptions: Prepare facilities in months 1-3; target steady-state sales of 600 kg units per month from month 4. Use staggered production, batch hygiene checks and inventory records. Figures in the budget represent a stable operating month. The 12-month annualisation is a steady-state illustration and overstates year-one results during startup.
+Required information still missing: None identified by field-presence check; content still requires review.
+Source [department-6]: minimum requirements proposal.pdf, PDF pages 6 (requirement). Required fields: Production process, cycle / harvest timing and income assumptions
+Source [coconut-6]: Proposal1.pdf, PDF pages 9 (example-unverified-outcome). State the delay before harvest, harvest frequency and price assumptions.
+Source [poultry-6]: Leo farm proposal.pdf, PDF pages 14 (example-unverified-outcome). Show the production flow from day-old chicks to live birds or processed chicken; identify feeding stages and health inputs.
+
+07. Sales revenue estimate
+Products / services, unit prices, monthly quantities and monthly / annual revenue: fresh oyster mushrooms | kg | 800 | 600 | 480000 | 5760000
+Applicant-estimated monthly sales: LKR 480,000.00
+Annual sales assuming 12 identical operating months: LKR 5,760,000.00
+Required information still missing: None identified by field-presence check; content still requires review.
+Source [department-7]: minimum requirements proposal.pdf, PDF pages 7 (requirement). Required fields: Products / services, unit prices, monthly quantities and monthly / annual revenue
+Source [coconut-7]: Proposal1.pdf, PDF pages 10 (example-unverified-outcome). Connect product quantities and unit prices to sales revenue.
+
+08. Monthly working capital
+Itemized monthly materials, labour, packaging, fuel and other working capital: 01 | Substrate and spawn | 200000
+02 | Other direct labour, packaging and production utilities | 0
+03 | Transport, administration and other operating costs | 130000
+Applicant-estimated monthly production costs: LKR 200,000.00
+Applicant-estimated monthly operating costs: LKR 130,000.00
+Monthly working capital subtotal (production + operating costs + lease): LKR 350,000.00
+Required information still missing: None identified by field-presence check; content still requires review.
+Source [department-8]: minimum requirements proposal.pdf, PDF pages 7 (requirement). Required fields: Itemized monthly materials, labour, packaging, fuel and other working capital
+Source [coconut-8]: Proposal1.pdf, PDF pages 10 (example-unverified-outcome). Itemize materials, labour, utilities and other operating requirements.
+Source [poultry-8]: Leo farm proposal.pdf, PDF pages 15, 16 (example-unverified-outcome). Distinguish available business assets from funds required to operate a production cycle.
+
+09. Initial investment and funding
+Land development, buildings, equipment and initial investment breakdown: 01 | Site preparation | 450000 | 0 | 300000 | 150000 external funding not secured
+02 | Structures and equipment | 1350000 | 0 | 900000 | 450000 external funding not secured
+Already spent, planned own contribution and source of remaining funds: Total initial investment LKR 1800000; planned own contribution LKR 1200000; remaining LKR 600000 is not secured. Already spent: zero. Own funds are a synthetic assumption, not verified bank evidence. Do not begin work before finance and permissions are confirmed.
+Initial investment: LKR 1,800,000.00
+Planned own funding: LKR 1,200,000.00
+Remaining funding requirement: LKR 600,000.00
+Required information still missing: None identified by field-presence check; content still requires review.
+Source [department-9]: minimum requirements proposal.pdf, PDF pages 8 (requirement). Required fields: Land development, buildings, equipment and initial investment breakdown; Already spent, planned own contribution and source of remaining funds
+Source [coconut-9]: Proposal1.pdf, PDF pages 11 (example-unverified-outcome). Break down land development, buildings, equipment and funding contributions.
+Source [poultry-9]: Leo farm proposal.pdf, PDF pages 17 (example-unverified-outcome). Describe total project investment and the applicant funding approach.
+
+10. Expected production
+Monthly / annual output, units and supporting assumptions: Illustrative saleable output: 600 kg per stable operating month, 7200 over 12 equivalent months. Startup downtime, rejects, seasonality and capacity need pilot validation.
+Required information still missing: None identified by field-presence check; content still requires review.
+Source [department-10]: minimum requirements proposal.pdf, PDF pages 8 (requirement). Required fields: Monthly / annual output, units and supporting assumptions
+Source [coconut-10]: Proposal1.pdf, PDF pages 11 (example-unverified-outcome). State expected coconut production with a clear annual period.
+Source [poultry-10]: Leo farm proposal.pdf, PDF pages 17 (example-unverified-outcome). Express expected bird numbers and output weight with the production-cycle duration.
+
+11. Profit and loss estimate
+Cost breakdown, operating period, seasonality, interest and depreciation assumptions: Stable-month sales LKR 480000, production costs LKR 200000, operating costs LKR 130000; illustrative monthly surplus LKR 150000. Material subtotal LKR 200000 is included in production costs. Operating costs exclude production costs. This simplified surplus excludes unpriced lease rent, taxes, loan interest and depreciation; it is not final net profit. Funding is unsecured. Year-one ramp-up is not modelled by the equal-month annualisation.
+Monthly gross profit: LKR 280,000.00
+Monthly net profit: LKR 130,000.00
+Annual production costs (12 equal months): LKR 2,400,000.00
+Annual operating costs (12 equal months): LKR 1,800,000.00
+Annual net profit (12 equal months): LKR 1,560,000.00
+Separately estimated monthly lease payment: LKR 20,000.00
+Monthly operating costs including lease: LKR 150,000.00
+Monthly surplus after estimated lease (before other unpriced costs): LKR 130,000.00
+
+User-confirmed financial consistency review (advisory):
+[warning] FINANCIAL_EVIDENCE_MISSING: Complete OCR review, confirm the inputs and run the financial assessment before comparing this proposal with personal finances.
+[warning] EXTERNAL_FUNDING_UNCONFIRMED: The project has a funding gap of LKR 600,000.00. Provide evidence of how the remaining funds will be obtained; a funding-plan statement alone is not verified finance.
+[warning] OWN_FUNDING_NOT_VERIFIED: Planned own funding needs separate evidence of current available, uncommitted capital. Salary and historical average bank balance do not verify that contribution.
+Required information still missing: None identified by field-presence check; content still requires review.
+Source [department-11]: minimum requirements proposal.pdf, PDF pages 9 (requirement). Required fields: Cost breakdown, operating period, seasonality, interest and depreciation assumptions
+Source [coconut-11]: Proposal1.pdf, PDF pages 12 (example-unverified-outcome). Separate production costs, gross profit, operating expenses and net profit.
+Source [poultry-11]: Leo farm proposal.pdf, PDF pages 18, 19 (example-unverified-outcome). Separate cycle revenue, variable costs and fixed costs before calculating profit.
+
+12. Implementation schedule
+Activities, months, first / second year and responsible persons: Year 1: months 1-2 - site due diligence, quotations and permits, applicant responsible. Month 3 - install facilities only after approvals and funding. Months 4-6 - pilot production and quality checks, operations lead. Months 7-12 - monthly sales and cost review. Year 2 - reassess capacity before expansion. Illustrative schedule; not an approved programme.
+Required information still missing: None identified by field-presence check; content still requires review.
+Source [department-12]: minimum requirements proposal.pdf, PDF pages 10 (requirement). Required fields: Activities, months, first / second year and responsible persons
+Source [coconut-12]: Proposal1.pdf, PDF pages 13 (example-unverified-outcome). Schedule land preparation, planting, irrigation and subsequent maintenance by month.
+Source [poultry-12]: Leo farm proposal.pdf, PDF pages 20 (example-unverified-outcome). Use a phased timeline for site preparation, construction, production and sales.
+
+13. Environmental impacts
+Water, waste, soil, noise and other impacts with mitigation: Identify lawful water supply; separate organic and packaging waste; compost suitable organic residues; prevent runoff, dust and standing water; restrict noisy work to daytime. Actual environmental screening and any permits remain outstanding.
+Required information still missing: None identified by field-presence check; content still requires review.
+Source [department-13]: minimum requirements proposal.pdf, PDF pages 11 (requirement). Required fields: Water, waste, soil, noise and other impacts with mitigation
+Source [coconut-13]: Proposal1.pdf, PDF pages 14 (example-unverified-outcome). Explain environmental impacts and cultivation mitigation measures.
+
+14. Sustainability and maintenance
+Management, maintenance, resources and continuity plan: Maintain stock, production, water and sales records; inspect equipment monthly; obtain supplier alternatives; review cash reserves and demand quarterly; postpone expansion if sales or finance are insufficient. All staffing and resource assumptions require validation.
+Owner signature to be added before submission: UNSIGNED - synthetic test only; actual owner must sign a real application
+Signature date: Not signed; no submission date
+Closing telephone number: Not provided - synthetic example
+Required information still missing: None identified by field-presence check; content still requires review.
+Source [department-14]: minimum requirements proposal.pdf, PDF pages 11 (requirement). Required fields: Management, maintenance, resources and continuity plan; Owner signature to be added before submission; Signature date; Closing telephone number
+Source [coconut-14]: Proposal1.pdf, PDF pages 14, 15 (example-unverified-outcome). Describe ongoing supervision, technical support and maintenance.
+
+REVIEW NOTES
+- Draft for human review, not an approval decision or approval probability.
+- Example proposal approval outcomes are unverified. Sources are reviewed summaries, not verbatim OCR.
+- Project budgets are applicant estimates. They do not establish verified personal income or lease affordability.
+- Annual projections assume 12 identical operating months; revise for harvest delays, cycles, seasonality and startup periods.
+- Attachment references are statements supplied by the applicant; this generator does not verify attached survey plans or permissions.
+- Drafts are not stored on the server. Export before leaving the session.
+- Enter operating costs excluding the separately entered lease payment. Surplus calculations exclude unpriced tax, financing, depreciation and startup effects; they are not a full cash-flow forecast.
+- No user-confirmed financial assessment was included in this proposal.
+- FINANCIAL_EVIDENCE_MISSING: Complete OCR review, confirm the inputs and run the financial assessment before comparing this proposal with personal finances.
+- EXTERNAL_FUNDING_UNCONFIRMED: The project has a funding gap of LKR 600,000.00. Provide evidence of how the remaining funds will be obtained; a funding-plan statement alone is not verified finance.
+- OWN_FUNDING_NOT_VERIFIED: Planned own funding needs separate evidence of current available, uncommitted capital. Salary and historical average bank balance do not verify that contribution.

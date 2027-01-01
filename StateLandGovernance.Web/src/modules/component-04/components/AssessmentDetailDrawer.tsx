@@ -125,11 +125,6 @@ export function AssessmentDetailDrawer({ caseAssessment, onClose }: Props) {
       )}
 
       <div className={styles.footerActions}>
-        <span className={styles.plannedBadge}>
-          Consensus: <StatusBadge tone={caseAssessment.consensusOutcome === "ConsensusReached" ? "success" : "neutral"}>
-            {caseAssessment.consensusOutcome}
-          </StatusBadge>
-        </span>
         <Button variant="ghost" onClick={onClose}>
           Close
         </Button>

@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
+using StateLandGovernance.GovernanceIntelligence.Application.DTOs;
 
 namespace StateLandGovernance.GovernanceIntelligence.Application.Screening.Contracts;
 
@@ -26,15 +28,33 @@ public sealed record GovernanceScreeningCaseInputDto(
     string DivisionalSecretariat,
     string Province,
     IReadOnlyList<ScreeningDocumentReferenceDto>? DocumentReferences = null,
-    bool VerifiedLegalDisputeFlag = false,
-    bool UnauthorizedOccupationFlag = false,
-    bool ObjectionReceivedFlag = false,
-    bool FamilyOrInheritanceClaimFlag = false,
-    bool DocumentedPriorActivityFlag = false,
+    bool? VerifiedLegalDisputeFlag = null,
+    bool? UnauthorizedOccupationFlag = null,
+    bool? ObjectionReceivedFlag = null,
+    bool? FamilyOrInheritanceClaimFlag = null,
+    bool? DocumentedPriorActivityFlag = null,
     IReadOnlyList<ScreeningComplaintEvidenceDto>? ContemporaneousComplaints = null,
     string? FinancialAssessmentReference = null,
     C1ParcelEvidenceDto? SpatialEvidence = null,
-    IReadOnlyList<ConcurrentApplicationEvidenceDto>? ConcurrentApplications = null
+    IReadOnlyList<ConcurrentApplicationEvidenceDto>? ConcurrentApplications = null,
+    string? FullInputFingerprint = null,
+    string? EffectivePolicyVersion = null,
+    string? EvidenceVersion = null,
+    bool IsDevelopmentSpatialMock = false,
+    StateLandGovernance.GovernanceIntelligence.Application.DTOs.ProposalComplianceInputDto? DevelopmentRegulatoryInput = null,
+    string? DevelopmentRegulatoryInputVersion = null,
+    string? DevelopmentRegulatorySourceReference = null,
+    // Evidence flags are nullable: null means NOT CHECKED (unverified), never "verified absent".
+    bool? UnauthorizedConstructionFlag = null,
+    // State land lease facts for the advisory LEASE-* checks; null or a null member means not supplied.
+    StateLandLeaseFactsDto? LeaseFacts = null,
+    // Optional NPD inputs and the Component 3 execution id. Left out of the snapshot hash when not supplied,
+    // so inputs that do not use them hash as before.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LandType = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AllocationDetails = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PolicyAlignmentExplanation = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LocationDescription = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? WorkflowRunId = null
 );
 
 public sealed record ScreeningDocumentReferenceDto(
@@ -119,7 +139,11 @@ public sealed record ConsolidatedGovernanceScreeningResultDto(
     RegulatoryComplianceSectionDto RegulatoryCheck,
     ConflictDetectionSectionDto ConflictCheck,
     EarlyGovernanceSectionDto EarlyGovernanceCheck,
-    ScreeningProvenanceMetadataDto Provenance
+    ScreeningProvenanceMetadataDto Provenance,
+    string? FullInputFingerprint = null,
+    string? EffectivePolicyVersion = null,
+    string? EvidenceVersion = null,
+    bool WasReused = false
 );
 
 public sealed record ConsolidatedFindingDto(
@@ -153,7 +177,8 @@ public sealed record EarlyGovernanceSectionDto(
     string Status,
     int IndicatorsCount,
     bool ReferralRecommended,
-    string? ReferralReason
+    string? ReferralReason,
+    IReadOnlyList<EarlyGovernanceIndicatorResultDto>? Indicators = null
 );
 
 public sealed record ScreeningProvenanceMetadataDto(

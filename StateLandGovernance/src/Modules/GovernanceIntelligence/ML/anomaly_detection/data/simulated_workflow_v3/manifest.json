@@ -1,0 +1,33 @@
+{
+  "dataset": "simulated_workflow_v3",
+  "record_origin": "simulated_by_generate_simulated_v3",
+  "label_scope": "generator_scenario_label_only",
+  "generator_seed": 20261224,
+  "n_cases": 1888,
+  "split_counts": {
+    "train": 800,
+    "validation": 544,
+    "test": 544
+  },
+  "normal_cases": 1600,
+  "anomalies_per_type": 48,
+  "types": [
+    "extended_duration",
+    "rushed_duration",
+    "excessive_handoffs",
+    "repeated_correction_loop",
+    "duplicated_sequence",
+    "increased_event_count"
+  ],
+  "duration_rules_days": {
+    "over_is_anomalous": 60.0,
+    "under_is_anomalous": 14.0,
+    "reference_normal_generated_between": [
+      14.5,
+      59.5
+    ],
+    "source": "study owner; official source reference still to be cited"
+  },
+  "disclosure": "Simulated population produced by a seeded generator. Not actual departmental data. Labels are scenario labels and do not indicate misconduct or legal non-compliance. Real-world accuracy is not established by results on this dataset.",
+  "test_split_sealed": true
+}

@@ -46,8 +46,10 @@ public sealed class FinancialDocumentsController(IConfiguration configuration) :
     [HttpPost("extract")]
     [RequestSizeLimit(11 * 1024 * 1024)]
     [RequestFormLimits(MultipartBodyLengthLimit = 11 * 1024 * 1024)]
-    public async Task<IActionResult> Extract([FromForm] IFormFile file, [FromForm] string kind, CancellationToken cancellationToken)
+    public async Task<IActionResult> Extract([FromForm] IFormFile file, [FromForm] string kind, CancellationToken cancellationToken, [FromForm] string ocrProvider = "azure")
     {
+        if (ocrProvider is not ("azure" or "paddle"))
+            return Problem(statusCode: 400, detail: "Choose azure or paddle OCR.");
         if (kind is not ("bank" or "salary" or "crib"))
             return Problem(statusCode: 400, detail: "Choose bank, salary or crib document type.");
         if (file.Length is <= 0 or > 10 * 1024 * 1024)
@@ -68,7 +70,7 @@ public sealed class FinancialDocumentsController(IConfiguration configuration) :
             FinancialDocumentUploadValidator.Validate(buffer.ToArray(), file.FileName, FinancialDocumentUploadValidator.Limits(configuration));
             buffer.Position = 0;
             var result = await new UploadedFinancialDocumentService(configuration)
-                .ExtractAsync(buffer, kind, Path.GetFileName(file.FileName), cancellationToken);
+                .ExtractAsync(buffer, kind, Path.GetFileName(file.FileName), cancellationToken, ocrProvider);
             Response.Headers.CacheControl = "no-store";
             return Ok(result);
         }

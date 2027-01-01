@@ -26,7 +26,13 @@ class TesseractLanguageUnavailableError(Exception):
     pass
 
 
+class OCREmptyResultError(Exception):
+    """Raised when OCR executes but recognizes no usable text."""
+    pass
+
+
 import os
+import re
 import unicodedata
 from typing import Union
 
@@ -70,10 +76,32 @@ def normalize_ocr_text(text: str) -> str:
     return "\n".join(cleaned_lines).strip()
 
 
+_SCANNER_BOILERPLATE = re.compile(
+    r"\b(?:camscanner|scanned\s+with\s+camscanner|adobe\s+scan|microsoft\s+lens)\b",
+    re.IGNORECASE,
+)
+
+
+def has_usable_native_text(text: str) -> bool:
+    """Reject sparse scanner/watermark layers so the raster page is actually OCRed."""
+    normalized = normalize_ocr_text(text)
+    without_boilerplate = _SCANNER_BOILERPLATE.sub("", normalized)
+    meaningful_characters = sum(character.isalnum() for character in without_boilerplate)
+    meaningful_words = re.findall(r"[^\W_]+", without_boilerplate, flags=re.UNICODE)
+    return meaningful_characters >= 40 and len(meaningful_words) >= 6
+
+
 class OCREngine:
     """Orchestrates document rasterization, preprocessing, and Tesseract text extraction."""
 
     def __init__(self, tesseract_cmd: Optional[str] = None):
+        if settings.tessdata_prefix:
+            tessdata_path = os.path.expandvars(os.path.expanduser(settings.tessdata_prefix))
+            if not os.path.isabs(tessdata_path):
+                tessdata_path = os.path.abspath(
+                    os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), tessdata_path)
+                )
+            os.environ["TESSDATA_PREFIX"] = tessdata_path
         cmd = tesseract_cmd or settings.tesseract_cmd
         if cmd:
             pytesseract.pytesseract.tesseract_cmd = cmd
@@ -117,11 +145,16 @@ class OCREngine:
         try:
             version = str(pytesseract.get_tesseract_version())
             languages = pytesseract.get_languages()
+            has_english = "eng" in languages
+            has_sinhala = "sin" in languages
             return HealthResponse(
-                status="healthy",
+                status="healthy" if has_english and has_sinhala else "degraded",
                 tesseract_available=True,
                 tesseract_version=version,
                 available_languages=languages,
+                text_extraction_available=True,
+                scanned_ocr_english_available=has_english,
+                scanned_ocr_sinhala_available=has_sinhala,
             )
         except Exception as ex:
             logger.error(f"Health check failed: Tesseract engine unavailable ({ex})")
@@ -130,6 +163,9 @@ class OCREngine:
                 tesseract_available=False,
                 tesseract_version=None,
                 available_languages=[],
+                text_extraction_available=True,
+                scanned_ocr_english_available=False,
+                scanned_ocr_sinhala_available=False,
             )
 
     def validate_language_availability(self, language_mode: str) -> None:
@@ -180,6 +216,7 @@ class OCREngine:
                 lang=language_mode,
                 config="--psm 3",
             )
+
         except pytesseract.TesseractNotFoundError as ex:
             raise TesseractNotAvailableError("Tesseract OCR executable not found on system.") from ex
         except Exception as ex:
@@ -206,6 +243,10 @@ class OCREngine:
 
         raw_text = text
         clean_text = normalize_ocr_text(raw_text)
+        if not clean_text:
+            raise OCREmptyResultError(
+                f"OCR completed on page {page_number} but recognized no usable text."
+            )
 
         return OCRPageResult(
             page_number=page_number,
@@ -227,23 +268,49 @@ class OCREngine:
         """Process document bytes (PDF or Image) and produce page-level OCR response."""
         start_time = time.perf_counter()
 
-        self.validate_language_availability(language_mode)
-
         page_results: List[OCRPageResult] = []
 
         if media_type == "application/pdf":
-            pages: List[Tuple[int, Image.Image]] = PDFProcessor.render_pages(
+            page_records = PDFProcessor.extract_page_records(
                 file_bytes, dpi=settings.ocr_pdf_dpi
             )
-            for page_num, page_img in pages:
-                page_res = self.extract_page_ocr(
-                    image=page_img,
-                    page_number=page_num,
-                    language_mode=language_mode,
-                    preprocess=preprocess,
-                )
-                page_results.append(page_res)
+            needs_ocr = any(not has_usable_native_text(direct_text) for _, _, direct_text in page_records)
+            if needs_ocr:
+                if not self.is_available():
+                    first_scanned_page = next(
+                        page_num for page_num, _, direct_text in page_records if not has_usable_native_text(direct_text)
+                    )
+                    raise TesseractNotAvailableError(
+                        "Tesseract OCR executable is unavailable and "
+                        f"page {first_scanned_page} contains no embedded text."
+                    )
+                self.validate_language_availability(language_mode)
+            for page_num, page_img, direct_text in page_records:
+                if has_usable_native_text(direct_text):
+                    raw_text = direct_text
+                    clean_text = normalize_ocr_text(raw_text)
+                    page_results.append(
+                        OCRPageResult(
+                            page_number=page_num,
+                            raw_text=raw_text,
+                            clean_text=clean_text,
+                            text=clean_text,
+                            character_count=len(clean_text),
+                            confidence=None,
+                        )
+                    )
+                else:
+                    page_res = self.extract_page_ocr(
+                        image=page_img,
+                        page_number=page_num,
+                        language_mode=language_mode,
+                        preprocess=preprocess,
+                    )
+                    page_results.append(page_res)
         elif media_type in ("image/png", "image/jpeg", "image/jpg"):
+            if not self.is_available():
+                raise TesseractNotAvailableError("Tesseract OCR executable not found on system.")
+            self.validate_language_availability(language_mode)
             try:
                 img = Image.open(io.BytesIO(file_bytes))
                 img.load()

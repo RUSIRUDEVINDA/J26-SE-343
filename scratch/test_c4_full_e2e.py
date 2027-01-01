@@ -106,41 +106,7 @@ if status == 200:
 else:
     print(f"  Error: {res}")
 
-print("\n=== 6. TEST RISK ASSESSMENT ===")
-with open("Component4_Synthetic_Integration_Seeds/inputs/risk/SIM-C4-2026-005.json") as f:
-    risk_input = json.load(f)
-status, res = post_json("evaluate-risk", risk_input)
-print(f"Status: {status}")
-if status == 200:
-    print(f"  Overall Risk Level: {res.get('overallRiskLevel')}")
-    print(f"  Overall Risk Score: {res.get('overallRiskScore')}")
-    print(f"  Triggered Indicators: {len(res.get('triggeredIndicators', []))}")
-else:
-    print(f"  Error: {res}")
-
-print("\n=== 7. TEST CONSENSUS EVALUATION ===")
-with open("Component4_Synthetic_Integration_Seeds/inputs/consensus/SIM-C4-2026-002.json") as f:
-    cons_input = json.load(f)
-status, res = post_json("evaluate-consensus", cons_input)
-print(f"Status: {status}")
-if status == 200:
-    print(f"  Outcome: {res.get('outcome')}")
-    print(f"  Summary: {res.get('summaryExplanation')}")
-    print(f"  Quorum Satisfied: {res.get('quorumSatisfied')}")
-else:
-    print(f"  Error: {res}")
-
-print("\n=== 8. TEST CONDITIONAL VERIFICATION ===")
-with open("Component4_Synthetic_Integration_Seeds/inputs/conditions/SIM-C4-2026-001.json") as f:
-    cond_input = json.load(f)
-status, res = post_json("verify-conditions", cond_input)
-print(f"Status: {status}")
-if status == 200:
-    print(f"  Outcome: {res.get('outcome')}")
-    print(f"  Total Conditions: {res.get('totalConditionsCount')}")
-    print(f"  Unsatisfied Mandatory: {res.get('unsatisfiedMandatoryCount')}")
-else:
-    print(f"  Error: {res}")
+# Risk, consensus and conditional-verification checks were removed from the C4 scope (Dec 2026).
 
 print("\n=== 9. TEST EXPLAINABILITY ===")
 with open("Component4_Synthetic_Integration_Seeds/inputs/explain_starter/SIM-C4-2026-001.json") as f:

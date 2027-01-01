@@ -27,18 +27,25 @@ public class DependencyInjectionTests
         public Microsoft.Extensions.FileProviders.IFileProvider ContentRootFileProvider { get; set; } = null!;
     }
 
-    [Fact]
-    public void AddGovernanceIntelligenceInfrastructure_ShouldRegisterAuditAnchorOutboxProcessor()
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("true", true)]
+    [InlineData("false", false)]
+    public void AddGovernanceIntelligenceInfrastructure_OutboxWorkerSetting_ControlsRegistration(string? enabled, bool expected)
     {
         var services = new ServiceCollection();
-        var configuration = new ConfigurationBuilder().Build();
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?>
+            {
+                ["GovernanceIntelligence:Blockchain:OutboxWorker:Enabled"] = enabled
+            }).Build();
         var environment = new TestHostEnvironment { EnvironmentName = Environments.Development };
 
         services.AddGovernanceIntelligenceInfrastructure(configuration, environment);
 
-        Assert.Contains(services, descriptor =>
+        Assert.Equal(expected, services.Any(descriptor =>
             descriptor.ServiceType == typeof(IHostedService)
-            && descriptor.ImplementationType == typeof(GovernanceAuditAnchorOutboxProcessor));
+            && descriptor.ImplementationType == typeof(GovernanceAuditAnchorOutboxProcessor)));
     }
 
     [Fact]
@@ -55,10 +62,7 @@ public class DependencyInjectionTests
         services.AddGovernanceIntelligenceInfrastructure(configuration, environment);
         services.AddTransient<EvaluateComplianceCommandHandler>();
         services.AddGovernanceConflictDetection();
-        services.AddGovernanceRiskIntelligence();
         services.AddExplainableGovernanceEngine();
-        services.AddGovernanceConsensusEngine();
-        services.AddConditionalGovernanceVerification();
         services.AddEarlyGovernanceScreening();
 
         // Register the controller itself
@@ -69,14 +73,8 @@ public class DependencyInjectionTests
         var controller = serviceProvider.GetService<GovernanceIntelligenceController>();
         var auditRepository = serviceProvider.GetService<IGovernanceAuditRepository>();
         var evaluationStore = serviceProvider.GetService<IGovernanceEvaluationStore>();
-        var riskEngine = serviceProvider.GetService<IGovernanceRiskEngine>();
-        var riskHandler = serviceProvider.GetService<EvaluateGovernanceRiskCommandHandler>();
         var explanationEngine = serviceProvider.GetService<IExplainableGovernanceEngine>();
         var explanationHandler = serviceProvider.GetService<GenerateGovernanceExplanationCommandHandler>();
-        var consensusEngine = serviceProvider.GetService<IGovernanceConsensusEngine>();
-        var consensusHandler = serviceProvider.GetService<EvaluateGovernanceConsensusCommandHandler>();
-        var verificationEngine = serviceProvider.GetService<IConditionalGovernanceVerificationEngine>();
-        var verificationHandler = serviceProvider.GetService<EvaluateConditionalVerificationCommandHandler>();
         var screeningEngine = serviceProvider.GetService<IEarlyGovernanceScreeningEngine>();
 
         // Assert
@@ -85,14 +83,8 @@ public class DependencyInjectionTests
         Assert.IsType<InMemoryGovernanceAuditRepository>(auditRepository);
         Assert.NotNull(evaluationStore);
         Assert.IsType<InMemoryGovernanceEvaluationStore>(evaluationStore);
-        Assert.NotNull(riskEngine);
-        Assert.NotNull(riskHandler);
         Assert.NotNull(explanationEngine);
         Assert.NotNull(explanationHandler);
-        Assert.NotNull(consensusEngine);
-        Assert.NotNull(consensusHandler);
-        Assert.NotNull(verificationEngine);
-        Assert.NotNull(verificationHandler);
         Assert.NotNull(screeningEngine);
         Assert.IsType<EarlyGovernanceScreeningEngine>(screeningEngine);
     }

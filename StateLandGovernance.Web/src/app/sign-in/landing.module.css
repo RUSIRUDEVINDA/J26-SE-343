@@ -1,0 +1,111 @@
+.stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  min-height: max(600px, calc(100vh - 128px));
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid var(--color-card-border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-soft);
+}
+
+.mural {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: #5c0a07;
+}
+
+.scene {
+  flex: 1;
+  min-height: 0;
+  background: #8a150d url("/images/kandyan-mural.svg") center / cover no-repeat;
+}
+
+.petals {
+  flex: none;
+  height: 40px;
+  background: url("/images/kandyan-petals.svg") center / auto 100% repeat-x;
+}
+
+.petalsDown {
+  composes: petals;
+  transform: scaleY(-1);
+}
+
+.creeper {
+  flex: none;
+  height: 44px;
+  background: url("/images/kandyan-creeper.svg") center / auto 100% repeat-x;
+}
+
+.panel {
+  display: grid;
+  align-content: center;
+  min-width: 0;
+  padding: 2.5rem clamp(1.25rem, 4vw, 4rem);
+}
+
+.inner {
+  width: 100%;
+  max-width: 400px;
+  margin: 0 auto;
+}
+
+.inner h1 {
+  margin: 0 0 0.6rem;
+  font-size: clamp(2rem, 3.4vw, 2.6rem);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: var(--color-primary);
+}
+
+.intro {
+  margin: 0 0 1.75rem;
+  line-height: 1.55;
+  color: #5f5558;
+}
+
+@media (max-height: 850px) {
+  .petals {
+    height: 30px;
+  }
+
+  .creeper {
+    height: 32px;
+  }
+}
+
+/* Stacked: the whole procession becomes a banner above the form. */
+@media (max-width: 1000px) {
+  .stage {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  .scene {
+    flex: none;
+    height: clamp(230px, 43vw, 430px);
+    background-position: 50% 15%;
+  }
+
+  .petals {
+    height: 28px;
+  }
+
+  .mural .creeper {
+    display: none;
+  }
+
+  .panel {
+    padding: 2rem 1.25rem 2.25rem;
+  }
+}
+
+@media (max-width: 680px) {
+  .scene {
+    background-position: 50% 38%;
+    background-size: auto 150%;
+  }
+}

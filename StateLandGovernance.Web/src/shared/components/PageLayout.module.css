@@ -1,8 +1,12 @@
 .shell {
+  font-family: var(--font-body);
   min-height: 100vh;
   padding: 1rem 1.25rem 1.5rem;
   background: var(--color-page-bg);
 }
+
+.shell[data-workflow-governance="true"] { font-size: 14px; }
+.shell[data-workflow-governance="true"] .pageTitle { font-size: 1.8rem; }
 
 .body,
 .bodyWithSidebar {

@@ -25,9 +25,13 @@ public class ScreeningOrchestrationTests
 
     private const string Sha256V1 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
-    private static (LeaseCase LeaseCase, GovernedDocument Document, DocumentAnalysis Analysis, VerifiedFactSnapshot Snapshot) CreateCaseWithVerifiedSnapshot(
+    public static (LeaseCase LeaseCase, GovernedDocument Document, DocumentAnalysis Analysis, VerifiedFactSnapshot Snapshot) CreateCaseWithVerifiedSnapshot(
         Guid? leaseCaseId = null,
-        Guid? actorId = null)
+        Guid? actorId = null,
+        string applicationReference = "APP-SCR-001",
+        string logicalCategory = "SurveyPlan",
+        string factCode = "SurveyPlan.PlanNumber",
+        string factValue = "SP-2026-9901")
     {
         var caseId = new LeaseCaseId(leaseCaseId ?? Guid.NewGuid());
         var actId = actorId ?? Guid.NewGuid();
@@ -48,7 +52,7 @@ public class ScreeningOrchestrationTests
             verificationTime,
             validUntil);
 
-        var leaseCase = new LeaseCase(caseId, "APP-SCR-001", actId, now, caseAuthority);
+        var leaseCase = new LeaseCase(caseId, applicationReference, actId, now, caseAuthority);
 
         var docId = new GovernedDocumentId(Guid.NewGuid());
         var docScope = new AuthorityScope(AuthorityScopeKind.GovernedDocument, docId.Value.ToString("D"));
@@ -74,7 +78,7 @@ public class ScreeningOrchestrationTests
         var governedDocument = new GovernedDocument(
             docId,
             caseId,
-            "SurveyPlan",
+            logicalCategory,
             versionId,
             checksum,
             new DocumentContentReference("storage/plan.pdf"),
@@ -107,8 +111,8 @@ public class ScreeningOrchestrationTests
         var extractedFactId = new ExtractedFactId(Guid.NewGuid());
         var factInput = new ExtractedFactInput(
             extractedFactId,
-            new FactCode("SurveyPlan.PlanNumber"),
-            new AnalysisFactValue(AnalysisFactValueKind.Text, "SP-2026-9901"),
+            new FactCode(factCode),
+            new AnalysisFactValue(AnalysisFactValueKind.Text, factValue),
             new ConfidenceScore(0.95m),
             null);
 

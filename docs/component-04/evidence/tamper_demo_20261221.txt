@@ -1,0 +1,114 @@
+On-chain tamper demonstration - Component 4 governance audit trail
+Captured: 2026-12-21 (local). Network: Hyperledger Besu QBFT, chainId 1337, 4 validators, single machine.
+Ledger service: real Besu mode (blockchainMode=besu, ledgerConnected=true), contract verified at startup.
+Anchored in block 4430. Registry contract address and the submitter signing key are withheld from this file
+by project rule; the signing key never appears in the demonstration output at all (verified).
+The transaction hash is retained deliberately: it is the public, independently checkable evidence.
+
+Reading the nine steps: 3 anchors a SHA-256 digest (no personal data); 4 proves an untampered record Matches;
+5 alters one character and gets Mismatch; 6 shows an overwrite attempt is refused on chain; 7 shows a repeat
+of the original anchor is idempotent, so outbox retries are safe; 8 shows a never-anchored record reports
+NotAnchored rather than Mismatch - it is never presented as verified. A mismatch is an integrity divergence,
+not evidence of misconduct.
+
+----------------------------------------------------------------------
+
+=== 1. Service health (note the blockchainMode) ===
+
+
+blockchainMode  : besu
+chainId         : 1337
+ledgerConnected : True
+network         : Hyperledger Besu (QBFT)
+status          : Healthy
+
+
+
+
+=== 2. Create a sample audit record and its SHA-256 digest (no personal data) ===
+auditRecordId : 54133407-1a86-4294-a069-397488d01be9
+canonical text: DEMO-AUDIT|case=DEMO-CASE-001|engine=Regulatory|outcome=Compliant|at=2026-12-21T05:29:22.7610789Z
+sha256        : e54ebbe7a478ef9c034abc5ecd1ac75a7ecc57a3a7d5e81e63b9693c2be9ac9a
+
+=== 3. Anchor the digest on the ledger ===
+
+
+auditRecordId        : 54133407-1a86-4294-a069-397488d01be9
+recordHash           : e54ebbe7a478ef9c034abc5ecd1ac75a7ecc57a3a7d5e81e63b9693c2be9ac9a
+anchorStatus         : Anchored
+transactionReference : 0x6c01d578fc2eeb587e406f313c0837c4fd1bb809c0a20c2b932e11a3850cab84
+blockNumber          : 4430
+anchoredAtUtc        : 2026-12-21T05:29:25Z
+
+
+
+Keep the transactionReference: it can be looked up on the Besu node (see step 9).
+
+=== 4. Verify with the ORIGINAL digest -> expect Match ===
+
+
+verificationStatus : Match
+anchoredHash       : e54ebbe7a478ef9c034abc5ecd1ac75a7ecc57a3a7d5e81e63b9693c2be9ac9a
+currentHash        : e54ebbe7a478ef9c034abc5ecd1ac75a7ecc57a3a7d5e81e63b9693c2be9ac9a
+explanation        : The current off-chain record digest matches the anchored blockchain ledger record.
+
+
+
+
+=== 5. TAMPER: change one character of the record and verify -> expect Mismatch ===
+tampered text : DEMO-AUDIT|case=DEMO-CASE-001|engine=Regulatory|outcome=Compliaat|at=2026-12-21T05:29:22.7610789Z
+tampered hash : 92e8017c7469183776f318ee3296b7ab4cd00adf749f4eb142567b09600c0e07
+
+
+verificationStatus : Mismatch
+anchoredHash       : e54ebbe7a478ef9c034abc5ecd1ac75a7ecc57a3a7d5e81e63b9693c2be9ac9a
+currentHash        : 92e8017c7469183776f318ee3296b7ab4cd00adf749f4eb142567b09600c0e07
+explanation        : The current off-chain record does not match the anchored record version.
+
+
+
+
+=== 6. Try to overwrite the anchored record with the tampered hash -> expect rejection ===
+
+
+auditRecordId : 54133407-1a86-4294-a069-397488d01be9
+recordHash    : 92e8017c7469183776f318ee3296b7ab4cd00adf749f4eb142567b09600c0e07
+anchorStatus  : Failed
+errorMessage  : Tamper protection: audit record ID was previously anchored with a different hash.
+
+
+
+
+=== 7. Re-send the ORIGINAL anchor -> expect idempotent success (outbox retries are safe) ===
+
+
+anchorStatus         : Anchored
+transactionReference : 0x6c01d578fc2eeb587e406f313c0837c4fd1bb809c0a20c2b932e11a3850cab84
+
+
+
+
+=== 8. A record that was never anchored -> expect NotAnchored (never 'verified') ===
+
+
+verificationStatus : NotAnchored
+explanation        : This governance record has not been anchored onto the blockchain ledger.
+
+
+
+
+=== 9. Optional: look the transaction up on the Besu node (uses the RPC node on port 8545) ===
+
+
+hash        : 0x6c01d578fc2eeb587e406f313c0837c4fd1bb809c0a20c2b932e11a3850cab84
+blockNumber : 0x114e
+from        : 0xfe3b557e8fb62b89f4916b721be55ceb828dbd73
+to          : 0x<registry-contract-address-withheld>
+
+
+
+
+Failure demo (do by hand): stop the Besu network, then run step 3 again.
+Expected: anchorStatus Unavailable. The system must never show a record as verified when the ledger cannot confirm it.
+Done.
+

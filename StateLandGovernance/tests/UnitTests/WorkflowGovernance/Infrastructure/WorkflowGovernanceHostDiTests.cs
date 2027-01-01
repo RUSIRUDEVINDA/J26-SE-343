@@ -94,6 +94,8 @@ public sealed class WorkflowGovernanceHostDiTests
             && configuration.GetValue<bool>("WorkflowGovernance:OcrDemo:Enabled", false);
 
         // 2. Supply durable repository placeholders that production provides (Batch 4B)
+        services.AddScoped<ICorrectionRepository>(_ => null!);
+        services.AddScoped<ICorrectionSubmissionTransaction>(_ => null!);
         services.AddScoped<ILeaseCaseRepository>(_ => null!);
         services.AddScoped<IWorkflowGovernanceUnitOfWork>(_ => null!);
         services.AddScoped<IGovernedDocumentRepository>(_ => null!);
@@ -310,6 +312,7 @@ public sealed class WorkflowGovernanceHostDiTests
         services.AddSingleton<IRegulatoryComplianceEngine, RegulatoryComplianceEngine>();
         services.AddSingleton<IRegulatoryRuleProvider, InMemoryRegulatoryRuleProvider>();
         services.AddGovernanceIntelligenceInfrastructure(configuration, environment);
+        AddHostPresentationHandlers(services);
         services.AddSingleton<IGovernanceAuditCaseHistoryReader, StubAuditCaseHistoryReader>();
         services.AddTransient<EvaluateComplianceCommandHandler>();
 
@@ -348,6 +351,7 @@ public sealed class WorkflowGovernanceHostDiTests
         services.AddSingleton<IRegulatoryComplianceEngine, RegulatoryComplianceEngine>();
         services.AddSingleton<IRegulatoryRuleProvider, InMemoryRegulatoryRuleProvider>();
         services.AddGovernanceIntelligenceInfrastructure(configuration, environment);
+        AddHostPresentationHandlers(services);
 
         // Build with strict validation (ValidateScopes = true, ValidateOnBuild = true) exactly like Api in Development
         using var provider = services.BuildServiceProvider(new ServiceProviderOptions
@@ -363,6 +367,20 @@ public sealed class WorkflowGovernanceHostDiTests
         Assert.NotNull(handler);
         Assert.NotNull(reader);
         Assert.IsType<StateLandGovernance.GovernanceIntelligence.Infrastructure.Repositories.PostgresGovernanceAuditRepository>(reader);
+    }
+
+    /// <summary>
+    /// What AddEarlyGovernanceScreening and AddGovernanceConflictDetection add in the real host. The host may also
+    /// pick up a repository .env (EnvFileLoader), which switches the module to Postgres mode, so both composition
+    /// tests register these to stay valid whichever mode the process ends up in.
+    /// </summary>
+    private static void AddHostPresentationHandlers(IServiceCollection services)
+    {
+        services.AddSingleton<StateLandGovernance.GovernanceIntelligence.Domain.Services.IEarlyGovernanceScreeningEngine, StateLandGovernance.GovernanceIntelligence.Domain.Services.EarlyGovernanceScreeningEngine>();
+        services.AddTransient<StateLandGovernance.GovernanceIntelligence.Application.Commands.ScreenEarlyGovernanceCommandHandler>();
+        services.AddSingleton<StateLandGovernance.GovernanceIntelligence.Application.Interfaces.IEarlyGovernanceReferralPolicy, StateLandGovernance.GovernanceIntelligence.Application.Interfaces.UnconfiguredEarlyGovernanceReferralPolicy>();
+        services.AddSingleton<StateLandGovernance.GovernanceIntelligence.Domain.Services.IGovernanceConflictEngine, StateLandGovernance.GovernanceIntelligence.Domain.Services.GovernanceConflictEngine>();
+        services.AddTransient<StateLandGovernance.GovernanceIntelligence.Application.Commands.DetectConflictsCommandHandler>();
     }
 
     private sealed class CustomTestGovernedDocumentRepository : IGovernedDocumentRepository
@@ -405,6 +423,10 @@ public sealed class WorkflowGovernanceHostDiTests
 
     private sealed class StubAuditCaseHistoryReader : StateLandGovernance.GovernanceIntelligence.Application.Interfaces.IGovernanceAuditCaseHistoryReader
     {
+        public Task<string?> GetCaseIdByAuditRecordIdAsync(
+            Guid auditRecordId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<string?>(null);
+
         public Task<IReadOnlyList<StateLandGovernance.GovernanceIntelligence.Application.DTOs.GovernanceAuditCaseHistoryDto>> GetByCaseIdAsync(
             string caseId, int limit, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<StateLandGovernance.GovernanceIntelligence.Application.DTOs.GovernanceAuditCaseHistoryDto>>(

@@ -43,6 +43,7 @@ public sealed class OrchestrateGovernanceScreeningCommandHandler
     private readonly IEarlyGovernanceScreeningStore? _earlyScreeningStore;
     private readonly IConsolidatedGovernanceScreeningStore _consolidatedStore;
     private readonly TimeProvider _timeProvider;
+    private readonly IApprovedScreeningPolicySource? _approvedPolicy;
 
     public OrchestrateGovernanceScreeningCommandHandler(
         IRegulatoryComplianceEngine complianceEngine,
@@ -53,7 +54,8 @@ public sealed class OrchestrateGovernanceScreeningCommandHandler
         IConsolidatedGovernanceScreeningStore consolidatedStore,
         IEarlyGovernanceScreeningStore? earlyScreeningStore = null,
         TimeProvider? timeProvider = null,
-        IComplianceRuleCatalogue? ruleCatalogue = null)
+        IComplianceRuleCatalogue? ruleCatalogue = null,
+        IApprovedScreeningPolicySource? approvedPolicy = null)
     {
         _complianceEngine = complianceEngine ?? throw new ArgumentNullException(nameof(complianceEngine));
         _ruleProvider = ruleProvider ?? throw new ArgumentNullException(nameof(ruleProvider));
@@ -63,6 +65,7 @@ public sealed class OrchestrateGovernanceScreeningCommandHandler
         _earlyScreeningStore = earlyScreeningStore;
         _consolidatedStore = consolidatedStore ?? throw new ArgumentNullException(nameof(consolidatedStore));
         _ruleCatalogue = ruleCatalogue;
+        _approvedPolicy = approvedPolicy;
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
@@ -74,6 +77,17 @@ public sealed class OrchestrateGovernanceScreeningCommandHandler
         var input = command.Input ?? throw new ArgumentException("Input cannot be null.", nameof(command));
 
         ValidateInput(input);
+        ApprovedScreeningPolicy? effectivePolicy = null;
+        if (input.FullInputFingerprint != null || input.EffectivePolicyVersion != null || input.EvidenceVersion != null)
+        {
+            if (input.FullInputFingerprint is not { Length: 64 } || input.FullInputFingerprint.Any(c => !Uri.IsHexDigit(c)) ||
+                string.IsNullOrWhiteSpace(input.EvidenceVersion))
+                throw new ArgumentException("Full input fingerprint and evidence version are required.");
+            effectivePolicy = await ReadEffectivePolicyAsync(cancellationToken)
+                ?? throw new InvalidOperationException("Approved screening policy is not configured.");
+            if (input.EffectivePolicyVersion != effectivePolicy.Version)
+                throw new InvalidOperationException("Effective screening policy version changed; refresh inputs.");
+        }
 
         // 1. Compute deterministic input snapshot hash
         var snapshotSha256 = ComputeSnapshotHash(input);
@@ -87,7 +101,8 @@ public sealed class OrchestrateGovernanceScreeningCommandHandler
 
         if (existing is not null)
         {
-            return existing;
+            // Same snapshot: return the stored assessment and mark it as reused (it is not re-evaluated or re-saved).
+            return existing with { WasReused = true };
         }
 
         var evaluatedAtUtc = _timeProvider.GetUtcNow();
@@ -99,7 +114,7 @@ public sealed class OrchestrateGovernanceScreeningCommandHandler
         var (regulatoryResult, regulatorySection, regulatoryFindings) = await ExecuteRegulatoryComplianceAsync(
             input,
             evaluatedAtUtc.UtcDateTime,
-            cancellationToken);
+            cancellationToken, effectivePolicy);
 
         // 4. Sub-Engine 2: Conflict Detection Check
         var (conflictResult, conflictSection, conflictFindings) = await ExecuteConflictDetectionAsync(
@@ -117,6 +132,10 @@ public sealed class OrchestrateGovernanceScreeningCommandHandler
         // 6. Consolidated Synthesis & Recommendation
         var consolidatedFindings = new List<ConsolidatedFindingDto>();
         consolidatedFindings.AddRange(regulatoryFindings);
+        // Lease checks sit beside the approved catalogue; they are advisory and never block.
+        var leaseFindings = effectivePolicy == null ? Array.Empty<ConsolidatedFindingDto>()
+            : StateLandLeaseRules.Evaluate(input.LeaseFacts, input.ExtentHectares, input.LeaseDurationYears);
+        consolidatedFindings.AddRange(leaseFindings);
         consolidatedFindings.AddRange(conflictFindings);
         consolidatedFindings.AddRange(earlyFindings);
 
@@ -130,6 +149,16 @@ public sealed class OrchestrateGovernanceScreeningCommandHandler
         }
 
         var overallStatus = DetermineOverallStatus(regulatorySection.Status, conflictSection.Status, earlySection.Status, regulatoryResult);
+        if (effectivePolicy != null)
+        {
+            if (consolidatedFindings.Any(f => f.IsBlocking)) overallStatus = "Blocked";
+            else if (regulatoryResult.Status == ComplianceStatus.InsufficientInformation ||
+                regulatoryResult.Findings.Any(f => f.Status == RuleResultStatus.InsufficientInformation) ||
+                leaseFindings.Any(f => f.Status == StateLandLeaseRules.Insufficient) ||
+                string.Equals(earlySection.Status, "InsufficientInformation", StringComparison.OrdinalIgnoreCase)) overallStatus = "InsufficientInformation";
+            else if (leaseFindings.Any(f => f.Status == StateLandLeaseRules.RequiresReview) && overallStatus != "Blocked")
+                overallStatus = "RecommendedWithConditions";
+        }
         var officerRecommendation = GenerateOfficerRecommendation(overallStatus, requiredConditions, earlySection.ReferralRecommended);
 
         var deterministicEvaluationId = ComputeDeterministicEvaluationId(assessmentId, input.CaseId, overallStatus, snapshotSha256);
@@ -151,18 +180,28 @@ public sealed class OrchestrateGovernanceScreeningCommandHandler
             ConflictCheck: conflictSection,
             EarlyGovernanceCheck: earlySection,
             Provenance: new ScreeningProvenanceMetadataDto(
-                EngineVersion: "C4-Engine-v2.5",
-                RegulatoryCatalogueSource: _ruleCatalogue != null ? "PostgreSQL Catalogue" : "InMemory Fallback",
-                RuleSetVersion: "1.0.0",
-                IsDevelopmentFixture: input.CaseId.StartsWith("LLA-2025-", StringComparison.OrdinalIgnoreCase),
-                FixtureLabel: input.CaseId.StartsWith("LLA-2025-", StringComparison.OrdinalIgnoreCase) ? "C4 Development Prototype Fixture" : "Production Handoff"
-            )
+                EngineVersion: "C4-Engine-v2.5.1",
+                RegulatoryCatalogueSource: effectivePolicy?.SourceReference ?? "Legacy regulatory provider (not the catalogue)",
+                RuleSetVersion: effectivePolicy?.Version ?? "Legacy-unversioned",
+                IsDevelopmentFixture: input.IsDevelopmentSpatialMock || input.CaseId.StartsWith("LLA-2025-", StringComparison.OrdinalIgnoreCase),
+                FixtureLabel: input.IsDevelopmentSpatialMock ? "Development mock spatial evidence; no real parcel clearance" :
+                    input.CaseId.StartsWith("LLA-2025-", StringComparison.OrdinalIgnoreCase) ? "C4 Development Prototype Fixture" : "Verified input screening; not application approval"
+            ), FullInputFingerprint: input.FullInputFingerprint, EffectivePolicyVersion: input.EffectivePolicyVersion, EvidenceVersion: input.EvidenceVersion
         );
 
         // 7. Persist consolidated screening snapshot
+        if (effectivePolicy != null && (await ReadEffectivePolicyAsync(cancellationToken))?.Version != effectivePolicy.Version)
+            throw new InvalidOperationException("Screening policy changed during execution; result was not persisted as current.");
         await _consolidatedStore.SaveAsync(consolidatedResult, cancellationToken);
 
         return consolidatedResult;
+    }
+
+    public async Task<ApprovedScreeningPolicy?> ReadEffectivePolicyAsync(CancellationToken ct)
+    {
+        var policy = _approvedPolicy == null ? null : await _approvedPolicy.ReadAsync(_timeProvider.GetUtcNow().UtcDateTime, ct);
+        if (policy == null || policy.Rules.Count == 0 || string.IsNullOrWhiteSpace(policy.Version) || string.IsNullOrWhiteSpace(policy.SourceReference)) return null;
+        return policy;
     }
 
     private static void ValidateInput(GovernanceScreeningCaseInputDto input)
@@ -180,16 +219,31 @@ public sealed class OrchestrateGovernanceScreeningCommandHandler
         ExecuteRegulatoryComplianceAsync(
             GovernanceScreeningCaseInputDto input,
             DateTime evaluationTimestamp,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken, ApprovedScreeningPolicy? effectivePolicy = null)
     {
-        var rules = (await _ruleProvider.GetActiveRulesAsync(cancellationToken)).ToList();
+        var rules = effectivePolicy == null ? (await _ruleProvider.GetActiveRulesAsync(cancellationToken)).ToList() : new List<RegulatoryRule>();
         var legacyInput = new LeaseEvaluationInput(
             input.LeaseDurationYears,
             input.ProposedUse,
             input.InvestmentAmount,
             input.ZoningArea ?? string.Empty);
 
-        var result = _complianceEngine.Evaluate(legacyInput, rules, evaluationTimestamp);
+        if (input.DevelopmentRegulatoryInput != null &&
+            (!input.IsDevelopmentSpatialMock || effectivePolicy?.Version.StartsWith("DEV-CATALOGUE:", StringComparison.Ordinal) != true ||
+             input.DevelopmentRegulatoryInput.ProposalId != input.CaseId ||
+             string.IsNullOrWhiteSpace(input.DevelopmentRegulatoryInputVersion) || string.IsNullOrWhiteSpace(input.DevelopmentRegulatorySourceReference)))
+            throw new InvalidOperationException("Structured demonstration inputs require the bound Development catalogue policy and labelled provenance.");
+        var result = effectivePolicy == null ? _complianceEngine.Evaluate(legacyInput, rules, evaluationTimestamp)
+            : _complianceEngine.EvaluateNpd(input.DevelopmentRegulatoryInput != null
+                ? StateLandGovernance.GovernanceIntelligence.Application.DTOs.ProposalComplianceInputMapper.Map(input.DevelopmentRegulatoryInput, strictDemonstrationInput:true)
+                : new ProposalComplianceInput(input.CaseId,
+                Location: new(input.Province, input.District, input.DivisionalSecretariat, input.SpatialEvidence?.GramaNiladhariDivision, input.LocationDescription),
+                LandRequirement: new(RequiresLand: true, ExtentHectares: input.ExtentHectares,
+                    LandType: input.LandType, AllocationDetails: input.AllocationDetails),
+                PolicyAlignment: input.PolicyAlignmentExplanation is null ? null : new(null, input.PolicyAlignmentExplanation),
+                Budget: new(SubmittedProjectBudget: input.InvestmentAmount, CostComponents: null),
+                EvidenceReferences: input.DocumentReferences?.Select(d => new EvidenceReferenceInput(d.DocumentType, d.StorageReference, EvidenceStatus.Provided)).ToList()),
+                effectivePolicy.Rules, evaluationTimestamp);
 
         // Persist compliance evaluation with audit record
         var auditRecord = GovernanceAuditRecord.Create(
@@ -212,7 +266,7 @@ public sealed class OrchestrateGovernanceScreeningCommandHandler
 
         var section = new RegulatoryComplianceSectionDto(
             Status: result.Status.ToString(),
-            EvaluatedRulesCount: rules.Count,
+            EvaluatedRulesCount: effectivePolicy == null ? rules.Count : result.Findings.Count,
             ViolationsCount: violations.Count,
             ConditionsCount: conditions.Count,
             Violations: violations,
@@ -220,7 +274,11 @@ public sealed class OrchestrateGovernanceScreeningCommandHandler
         );
 
         var findings = new List<ConsolidatedFindingDto>();
-        foreach (var v in result.Violations ?? Array.Empty<Violation>())
+        if (effectivePolicy != null)
+            findings.AddRange(result.Findings.Select(f => new ConsolidatedFindingDto("Regulatory", f.RuleCode, f.Status.ToString(),
+                f.ObservedValueSummary, f.IsBlocking, f.RequiresHumanReview, f.ExpectedRequirement,
+                $"{f.SourceReference?.SourceAuthority}/{f.SourceReference?.SourceDocument}/{f.SourceReference?.SourceSection}")));
+        foreach (var v in effectivePolicy == null ? result.Violations ?? Array.Empty<Violation>() : Array.Empty<Violation>())
         {
             findings.Add(new ConsolidatedFindingDto(
                 Dimension: "Regulatory",
@@ -230,11 +288,11 @@ public sealed class OrchestrateGovernanceScreeningCommandHandler
                 IsBlocking: true,
                 RequiresHumanReview: true,
                 EvidenceReference: null,
-                SourceAuthorityOrRule: "State Lands Regulatory Policy"
+                SourceAuthorityOrRule: "Legacy research regulatory provider"
             ));
         }
 
-        foreach (var c in result.Conditions ?? Array.Empty<ComplianceCondition>())
+        foreach (var c in effectivePolicy == null ? result.Conditions ?? Array.Empty<ComplianceCondition>() : Array.Empty<ComplianceCondition>())
         {
             findings.Add(new ConsolidatedFindingDto(
                 Dimension: "Regulatory",
@@ -244,7 +302,7 @@ public sealed class OrchestrateGovernanceScreeningCommandHandler
                 IsBlocking: false,
                 RequiresHumanReview: true,
                 EvidenceReference: null,
-                SourceAuthorityOrRule: "State Lands Regulatory Policy"
+                SourceAuthorityOrRule: "Legacy research regulatory provider"
             ));
         }
 
@@ -307,32 +365,8 @@ public sealed class OrchestrateGovernanceScreeningCommandHandler
             }
         }
 
-        // Add concurrent applications
-        if (input.ConcurrentApplications != null)
-        {
-            foreach (var conc in input.ConcurrentApplications)
-            {
-                snapshots.Add(new GovernanceDecisionSnapshot(
-                    decisionId: $"CONC-{conc.ConcurrentCaseId}",
-                    subjectId: input.ParcelId,
-                    institutionName: "Divisional Secretariat",
-                    authorityLevel: "Local",
-                    decisionType: "Approval",
-                    proposedUse: conc.ProposedUse,
-                    effectiveFrom: conc.SubmittedAtUtc.UtcDateTime,
-                    effectiveTo: conc.SubmittedAtUtc.UtcDateTime.AddYears(10),
-                    regulatoryReference: "Crown Lands Ordinance",
-                    incompatibleRegulatoryReferences: null,
-                    mandateKey: "StateLandLeasing",
-                    mandateMode: "Exclusive",
-                    landUseCode: conc.ProposedUse,
-                    incompatibleLandUseCodes: null,
-                    applicantId: conc.ApplicantName,
-                    parcelGeometry: null,
-                    recordStatus: conc.WorkflowStatus
-                ));
-            }
-        }
+        // Pending applications are deliberately not compared here: an application is not an approval, so it cannot be a
+        // duplicate allocation. They are reported by the "Concurrent Applications" and MultipleClaimants findings.
 
         var conflicts = _conflictEngine.DetectConflicts(snapshots, evaluationTimestamp);
 
@@ -346,12 +380,17 @@ public sealed class OrchestrateGovernanceScreeningCommandHandler
                     : "Medium";
         }
 
+        // The existing explicit parcel-overlap finding belongs in this section too; a clear
+        // decision-context comparison cannot cancel a source-backed overlap flag.
+        var explicitParcelOverlap = input.SpatialEvidence?.HasOverlappingParcels == true;
+        if (explicitParcelOverlap && highestSeverity != "Critical") highestSeverity = "High";
+        var totalConflictCount = conflicts.Count + (explicitParcelOverlap ? 1 : 0);
         // Persist conflict evaluation
         var auditRecord = GovernanceAuditRecord.Create(
             EngineType.GovernanceConflict,
             "InitialGovernanceScreening.Conflict",
-            highestSeverity == "Critical" || highestSeverity == "High" ? "ConflictDetected" : "Clear",
-            $"Conflict check evaluated {snapshots.Count} decision contexts with {conflicts.Count} conflicts.",
+            totalConflictCount > 0 ? "ConflictDetected" : "Clear",
+            $"Conflict check evaluated {snapshots.Count} decision contexts with {conflicts.Count} engine conflicts; explicit parcel overlap: {explicitParcelOverlap}.",
             evaluationTimestamp);
 
         await _evaluationStore.StoreConflictEvaluationAsync(
@@ -362,11 +401,12 @@ public sealed class OrchestrateGovernanceScreeningCommandHandler
             cancellationToken);
 
         var conflictSummaries = conflicts.Select(c => $"{c.ConflictType} ({c.Severity}): {c.Explanation}").ToList();
+        if (explicitParcelOverlap) conflictSummaries.Add("Parcel Overlap (High): " + input.SpatialEvidence!.OverlapDetails);
 
         var section = new ConflictDetectionSectionDto(
-            Status: conflicts.Count == 0 ? "Clear" : "ConflictDetected",
+            Status: totalConflictCount == 0 ? "Clear" : "ConflictDetected",
             HighestSeverity: highestSeverity,
-            ConflictsCount: conflicts.Count,
+            ConflictsCount: totalConflictCount,
             DetectedConflictSummaries: conflictSummaries
         );
 
@@ -416,23 +456,27 @@ public sealed class OrchestrateGovernanceScreeningCommandHandler
         findings.Add(new ConsolidatedFindingDto(
             Dimension: "Conflict",
             ItemName: "Applicant Eligibility",
-            Status: "Clear",
-            Details: "Applicant identity and business registration are eligible for review.",
+            Status: "InsufficientInformation",
+            Details: "Applicant eligibility is not assessed by this screening and no eligibility evidence was supplied. The officer confirms it separately.",
             IsBlocking: false,
             RequiresHumanReview: false,
             EvidenceReference: input.ApplicantName,
             SourceAuthorityOrRule: "Land Commissioner General Eligibility Guidelines"
         ));
 
+        // Allocation route. Extent alone does not decide whether competitive bidding applies:
+        // standard leases follow the State Land Regulation 21(2) application and Gazette-notice route
+        // (no tender or extent threshold appears in those notices), while competitive bidding is directed
+        // case by case by Cabinet for State-agency land. The route is not captured by this screening.
         findings.Add(new ConsolidatedFindingDto(
             Dimension: "Conflict",
-            ItemName: "Tender Competition",
-            Status: input.ExtentHectares > 10.0m ? "RequiresReview" : "Clear",
-            Details: input.ExtentHectares > 10.0m ? "Extent exceeds 10 hectares; competitive public tender inquiry recommended." : "Within direct allocation discretionary extent.",
+            ItemName: "Allocation Route",
+            Status: "InsufficientInformation",
+            Details: "The allocation route (Regulation 21(2) application or Cabinet-directed competitive bidding) is not recorded in this screening and is not inferred from extent. The Land Commissioner's office confirms it.",
             IsBlocking: false,
-            RequiresHumanReview: input.ExtentHectares > 10.0m,
+            RequiresHumanReview: false,
             EvidenceReference: $"{input.ExtentHectares} ha",
-            SourceAuthorityOrRule: "State Land Allocation Competitive Policy"
+            SourceAuthorityOrRule: "State Land Regulation 21(2) Gazette notices; Cabinet decisions on competitive bidding for State land"
         ));
 
         return (conflicts, section, findings);
@@ -445,59 +489,38 @@ public sealed class OrchestrateGovernanceScreeningCommandHandler
             DateTimeOffset evaluationTimestamp,
             CancellationToken cancellationToken)
     {
+        // A flag is evidence only when it was actually supplied. null means "not checked" and is recorded as
+        // Unverified, so missing evidence can never be read as "verified absent".
+        // The reference for a recorded flag is the verified-fact snapshot it came from, not an invented search label.
+        var snapshotReference = $"VERIFIED-FACT-SNAPSHOT:{input.VerifiedFactSnapshotId:D}";
+        // Point at the evidence actually supplied; never invent a court, inspection or objection record number.
+        var evidenceSourceReference = input.EvidenceVersion is null ? snapshotReference : $"GOVERNANCE-EVIDENCE:{input.EvidenceVersion}";
+        EarlyGovernanceIndicatorRecord FlagIndicator(
+            EarlyGovernanceIndicatorType type, bool? flag, string presentReference, DateTimeOffset recordedAt) =>
+            new(
+                type,
+                flag is null ? EarlyGovernanceEvidenceState.Unverified
+                    : flag.Value ? EarlyGovernanceEvidenceState.VerifiedPresent : EarlyGovernanceEvidenceState.VerifiedAbsent,
+                flag is null ? null : flag.Value ? presentReference : snapshotReference,
+                recordedAt);
+
         var domainIndicators = new List<EarlyGovernanceIndicatorRecord>
         {
-            // 1. Legal dispute
-            new(
-                EarlyGovernanceIndicatorType.LegalDispute,
-                input.VerifiedLegalDisputeFlag ? EarlyGovernanceEvidenceState.VerifiedPresent : EarlyGovernanceEvidenceState.VerifiedAbsent,
-                input.VerifiedLegalDisputeFlag ? "COURT-REF-DISPUTE" : "COURT-SEARCH-CLEAR",
-                evaluationTimestamp
-            ),
-            // 2. Unauthorized occupation
-            new(
-                EarlyGovernanceIndicatorType.UnauthorizedOccupation,
-                input.UnauthorizedOccupationFlag ? EarlyGovernanceEvidenceState.VerifiedPresent : EarlyGovernanceEvidenceState.VerifiedAbsent,
-                input.UnauthorizedOccupationFlag ? "FIELD-INSPECTION-OCCUPATION" : "FIELD-INSPECTION-CLEAR",
-                evaluationTimestamp
-            ),
-            // 3. Unauthorized construction
-            new(
-                EarlyGovernanceIndicatorType.UnauthorizedConstruction,
-                EarlyGovernanceEvidenceState.VerifiedAbsent,
-                "PHYSICAL-SURVEY-CLEAR",
-                evaluationTimestamp
-            ),
-            // 4. Family / inheritance claims
-            new(
-                EarlyGovernanceIndicatorType.FamilyOrInheritanceClaim,
-                input.FamilyOrInheritanceClaimFlag ? EarlyGovernanceEvidenceState.VerifiedPresent : EarlyGovernanceEvidenceState.VerifiedAbsent,
-                input.FamilyOrInheritanceClaimFlag ? "LAND-SETTLEMENT-CLAIM" : "TITLE-SEARCH-CLEAR",
-                evaluationTimestamp
-            ),
-            // 5. Multiple claimants
+            FlagIndicator(EarlyGovernanceIndicatorType.LegalDispute, input.VerifiedLegalDisputeFlag, evidenceSourceReference, evaluationTimestamp),
+            FlagIndicator(EarlyGovernanceIndicatorType.UnauthorizedOccupation, input.UnauthorizedOccupationFlag, evidenceSourceReference, evaluationTimestamp),
+            FlagIndicator(EarlyGovernanceIndicatorType.UnauthorizedConstruction, input.UnauthorizedConstructionFlag, evidenceSourceReference, evaluationTimestamp),
+            FlagIndicator(EarlyGovernanceIndicatorType.FamilyOrInheritanceClaim, input.FamilyOrInheritanceClaimFlag, evidenceSourceReference, evaluationTimestamp),
+            // Multiple claimants: an empty list is a recorded "none"; a missing list is "not checked".
             new(
                 EarlyGovernanceIndicatorType.MultipleClaimants,
-                (input.ConcurrentApplications != null && input.ConcurrentApplications.Count > 0)
-                    ? EarlyGovernanceEvidenceState.VerifiedPresent
+                input.ConcurrentApplications is null ? EarlyGovernanceEvidenceState.Unverified
+                    : input.ConcurrentApplications.Count > 0 ? EarlyGovernanceEvidenceState.VerifiedPresent
                     : EarlyGovernanceEvidenceState.VerifiedAbsent,
-                input.ConcurrentApplications?.FirstOrDefault()?.ConcurrentCaseId ?? "CLAIMANT-REGISTRY-CLEAR",
-                evaluationTimestamp
-            ),
-            // 6. Unresolved objection
-            new(
-                EarlyGovernanceIndicatorType.UnresolvedObjection,
-                input.ObjectionReceivedFlag ? EarlyGovernanceEvidenceState.VerifiedPresent : EarlyGovernanceEvidenceState.VerifiedAbsent,
-                input.ObjectionReceivedFlag ? "DS-OBJECTION-RECORD" : "PUBLIC-NOTICE-CLEAR",
-                evaluationTimestamp
-            ),
-            // 7. Previous illegal land activity
-            new(
-                EarlyGovernanceIndicatorType.PreviousIllegalLandActivity,
-                input.DocumentedPriorActivityFlag ? EarlyGovernanceEvidenceState.VerifiedPresent : EarlyGovernanceEvidenceState.VerifiedAbsent,
-                input.DocumentedPriorActivityFlag ? "PRIOR-ACTIVITY-RECORD" : "LAND-LEDGER-CLEAR",
-                evaluationTimestamp
-            )
+                input.ConcurrentApplications is null ? null
+                    : input.ConcurrentApplications.FirstOrDefault()?.ConcurrentCaseId ?? snapshotReference,
+                evaluationTimestamp),
+            FlagIndicator(EarlyGovernanceIndicatorType.UnresolvedObjection, input.ObjectionReceivedFlag, evidenceSourceReference, evaluationTimestamp),
+            FlagIndicator(EarlyGovernanceIndicatorType.PreviousIllegalLandActivity, input.DocumentedPriorActivityFlag, evidenceSourceReference, evaluationTimestamp)
         };
 
         var screeningInput = new EarlyGovernanceScreeningInput(input.CaseId, input.ProposalVersion, domainIndicators);
@@ -526,7 +549,8 @@ public sealed class OrchestrateGovernanceScreeningCommandHandler
         bool recommendReferral = domainResult.OverallStatus == EarlyGovernanceScreeningStatus.ReviewRequired;
         string? referralReason = recommendReferral ? "Early governance indicators flagged verified concerns requiring administrative review." : null;
 
-        var workflowRunId = Guid.NewGuid();
+        // Component 3 matches a referral to its case by this id; a random one only identifies the assessment run.
+        var workflowRunId = input.WorkflowRunId is { } executionId && executionId != Guid.Empty ? executionId : Guid.NewGuid();
         EarlyGovernanceReferralIntentDto? referralIntent = null;
         if (recommendReferral)
         {
@@ -565,7 +589,8 @@ public sealed class OrchestrateGovernanceScreeningCommandHandler
             Status: resultDto.OverallStatus,
             IndicatorsCount: domainIndicators.Count,
             ReferralRecommended: recommendReferral,
-            ReferralReason: referralReason
+            ReferralReason: referralReason,
+            Indicators: indicatorDtos
         );
 
         var findings = new List<ConsolidatedFindingDto>();
@@ -660,27 +685,9 @@ public sealed class OrchestrateGovernanceScreeningCommandHandler
 
     public static string ComputeSnapshotHash(GovernanceScreeningCaseInputDto input)
     {
-        var sb = new StringBuilder();
-        sb.Append(input.CaseId).Append('|')
-          .Append(input.ProposalVersion).Append('|')
-          .Append(input.VerifiedFactSnapshotId).Append('|')
-          .Append(input.ParcelId).Append('|')
-          .Append(input.ApplicantName).Append('|')
-          .Append(input.ProposedUse).Append('|')
-          .Append(input.ExtentHectares.ToString("F4")).Append('|')
-          .Append(input.LeaseDurationYears).Append('|')
-          .Append(input.InvestmentAmount.ToString("F2")).Append('|')
-          .Append(input.District).Append('|')
-          .Append(input.Province).Append('|')
-          .Append(input.VerifiedLegalDisputeFlag).Append('|')
-          .Append(input.UnauthorizedOccupationFlag).Append('|')
-          .Append(input.ObjectionReceivedFlag).Append('|')
-          .Append(input.FamilyOrInheritanceClaimFlag).Append('|')
-          .Append(input.DocumentedPriorActivityFlag).Append('|')
-          .Append(input.ContemporaneousComplaints?.Count ?? 0);
-
-        var bytes = Encoding.UTF8.GetBytes(sb.ToString());
-        return Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+        // Complete received contract, including content (not counts) and separately named provenance versions.
+        var canonical = JsonSerializer.Serialize(input, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();
     }
 
     private static string ComputeDeterministicEvaluationId(Guid assessmentId, string caseId, string status, string snapshotSha256)

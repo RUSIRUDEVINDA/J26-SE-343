@@ -82,7 +82,7 @@ public static class PiiMasker
             AverageMonthlyIncomeLkr = input.AverageMonthlyIncomeLkr > 0m ? "[Provided]" : "[Missing]",
             RequestedMonthlyLeasePaymentLkr = input.RequestedMonthlyLeasePaymentLkr > 0m ? "[Provided]" : "[Missing]",
             MonthlyDebtObligationsLkr = "[Provided]",
-            CreditRiskGrade = input.CreditRiskGrade.ToString(),
+            CreditRiskGrade = input.CreditRiskGrade?.ToString() ?? "[Not included]",
             Status = "Processed"
         };
 

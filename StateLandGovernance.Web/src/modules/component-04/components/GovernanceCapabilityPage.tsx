@@ -37,7 +37,7 @@ import {
 import { WorkflowAnomalyJourney } from "./WorkflowAnomalyJourney";
 
 
-export type Capability = "complaints" | "anomalies" | "screening" | "timing" | "commissioner" | "decision-review" | "summary" | "verification" | "audit" | "risk" | "explain" | "consensus" | "conditions";
+export type Capability = "complaints" | "anomalies" | "screening" | "timing" | "commissioner" | "decision-review" | "summary" | "verification" | "audit" | "explain";
 const titles: Record<Capability, [string, string]> = {
   complaints: ["Complaint Intelligence", "Advisory machine predictions and individual assessment history."],
   anomalies: ["Post-Workflow Governance Anomaly Detection", "Statistical review of completed workflow traces, separate from legal and rule-based findings."],
@@ -48,10 +48,7 @@ const titles: Record<Capability, [string, string]> = {
   summary: ["Final Governance Summary", "Completed, pending and unavailable checks remain visible as separate outcomes."],
   verification: ["Verified Governance Record", "Record integrity and verification evidence from the shared trust service."],
   audit: ["Governance Audit History", "Audit records and their integrity evidence from the shared trust service."],
-  risk: ["Governance Risk Assessment", "Advisory governance risk evaluation from supplied evidence."],
   explain: ["Explainable Governance", "Plain-language explanations of supplied governance findings."],
-  consensus: ["Institutional Consensus", "Evaluate supplied institutional positions under the provided policy."],
-  conditions: ["Conditional Verification", "Evaluate supplied condition and evidence status."],
 };
 
 function ProposalPresetSelector({
@@ -100,12 +97,12 @@ export function GovernanceCapabilityPage({ capability }: { capability: Capabilit
     {capability === "summary" && <SummaryView key={`summary-${demo}`} demo={demo} />}
     {capability === "verification" && <VerificationView demo={demo} />}
     {capability === "audit" && <AuditView demo={demo} />}
-    {["risk", "explain", "consensus", "conditions"].includes(capability) && (
+    {capability === "explain" && (
       <section className={styles.card}>
         <h2>{titles[capability][0]}</h2>
         {demo
-          ? <Unavailable title="Live evaluation paused in demo mode">Switch to live mode to submit an evaluation. No fictional risk, explanation, consensus, or verification result is generated.</Unavailable>
-          : <StructuredEvaluation key={capability} capability={capability as "risk" | "explain" | "consensus" | "conditions"} />}
+          ? <Unavailable title="Live evaluation paused in demo mode">Switch to live mode to submit an evaluation. No fictional explanation result is generated.</Unavailable>
+          : <StructuredEvaluation key={capability} capability="explain" />}
       </section>
     )}
   </>;
@@ -279,6 +276,7 @@ function AnomalyView({ demo }: { demo: boolean }) {
 function ScreeningView({ demo }: { demo: boolean }) {
   const [presetKey, setPresetKey] = useState<ProposalPresetKey>("proposal-1");
   const [inputJson, setInputJson] = useState(() => getScreeningPresetJson("proposal-1"));
+  const [executionId, setExecutionId] = useState("");
   const [pending, setPending] = useState(false);
   const [result, setResult] = useState<EarlyScreeningResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -300,7 +298,7 @@ function ScreeningView({ demo }: { demo: boolean }) {
       const parsed = parseEarlyScreeningSeedInput(JSON.parse(inputJson));
       const res = await screenEarlyGovernance({
         assessmentId: crypto.randomUUID(),
-        workflowRunId: crypto.randomUUID(),
+        workflowRunId: executionId.trim() || crypto.randomUUID(),
         caseId: parsed.caseId,
         inputVersion: parsed.inputVersion,
         indicators: parsed.indicators
@@ -326,6 +324,12 @@ function ScreeningView({ demo }: { demo: boolean }) {
         <>
           <ProposalPresetSelector selected={presetKey} onSelect={selectPreset} disabled={pending} />
           <form onSubmit={handleScreen}>
+            <div className={styles.field}>
+              <label htmlFor="screening-execution-id">Workflow execution id (optional)</label>
+              <input id="screening-execution-id" value={executionId} disabled={pending} onChange={e => setExecutionId(e.target.value)}
+                pattern="\s*[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\s*" />
+              <p className={styles.muted}>Without it, a referral from this screening cannot be matched to a workflow case.</p>
+            </div>
             <div className={styles.field}>
               <label htmlFor="screening-input-json">Screening Evidence JSON</label>
               <textarea
@@ -635,7 +639,7 @@ function DecisionView({ demo }: { demo: boolean }) {
                   { label: "Workflow anomaly ML (v1)", status: visibleDossier.anomaly ? (visibleDossier.anomaly.flagged ? "Flagged for review" : "No statistical escalation") : "NotEligible" },
                   { label: "Lease approval timing", status: visibleDossier.timing ? timingLabel(visibleDossier.timing.timingState) : "Unavailable" },
                 ]
-              : ["Regulatory compliance", "Conflict detection", "Institutional verification", "Conditions", "Governance risk"].map(label => ({ label, status: "Unavailable" }))
+              : ["Regulatory compliance", "Conflict detection"].map(label => ({ label, status: "Unavailable" }))
           }
         />
       </section>
@@ -743,7 +747,7 @@ function SummaryView({ demo }: { demo: boolean }) {
                   { label: "Commissioner referral handoff", status: dossier.referral ? referralLabel(dossier.referral.deliveryState) : "NotRequired" },
                   { label: "Audit / Besu blockchain receipt", status: dossier.receipt ? `${dossier.receipt.anchorStatus} · ${dossier.receipt.verificationStatus} (Block ${dossier.receipt.blockNumber ?? "N/A"})` : "No audited core op" },
                 ]
-              : ["Regulatory compliance", "Conflict detection", "Early evidence screening", "Institutional consensus", "Conditional verification", "Workflow statistical anomaly"].map(label => ({ label, status: "Unavailable" }))
+              : ["Regulatory compliance", "Conflict detection", "Early evidence screening", "Workflow statistical anomaly"].map(label => ({ label, status: "Unavailable" }))
           }
         />
         <Button href="/component-04/cases" variant="secondary">Inspect individual assessments</Button>

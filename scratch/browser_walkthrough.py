@@ -79,20 +79,6 @@ def run_browser_walkthrough():
         print("  Conflict Detection evaluated successfully.")
         results["Conflict Detection"] = "PASS"
         
-        # 4. Governance Risk Assessment
-        print("\n--- 4. Testing Governance Risk Assessment ---")
-        page.goto("http://localhost:3000/component-04/risk", wait_until="networkidle")
-        page.wait_for_selector("input#risk-action-name")
-        page.fill("input#risk-action-name", "EvaluateRisk-UI-Test")
-        with open("Component4_Synthetic_Integration_Seeds/inputs/risk/SIM-C4-2026-005.json") as f:
-            risk_input = json.load(f)["input"]
-        page.fill("textarea#risk-input", json.dumps(risk_input))
-        page.click("button:has-text('Run governance risk evaluation')")
-        page.wait_for_selector("h3:has-text('Live risk assessment')")
-        page.screenshot(path=f"{evidence_dir}/04_risk_result.png")
-        print("  Risk Assessment evaluated successfully.")
-        results["Governance Risk"] = "PASS"
-        
         # 5. Explainable Governance
         print("\n--- 5. Testing Explainable Governance ---")
         page.goto("http://localhost:3000/component-04/explain", wait_until="networkidle")
@@ -106,34 +92,6 @@ def run_browser_walkthrough():
         page.screenshot(path=f"{evidence_dir}/05_explain_result.png")
         print("  Governance Explanation generated successfully.")
         results["Explainability"] = "PASS"
-        
-        # 6. Institutional Consensus Evaluation
-        print("\n--- 6. Testing Institutional Consensus Evaluation ---")
-        page.goto("http://localhost:3000/component-04/consensus", wait_until="networkidle")
-        page.wait_for_selector("input#consensus-action-name")
-        page.fill("input#consensus-action-name", "Consensus-UI-Test")
-        with open("Component4_Synthetic_Integration_Seeds/inputs/consensus/SIM-C4-2026-002.json") as f:
-            consensus_input = json.load(f)["input"]
-        page.fill("textarea#consensus-input", json.dumps(consensus_input))
-        page.click("button:has-text('Run institutional consensus evaluation')")
-        page.wait_for_selector("h3:has-text('Live consensus result')")
-        page.screenshot(path=f"{evidence_dir}/06_consensus_result.png")
-        print("  Institutional Consensus evaluated successfully.")
-        results["Institutional Consensus"] = "PASS"
-        
-        # 7. Conditional Verification
-        print("\n--- 7. Testing Conditional Verification ---")
-        page.goto("http://localhost:3000/component-04/conditions", wait_until="networkidle")
-        page.wait_for_selector("input#conditions-action-name")
-        page.fill("input#conditions-action-name", "Conditions-UI-Test")
-        with open("Component4_Synthetic_Integration_Seeds/inputs/conditions/SIM-C4-2026-001.json") as f:
-            conditions_input = json.load(f)["input"]
-        page.fill("textarea#conditions-input", json.dumps(conditions_input))
-        page.click("button:has-text('Run conditional verification')")
-        page.wait_for_selector("h3:has-text('Live conditional verification')")
-        page.screenshot(path=f"{evidence_dir}/07_conditions_result.png")
-        print("  Conditional Verification evaluated successfully.")
-        results["Conditional Verification"] = "PASS"
         
         # 8. Case Assessments Table & Dossier
         print("\n--- 8. Testing Case Assessments Table & Dossier ---")

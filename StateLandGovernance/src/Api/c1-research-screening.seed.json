@@ -1,0 +1,103 @@
+{
+  "label": "SEED DATA FOR DEVELOPMENT RESEARCH ONLY. Invented values for testing. Not a record of any real person, dispute, lease or restriction.",
+  "caseIds": [
+    "de4c0000-0000-4000-8000-000000000041"
+  ],
+  "scenarios": [
+    {
+      "name": "clean-parcel",
+      "parcelId": "a906a3e5-3813-fb60-62b1-352231c09bc0",
+      "verifiedLegalDisputeFlag": false,
+      "unauthorizedOccupationFlag": false,
+      "objectionReceivedFlag": false,
+      "familyOrInheritanceClaimFlag": false,
+      "documentedPriorActivityFlag": false,
+      "complaints": [],
+      "adjacentLeases": [],
+      "spatialConstraints": [],
+      "leaseFacts": {
+        "applicantType": "Individual",
+        "sriLankanCitizen": true,
+        "applicantAgeYears": 35,
+        "suppliedDocuments": [
+          "ApplicationLetter"
+        ],
+        "fiftyAcreAffidavitSupplied": true,
+        "secretaryRecommendationRecorded": false,
+        "applyingOnEncroachmentBasis": false
+      }
+    },
+    {
+      "name": "competing-requests",
+      "parcelId": "12630b66-e53c-f0c9-a594-1ffa1d177c38",
+      "verifiedLegalDisputeFlag": false,
+      "unauthorizedOccupationFlag": false,
+      "objectionReceivedFlag": false,
+      "familyOrInheritanceClaimFlag": false,
+      "documentedPriorActivityFlag": false,
+      "complaints": [],
+      "adjacentLeases": [],
+      "spatialConstraints": [],
+      "leaseFacts": {
+        "applicantType": "Individual",
+        "sriLankanCitizen": true,
+        "applicantAgeYears": 35,
+        "suppliedDocuments": [
+          "ApplicationLetter"
+        ],
+        "fiftyAcreAffidavitSupplied": true,
+        "secretaryRecommendationRecorded": true,
+        "applyingOnEncroachmentBasis": false
+      }
+    },
+    {
+      "name": "seeded-dispute",
+      "parcelId": "0efe3559-c7ce-fc8a-3879-9b5898a05fb8",
+      "verifiedLegalDisputeFlag": true,
+      "unauthorizedOccupationFlag": false,
+      "objectionReceivedFlag": true,
+      "familyOrInheritanceClaimFlag": false,
+      "documentedPriorActivityFlag": false,
+      "complaints": [
+        {
+          "complaintId": "SEED-COMPLAINT-001",
+          "category": "BoundaryDispute",
+          "summary": "SEED: invented boundary objection used to test dispute handling.",
+          "verificationStatus": "SeedOnly",
+          "receivedAtUtc": "2026-12-01T00:00:00+00:00"
+        }
+      ],
+      "adjacentLeases": [
+        {
+          "leaseReference": "SEED-LEASE-001",
+          "parcelCadastralNumber": "SEED-CADASTRAL",
+          "lesseeName": "SEED LESSEE",
+          "currentStatus": "Active",
+          "proximityDistanceMeters": 25
+        }
+      ],
+      "spatialConstraints": [
+        {
+          "constraintType": "WaterBodyBuffer",
+          "severity": "High",
+          "description": "SEED: invented reservation buffer used to test constraint handling.",
+          "affectedAreaPercentage": 10,
+          "isBufferZone": true,
+          "bufferDistanceMeters": 30
+        }
+      ],
+      "leaseFacts": {
+        "applicantType": "Individual",
+        "sriLankanCitizen": true,
+        "applicantAgeYears": 35,
+        "suppliedDocuments": [
+          "ApplicationLetter"
+        ],
+        "fiftyAcreAffidavitSupplied": null,
+        "secretaryRecommendationRecorded": false,
+        "applyingOnEncroachmentBasis": true,
+        "possessionSince": "1998-03-01"
+      }
+    }
+  ]
+}

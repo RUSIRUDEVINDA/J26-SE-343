@@ -16,10 +16,7 @@ export function GovernanceDashboard() {
   const engines: { label: string; key: string; href: string; evaluationAvailable: boolean }[] = [
     { label: "Regulatory compliance", key: "compliance", href: "/component-04/cases/compliance", evaluationAvailable: true },
     { label: "Conflict detection", key: "conflicts", href: "/component-04/cases/conflicts", evaluationAvailable: true },
-    { label: "Governance risk", key: "risk", href: "/component-04/risk", evaluationAvailable: true },
     { label: "Explainability", key: "explain", href: "/component-04/explain", evaluationAvailable: true },
-    { label: "Institutional consensus", key: "consensus", href: "/component-04/consensus", evaluationAvailable: true },
-    { label: "Conditional verification", key: "conditions", href: "/component-04/conditions", evaluationAvailable: true },
     { label: "Completed-workflow anomaly", key: "anomalies", href: "/component-04/anomalies", evaluationAvailable: true },
     { label: "Audit receipt", key: "audit", href: "/component-04/audit", evaluationAvailable: true },
     { label: "Blockchain verification", key: "verification", href: "/component-04/verification", evaluationAvailable: true },

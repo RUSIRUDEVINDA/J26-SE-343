@@ -43,6 +43,11 @@ def sha256(path: Path) -> str:
 
 @pytest.fixture(scope="module")
 def promoted_package(tmp_path_factory):
+    # The 200-record baseline is private and gitignored, so it is absent on machines that
+    # do not hold it. Promotion verification needs it; skip with a visible reason, never pass.
+    private_baseline = ML_ROOT / "data" / "state_land_governance_confirmed_200.csv"
+    if not private_baseline.exists():
+        pytest.skip("private baseline dataset not present on this machine; promotion checks not run")
     output = tmp_path_factory.mktemp("promotion-v2") / "v2"
     result = promote_v2.promote(output)
     assert result["status"] == "PASS"

@@ -124,6 +124,197 @@ namespace StateLandGovernance.WorkflowGovernance.Infrastructure.Persistence.Migr
                     b.ToTable("analysis_runs", "workflow_governance");
                 });
 
+            modelBuilder.Entity("StateLandGovernance.WorkflowGovernance.Infrastructure.Persistence.Entities.CaseAssignmentEntity", b =>
+                {
+                    b.Property<Guid>("CaseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.Property<string>("StateJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.HasKey("CaseId");
+
+                    b.ToTable("case_assignments", "workflow_governance");
+                });
+
+            modelBuilder.Entity("StateLandGovernance.WorkflowGovernance.Infrastructure.Persistence.Entities.CaseParcelLinkEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CaseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("case_id");
+
+                    b.Property<DateTime>("ConfirmedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("confirmed_at_utc");
+
+                    b.Property<Guid>("ConfirmedByActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("confirmed_by_actor_id");
+
+                    b.Property<Guid>("ParcelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("parcel_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("reason");
+
+                    b.Property<DateTime?>("RevokedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("revoked_at_utc");
+
+                    b.Property<Guid?>("RevokedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("revoked_by");
+
+                    b.Property<int>("RowVersion")
+                        .HasColumnType("integer")
+                        .HasColumnName("row_version");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("source");
+
+                    b.Property<Guid?>("SupersedesLinkId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("supersedes_link_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CaseId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_case_parcel_links_one_active_per_case")
+                        .HasFilter("revoked_at_utc IS NULL");
+
+                    b.HasIndex("CaseId", "RowVersion")
+                        .IsUnique()
+                        .HasDatabaseName("ux_case_parcel_links_case_row_version");
+
+                    b.ToTable("case_parcel_links", "workflow_governance");
+                });
+
+            modelBuilder.Entity("StateLandGovernance.WorkflowGovernance.Infrastructure.Persistence.Entities.CaseParcelLinkEventEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<Guid>("CaseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("case_id");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("event_type");
+
+                    b.Property<Guid>("LinkId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("link_id");
+
+                    b.Property<DateTime>("OccurredAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at_utc");
+
+                    b.Property<Guid?>("ParcelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("parcel_id");
+
+                    b.Property<Guid?>("PreviousParcelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("previous_parcel_id");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("reason");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CaseId", "OccurredAtUtc");
+
+                    b.ToTable("case_parcel_link_events", "workflow_governance");
+                });
+
+            modelBuilder.Entity("StateLandGovernance.WorkflowGovernance.Infrastructure.Persistence.Entities.CompletenessDefinitionEntity", b =>
+                {
+                    b.Property<string>("Kind")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Identifier")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<string>("Version")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<Guid>("ApprovedByActorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<string>("DefinitionJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("SourceReference")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Kind", "Identifier", "Version");
+
+                    b.ToTable("completeness_definitions", "workflow_governance");
+                });
+
+            modelBuilder.Entity("StateLandGovernance.WorkflowGovernance.Infrastructure.Persistence.Entities.CorrectionRecordEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("LeaseCaseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("RecordJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LeaseCaseId");
+
+                    b.ToTable("correction_records", "workflow_governance");
+                });
+
             modelBuilder.Entity("StateLandGovernance.WorkflowGovernance.Infrastructure.Persistence.Entities.DocumentAnalysisEntity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -338,6 +529,101 @@ namespace StateLandGovernance.WorkflowGovernance.Infrastructure.Persistence.Migr
                     b.ToTable("document_versions", "workflow_governance");
                 });
 
+            modelBuilder.Entity("StateLandGovernance.WorkflowGovernance.Infrastructure.Persistence.Entities.EvaluationRunEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AnalysisRunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("analysis_run_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<Guid>("DocumentAnalysisId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("document_analysis_id");
+
+                    b.Property<Guid>("DocumentVersionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("document_version_id");
+
+                    b.Property<int>("EvaluatedPages")
+                        .HasColumnType("integer")
+                        .HasColumnName("evaluated_pages");
+
+                    b.Property<string>("FieldsJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("fields_json");
+
+                    b.Property<Guid>("GovernedDocumentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("governed_document_id");
+
+                    b.Property<Guid>("LeaseCaseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("lease_case_id");
+
+                    b.Property<string>("MetricsJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("metrics_json");
+
+                    b.Property<string>("OcrEngine")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("ocr_engine");
+
+                    b.Property<string>("ReferenceDatasetId")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("reference_dataset_id");
+
+                    b.Property<string>("ReferenceDatasetVersion")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("reference_dataset_version");
+
+                    b.Property<string>("SemanticModel")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("semantic_model");
+
+                    b.Property<string>("SemanticProvider")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("semantic_provider");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AnalysisRunId")
+                        .HasDatabaseName("ix_evaluation_runs_analysis_run");
+
+                    b.HasIndex("LeaseCaseId")
+                        .HasDatabaseName("ix_evaluation_runs_case_created");
+
+                    b.ToTable("evaluation_runs", "workflow_governance");
+                });
+
             modelBuilder.Entity("StateLandGovernance.WorkflowGovernance.Infrastructure.Persistence.Entities.GovernedDocumentEntity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -455,6 +741,10 @@ namespace StateLandGovernance.WorkflowGovernance.Infrastructure.Persistence.Migr
                         .HasColumnType("character varying(100)")
                         .HasColumnName("divisional_secretary_capability");
 
+                    b.Property<string>("PolicyJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("policy_json");
+
                     b.Property<string>("RuleSetName")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -484,6 +774,34 @@ namespace StateLandGovernance.WorkflowGovernance.Infrastructure.Persistence.Migr
                         .HasDatabaseName("ix_institutional_routing_configs_rule");
 
                     b.ToTable("institutional_routing_configs", "workflow_governance");
+                });
+
+            modelBuilder.Entity("StateLandGovernance.WorkflowGovernance.Infrastructure.Persistence.Entities.IntakeJurisdictionPolicyEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Identifier")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<string>("PolicyJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("Version")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Identifier", "Version")
+                        .IsUnique();
+
+                    b.ToTable("intake_jurisdiction_policies", "workflow_governance");
                 });
 
             modelBuilder.Entity("StateLandGovernance.WorkflowGovernance.Infrastructure.Persistence.Entities.LeaseCaseEntity", b =>
@@ -578,6 +896,12 @@ namespace StateLandGovernance.WorkflowGovernance.Infrastructure.Persistence.Migr
                         .IsRequired()
                         .HasColumnType("jsonb")
                         .HasColumnName("workflow_plan_history_json");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
 
                     b.HasKey("Id");
 
@@ -902,6 +1226,42 @@ namespace StateLandGovernance.WorkflowGovernance.Infrastructure.Persistence.Migr
                         .IsRequired();
 
                     b.Navigation("DocumentAnalysis");
+                });
+
+            modelBuilder.Entity("StateLandGovernance.WorkflowGovernance.Infrastructure.Persistence.Entities.CaseAssignmentEntity", b =>
+                {
+                    b.HasOne("StateLandGovernance.WorkflowGovernance.Infrastructure.Persistence.Entities.LeaseCaseEntity", null)
+                        .WithMany()
+                        .HasForeignKey("CaseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("StateLandGovernance.WorkflowGovernance.Infrastructure.Persistence.Entities.CaseParcelLinkEntity", b =>
+                {
+                    b.HasOne("StateLandGovernance.WorkflowGovernance.Infrastructure.Persistence.Entities.LeaseCaseEntity", null)
+                        .WithMany()
+                        .HasForeignKey("CaseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("StateLandGovernance.WorkflowGovernance.Infrastructure.Persistence.Entities.CaseParcelLinkEventEntity", b =>
+                {
+                    b.HasOne("StateLandGovernance.WorkflowGovernance.Infrastructure.Persistence.Entities.LeaseCaseEntity", null)
+                        .WithMany()
+                        .HasForeignKey("CaseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("StateLandGovernance.WorkflowGovernance.Infrastructure.Persistence.Entities.CorrectionRecordEntity", b =>
+                {
+                    b.HasOne("StateLandGovernance.WorkflowGovernance.Infrastructure.Persistence.Entities.LeaseCaseEntity", null)
+                        .WithMany()
+                        .HasForeignKey("LeaseCaseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("StateLandGovernance.WorkflowGovernance.Infrastructure.Persistence.Entities.DocumentAnalysisEntity", b =>

@@ -2,6 +2,7 @@
 
 import json
 import os
+from unittest.mock import patch
 import pytest
 from fastapi.testclient import TestClient
 
@@ -268,7 +269,7 @@ def test_stub_extractor_extracts_and_grounds_sinhala_proposal():
 
 # === 6. FASTAPI /v1/analyze ENDPOINT INTEGRATION TESTS ===
 
-def test_analyze_endpoint_with_png_returns_structured_candidates():
+def test_analyze_endpoint_with_png_truthfully_reports_unavailable_ocr():
     # Create valid 1x1 PNG bytes
     import io
     from PIL import Image
@@ -278,27 +279,20 @@ def test_analyze_endpoint_with_png_returns_structured_candidates():
     img.save(buf, format="PNG")
     png_bytes = buf.getvalue()
 
-    response = client.post(
-        "/v1/analyze",
-        files={"file": ("test_doc.png", png_bytes, "image/png")},
-        params={"language_mode": "eng", "preprocess": False},
-        headers={"X-Request-ID": "test-req-semantic-001"},
-    )
+    with patch("app.api.endpoints.ocr_engine.is_available", return_value=False):
+        response = client.post(
+            "/v1/analyze",
+            files={"file": ("test_doc.png", png_bytes, "image/png")},
+            params={"language_mode": "eng", "preprocess": False, "semantic_provider": "stub"},
+            headers={"X-Request-ID": "test-req-semantic-001"},
+        )
 
-    assert response.status_code == 200
+    assert response.status_code == 503
     data = response.json()
-
-    assert data["request_id"] == "test-req-semantic-001"
-    assert "classification" in data
-    assert "facts" in data
-    assert "duration_breakdown" in data
-    assert data["governance_notice"] == "Machine-extracted candidate information. Not human verified. Not authoritative."
-    assert "ocr_duration_ms" in data["duration_breakdown"]
-    assert "semantic_duration_ms" in data["duration_breakdown"]
-    assert "total_duration_ms" in data["duration_breakdown"]
+    assert "OCR engine" in data["detail"]
 
 
-def test_ocr_only_endpoint_remains_operational_and_unbroken():
+def test_ocr_only_image_endpoint_truthfully_reports_unavailable_ocr():
     import io
     from PIL import Image
 
@@ -307,20 +301,17 @@ def test_ocr_only_endpoint_remains_operational_and_unbroken():
     img.save(buf, format="PNG")
     png_bytes = buf.getvalue()
 
-    response = client.post(
-        "/v1/ocr",
-        files={"file": ("test_ocr_only.png", png_bytes, "image/png")},
-        params={"language_mode": "eng", "preprocess": False},
-        headers={"X-Request-ID": "test-ocr-backcompat-001"},
-    )
+    with patch("app.api.endpoints.ocr_engine.is_available", return_value=False):
+        response = client.post(
+            "/v1/ocr",
+            files={"file": ("test_ocr_only.png", png_bytes, "image/png")},
+            params={"language_mode": "eng", "preprocess": False, "semantic_provider": "stub"},
+            headers={"X-Request-ID": "test-ocr-backcompat-001"},
+        )
 
-    assert response.status_code == 200
+    assert response.status_code == 503
     data = response.json()
-    assert data["request_id"] == "test-ocr-backcompat-001"
-    assert "pages" in data
-    assert "total_character_count" in data
-    # OCR-only response does not contain facts
-    assert "facts" not in data
+    assert "OCR engine" in data["detail"]
 
 
 # === 7. EVALUATION FRAMEWORK & METRICS TESTS ===

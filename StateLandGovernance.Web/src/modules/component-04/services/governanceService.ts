@@ -1,8 +1,22 @@
 import type { GovernanceDashboardData } from "../types/governance";
 import { ApiClientError, apiGet, apiPost } from "../../../lib/apiClient";
+import { readDevelopmentSession } from "../../../lib/developmentSession";
 import { MOCK_GOVERNANCE_DASHBOARD_DATA } from "./mockGovernanceData";
 
 const governanceApiBasePath = "/api/governance-intelligence";
+
+/**
+ * GovernanceIntelligenceController authorizes every action at class level
+ * (Authorize(Roles="Officer,ComplianceOfficer,LandOfficer"), no AllowAnonymous), and Component 4
+ * authorizes on the portal session rather than the Land Intelligence roles apiClient resolves. So
+ * the auth role stays "none" and the portal bearer is supplied here; apiClient merges init last, so
+ * this header is the one sent. Going through apiClient keeps ApiClientError and its status, which
+ * the message mapping below and getDashboard's 404 branch both depend on.
+ */
+function authHeaders(): Record<string, string> {
+  const session = readDevelopmentSession();
+  return session ? { Authorization: `Bearer ${session.accessToken}` } : {};
+}
 const evaluationTimeoutMs = 15_000;
 
 export interface ComplianceEvaluationRequest {
@@ -91,29 +105,6 @@ export interface GovernanceEvaluationRequest {
   input: Record<string, unknown>;
 }
 
-export interface GovernanceRiskIndicator {
-  indicatorId: string;
-  category: string;
-  severity: string;
-  subjectId: string;
-  evidenceSummary: string;
-  triggeredRule: string;
-  explanation: string;
-  recommendedAction: string;
-  scoreContribution: number;
-  involvedActors: string[];
-}
-
-export interface GovernanceRiskResponse {
-  subjectId: string;
-  overallRiskScore: number;
-  severity: string;
-  requiresHumanReview: boolean;
-  disclaimer: string;
-  triggeredIndicators: GovernanceRiskIndicator[];
-  evaluationTimestamp: string;
-}
-
 export interface GovernanceExplanationItem {
   itemId: string;
   sourceEngine: string;
@@ -145,55 +136,6 @@ export interface GovernanceExplanationResponse {
   } | null;
 }
 
-export interface GovernanceConsensusResponse {
-  consensusEvaluationId: string;
-  subjectId: string;
-  outcome: string;
-  summaryExplanation: string;
-  recommendedAction: string;
-  totalExpectedInstitutions: number;
-  submittedCount: number;
-  participatingCount: number;
-  missingCount: number;
-  approvalCount: number;
-  rejectionCount: number;
-  conditionalApprovalCount: number;
-  abstentionCount: number;
-  pendingCount: number;
-  blockingInstitutionCount: number;
-  quorumSatisfied: boolean;
-  mandatoryInstitutionsSatisfied: boolean;
-  consensusThresholdSatisfied: boolean;
-  evaluationTimestamp: string;
-}
-
-export interface ConditionalVerificationStatus {
-  conditionId: string;
-  status: string;
-  failureReason: string;
-  notes: string;
-  isMandatory: boolean;
-  isSatisfied: boolean;
-}
-
-export interface ConditionalVerificationResponse {
-  verificationId: string;
-  subjectId: string;
-  outcome: string;
-  summaryExplanation: string;
-  recommendedAction: string;
-  totalConditionsCount: number;
-  mandatoryConditionsCount: number;
-  satisfiedMandatoryCount: number;
-  unsatisfiedMandatoryCount: number;
-  satisfiedOptionalCount: number;
-  pendingConditionsCount: number;
-  missingConditionsCount: number;
-  expiredConditionsCount: number;
-  conditionStatuses: ConditionalVerificationStatus[];
-  evaluationTimestamp: string;
-}
-
 export class GovernanceRequestTimeoutError extends Error {
   constructor() {
     super("The governance service did not respond in time. No result was loaded.");
@@ -214,8 +156,9 @@ export function describeGovernanceRequestError(error: unknown): string {
     if (error.status === 400) return "The service rejected the submitted evaluation. Check the supplied values and try again.";
     if (error.status === 404) return "The governance evaluation endpoint is not available.";
     if (error.status === 409) return "The evaluation could not be accepted because it conflicts with the current service state.";
-    if (error.status === 401 || error.status === 403) return "This evaluation requires authentication or authorization that is not configured in this frontend.";
-    if (error.status >= 500) return "The governance service is currently unavailable. No result was loaded.";
+    if (error.status === 401) return "This evaluation requires authentication or authorization. Sign in again; your session may have expired.";
+    if (error.status === 403) return "This evaluation requires authentication or authorization. Required case or institution assignment is missing; ask the administrator to review access.";
+    if (error.status >= 500) return "The governance service is currently unavailable. No result was loaded." + (error.detail.match(/Error reference: [A-Za-z0-9.-]+/)?.[0] ? " " + error.detail.match(/Error reference: [A-Za-z0-9.-]+/)![0] : "");
     return error.detail || "The governance evaluation could not be completed.";
   }
   if (error instanceof Error) return error.message;
@@ -226,7 +169,7 @@ async function postEvaluation<T>(path: string, payload: unknown): Promise<T> {
   const controller = new AbortController();
   const timeout = globalThis.setTimeout(() => controller.abort(), evaluationTimeoutMs);
   try {
-    return await apiPost<T>(path, payload, { signal: controller.signal }, "none");
+    return await apiPost<T>(path, payload, { signal: controller.signal, headers: authHeaders() }, "none");
   } catch (error) {
     if (controller.signal.aborted) throw new GovernanceRequestTimeoutError();
     throw error;
@@ -255,19 +198,6 @@ function hasStringArray(value: unknown, field: string): value is Record<string, 
   return isObject(value) && Array.isArray(value[field]) && value[field].every(item => typeof item === "string");
 }
 
-function isRiskIndicator(value: unknown): value is GovernanceRiskIndicator {
-  return hasStringFields(value, ["indicatorId", "category", "severity", "subjectId", "evidenceSummary", "triggeredRule", "explanation", "recommendedAction"])
-    && typeof value.scoreContribution === "number" && Number.isFinite(value.scoreContribution)
-    && hasStringArray(value, "involvedActors");
-}
-
-function isGovernanceRiskResponse(value: unknown): value is GovernanceRiskResponse {
-  return hasStringFields(value, ["subjectId", "severity", "disclaimer", "evaluationTimestamp"])
-    && typeof value.overallRiskScore === "number" && Number.isFinite(value.overallRiskScore)
-    && typeof value.requiresHumanReview === "boolean"
-    && Array.isArray(value.triggeredIndicators) && value.triggeredIndicators.every(isRiskIndicator);
-}
-
 function isExplanationItem(value: unknown): value is GovernanceExplanationItem {
   return hasStringFields(value, ["itemId", "sourceEngine", "outcomeStatus", "severity", "reasonCode", "title", "plainLanguageExplanation", "recommendedAction"])
     && hasStringArray(value, "evidenceSummaries")
@@ -286,34 +216,6 @@ function isGovernanceExplanationResponse(value: unknown): value is GovernanceExp
     && typeof value.requiresHumanReview === "boolean"
     && Array.isArray(value.explanations) && value.explanations.every(isExplanationItem)
     && validEnhancement;
-}
-
-const consensusNumberFields = [
-  "totalExpectedInstitutions", "submittedCount", "participatingCount", "missingCount",
-  "approvalCount", "rejectionCount", "conditionalApprovalCount", "abstentionCount",
-  "pendingCount", "blockingInstitutionCount",
-];
-const consensusBooleanFields = ["quorumSatisfied", "mandatoryInstitutionsSatisfied", "consensusThresholdSatisfied"];
-function isGovernanceConsensusResponse(value: unknown): value is GovernanceConsensusResponse {
-  return hasStringFields(value, ["consensusEvaluationId", "subjectId", "outcome", "summaryExplanation", "recommendedAction", "evaluationTimestamp"])
-    && consensusNumberFields.every(field => typeof value[field] === "number" && Number.isInteger(value[field]))
-    && consensusBooleanFields.every(field => typeof value[field] === "boolean");
-}
-
-function isConditionalVerificationStatus(value: unknown): value is ConditionalVerificationStatus {
-  return hasStringFields(value, ["conditionId", "status", "failureReason", "notes"])
-    && typeof value.isMandatory === "boolean" && typeof value.isSatisfied === "boolean";
-}
-
-const conditionCountFields = [
-  "totalConditionsCount", "mandatoryConditionsCount", "satisfiedMandatoryCount",
-  "unsatisfiedMandatoryCount", "satisfiedOptionalCount", "pendingConditionsCount",
-  "missingConditionsCount", "expiredConditionsCount",
-];
-function isConditionalVerificationResponse(value: unknown): value is ConditionalVerificationResponse {
-  return hasStringFields(value, ["verificationId", "subjectId", "outcome", "summaryExplanation", "recommendedAction", "evaluationTimestamp"])
-    && conditionCountFields.every(field => typeof value[field] === "number" && Number.isInteger(value[field]))
-    && Array.isArray(value.conditionStatuses) && value.conditionStatuses.every(isConditionalVerificationStatus);
 }
 
 function isComplianceResponse(value: unknown): value is ComplianceEvaluationResponse {
@@ -367,20 +269,8 @@ async function evaluateStructured<T>(path: string, request: GovernanceEvaluation
   return response;
 }
 
-export function evaluateGovernanceRisk(request: GovernanceEvaluationRequest): Promise<GovernanceRiskResponse> {
-  return evaluateStructured("evaluate-risk", request, isGovernanceRiskResponse);
-}
-
 export function explainGovernance(request: GovernanceEvaluationRequest): Promise<GovernanceExplanationResponse> {
   return evaluateStructured("explain", request, isGovernanceExplanationResponse);
-}
-
-export function evaluateConsensus(request: GovernanceEvaluationRequest): Promise<GovernanceConsensusResponse> {
-  return evaluateStructured("evaluate-consensus", request, isGovernanceConsensusResponse);
-}
-
-export function verifyConditions(request: GovernanceEvaluationRequest): Promise<ConditionalVerificationResponse> {
-  return evaluateStructured("verify-conditions", request, isConditionalVerificationResponse);
 }
 
 export interface ComplaintClassificationResponse {
@@ -424,6 +314,9 @@ export interface WorkflowAnomalyResponse {
   anomalyScore: number;
   threshold: number;
   flagged: boolean;
+  /** Whole-case duration rule (14 to 60 days), evaluated separately from the frozen model flag. Advisory only. */
+  durationRule?: WorkflowDurationRuleResponse;
+  reviewRecommended?: boolean;
   featureValues: {
     eventCount: number;
     elapsedDays: number;
@@ -436,6 +329,16 @@ export interface WorkflowAnomalyResponse {
     distinctResources: number;
   };
   advisoryNote: string;
+}
+
+export interface WorkflowDurationRuleResponse {
+  ruleVersion: string;
+  outcome: "WithinRange" | "OverLimit" | "UnderMinimum";
+  triggered: boolean;
+  elapsedDays: number;
+  minimumDays: number;
+  maximumDays: number;
+  explanation: string;
 }
 
 export interface WorkflowAnomalyRequest {
@@ -659,6 +562,8 @@ export interface PersistedWorkflowAnomalyAssessment {
   anomalyScore: number;
   threshold: number;
   flagged: boolean;
+  durationRule?: WorkflowDurationRuleResponse;
+  reviewRecommended?: boolean;
   eventCount: number;
   elapsedDays: number;
   maxGapHours: number;
@@ -700,7 +605,7 @@ function isHistory(value: unknown): value is PersistedHistoryItem[] {
 }
 
 async function getHistory(path: string, caseId: string, limit = 100): Promise<PersistedHistoryItem[]> {
-  const response = await apiGet<unknown>(`${governanceApiBasePath}/${path}/${encodeURIComponent(caseId)}?limit=${limit}`, undefined, "none");
+  const response = await apiGet<unknown>(`${governanceApiBasePath}/${path}/${encodeURIComponent(caseId)}?limit=${limit}`, { headers: authHeaders() }, "none");
   if (!isHistory(response)) throw new GovernanceMalformedResponseError();
   return response;
 }
@@ -712,14 +617,14 @@ export const getLeaseTimingHistoryByCase = (caseId: string, limit = 100) => getH
 export const getReferralHistoryByCase = (caseId: string, limit = 100) => getHistory("referrals/history/cases", caseId, limit);
 
 export async function getWorkflowProjectionJourney(caseId: string): Promise<WorkflowProjectionJourney> {
-  const response = await apiGet<unknown>(`${governanceApiBasePath}/workflow-projections/cases/${encodeURIComponent(caseId)}`, undefined, "none");
-  if (!isWorkflowProjectionJourney(response)) throw new GovernanceMalformedResponseError();
+  const response = await apiGet<unknown>(`${governanceApiBasePath}/workflow-projections/cases/${encodeURIComponent(caseId)}`, { headers: authHeaders() }, "none");
+  if (!isWorkflowProjectionJourney(response) || response.caseId!==caseId) throw new GovernanceMalformedResponseError();
   return response;
 }
 
 export async function getPersistedWorkflowAnomalyHistory(caseId: string): Promise<PersistedWorkflowAnomalyAssessment[]> {
-  const response = await apiGet<unknown>(`${governanceApiBasePath}/workflow-anomalies/history/cases/${encodeURIComponent(caseId)}?limit=100`, undefined, "none");
-  if (!Array.isArray(response) || !response.every(isPersistedWorkflowAnomalyAssessment)) {
+  const response = await apiGet<unknown>(`${governanceApiBasePath}/workflow-anomalies/history/cases/${encodeURIComponent(caseId)}?limit=100`, { headers: authHeaders() }, "none");
+  if (!Array.isArray(response) || !response.every(isPersistedWorkflowAnomalyAssessment) || response.some(x=>x.caseId!==caseId)) {
     throw new GovernanceMalformedResponseError();
   }
   return response;
@@ -733,7 +638,7 @@ export async function assessPersistedWorkflowProjection(
     caseId: projection.caseId,
     workflowRunId: projection.workflowRunId,
   });
-  if (!isPersistedWorkflowAnomalyAssessment(response)) throw new GovernanceMalformedResponseError();
+  if (!isPersistedWorkflowAnomalyAssessment(response) || response.caseId!==projection.caseId || response.workflowRunId!==projection.workflowRunId || response.workflowProjectionId!==projection.projectionId) throw new GovernanceMalformedResponseError();
   return response;
 }
 
@@ -784,7 +689,7 @@ export async function screenEarlyGovernance(request: {
 }
 
 export async function getAuditReceipt(auditRecordId: string): Promise<AuditVerificationReceiptResponse> {
-  const response = await apiGet<unknown>(`${governanceApiBasePath}/audits/${auditRecordId}/receipt`, undefined, "none");
+  const response = await apiGet<unknown>(`${governanceApiBasePath}/audits/${auditRecordId}/receipt`, { headers: authHeaders() }, "none");
   if (!isAuditVerificationReceiptResponse(response)) throw new GovernanceMalformedResponseError();
   return response;
 }
@@ -842,7 +747,7 @@ function isGovernanceDashboardData(value: unknown): value is GovernanceDashboard
 export class LiveGovernanceService implements IGovernanceService {
   async getDashboard(): Promise<GovernanceDashboardData> {
     try {
-      const response = await apiGet<unknown>(`${governanceApiBasePath}/dashboard`, undefined, "none");
+      const response = await apiGet<unknown>(`${governanceApiBasePath}/dashboard`, { headers: authHeaders() }, "none");
       if (!isGovernanceDashboardData(response)) throw new GovernanceMalformedResponseError();
       return response;
     } catch (error) {

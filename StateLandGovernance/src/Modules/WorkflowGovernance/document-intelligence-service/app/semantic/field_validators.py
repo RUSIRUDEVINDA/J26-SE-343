@@ -716,6 +716,17 @@ def validate_divisional_secretariat_division(value: str, quote: str, page_number
         flags=re.IGNORECASE,
     ).strip()
 
+    # A residential DS is useful, explicit applicant information, but it is not proof that
+    # the proposed parcel is in the same division. Retain it as a grounded candidate so the
+    # officer can confirm the application context; never silently promote it to jurisdiction.
+    if re.search(r"(?:residential|home)\s*(?:d\.?s\.?|divisional\s*secretariat)", quote, re.IGNORECASE):
+        return FieldValidationResult(
+            is_valid=True,
+            status="NeedsReview",
+            reasons=["Explicit residential DS division retained as a candidate; officer must confirm it is the proposal jurisdiction."],
+            normalized_value=cleaned,
+        )
+
     # 6. Check for administrative division context in quote or cleaned string
     dsd_context = re.compile(
         r"(?:ප්‍රාදේශීය\s*ලේක[\s\u200c\u200d]*[ම්ම]|divisional\s*secretariat|ds\s*division|d\.s\.\s*division|dsd)",

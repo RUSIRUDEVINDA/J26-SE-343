@@ -21,10 +21,21 @@ function findFileCandidate(candidateBase) {
       return pathToFileURL(c).href;
     }
   }
+
   return null;
 }
 
 export async function resolve(specifier, context, nextResolve) {
+  if (specifier === "next/link") {
+    return nextResolve("next/link.js", context);
+  }
+  if (specifier === "next/server") {
+    return nextResolve("next/server.js", context);
+  }
+  if (specifier === "next/navigation") {
+    return nextResolve("next/navigation.js", context);
+  }
+
   if (specifier.startsWith("@/")) {
     const subpath = specifier.slice(2);
     const candidateBase = path.join(srcDir, subpath);
@@ -33,7 +44,9 @@ export async function resolve(specifier, context, nextResolve) {
       return nextResolve(resolved, context);
     }
   } else if (specifier.startsWith("./") || specifier.startsWith("../")) {
-    const parentDir = context.parentURL ? path.dirname(fileURLToPath(context.parentURL)) : rootDir;
+    const parentDir = context.parentURL
+      ? path.dirname(fileURLToPath(context.parentURL))
+      : rootDir;
     const candidateBase = path.resolve(parentDir, specifier);
     const resolved = findFileCandidate(candidateBase);
     if (resolved) {
@@ -45,18 +58,32 @@ export async function resolve(specifier, context, nextResolve) {
 }
 
 export async function load(url, context, nextLoad) {
+  if (url.endsWith(".json")) {
+    return {
+      format: "module",
+      shortCircuit: true,
+      source: `export default ${JSON.stringify(
+        JSON.parse(fs.readFileSync(fileURLToPath(url), "utf8")),
+      )};`,
+    };
+  }
+
   if (url.endsWith(".css")) {
     return {
       format: "module",
       shortCircuit: true,
-      source: "export default new Proxy({}, { get: (target, prop) => String(prop) });",
+      source:
+        "export default new Proxy({}, { get: (target, prop) => String(prop) });",
     };
   }
 
-  if (url.endsWith(".tsx")) {
+  if (url.endsWith(".tsx") || url.endsWith(".ts")) {
     const filePath = fileURLToPath(url);
     const sourceCode = fs.readFileSync(filePath, "utf-8");
     const transpiled = ts.transpileModule(sourceCode, {
+      // Without this, transpileModule names the input "module.tsx" whenever jsx is set,
+      // so .ts files are parsed as JSX and generic arrows like <T>(x) => ... break.
+      fileName: filePath,
       compilerOptions: {
         module: ts.ModuleKind.ESNext,
         target: ts.ScriptTarget.ES2022,

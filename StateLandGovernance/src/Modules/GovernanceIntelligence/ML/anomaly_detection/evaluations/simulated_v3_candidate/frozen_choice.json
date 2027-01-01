@@ -1,0 +1,216 @@
+{
+  "feature_set": "A_base9",
+  "features": [
+    "event_count",
+    "elapsed_days",
+    "max_gap_hours",
+    "mean_gap_hours",
+    "unique_activities",
+    "repeated_activity_count",
+    "resource_handoffs",
+    "institution_switches",
+    "distinct_resources"
+  ],
+  "threshold": 0.564001,
+  "threshold_rule": "validation reference-normal quantile 0.925",
+  "variant": "if_plus_duration_rule",
+  "validation_at_choice": {
+    "variant": "if_plus_duration_rule",
+    "quantile": 0.925,
+    "threshold": 0.564001,
+    "tp": 124,
+    "fp": 30,
+    "fn": 20,
+    "tn": 370,
+    "precision": 0.8052,
+    "recall": 0.8611,
+    "f1": 0.8322,
+    "accuracy": 0.9081,
+    "balanced_accuracy": 0.8931
+  },
+  "feature_set_selection_validation": {
+    "A_base9": {
+      "n_features": 9,
+      "val_ap_mean": 0.8559,
+      "val_ap_sd": 0.0091,
+      "val_auroc_mean": 0.9417
+    },
+    "B_base9_plus_rates": {
+      "n_features": 13,
+      "val_ap_mean": 0.7993,
+      "val_ap_sd": 0.0153,
+      "val_auroc_mean": 0.9232
+    },
+    "C_base9_plus_rates_plus_gapshape": {
+      "n_features": 16,
+      "val_ap_mean": 0.8385,
+      "val_ap_sd": 0.0129,
+      "val_auroc_mean": 0.9416
+    },
+    "D_compact_structure": {
+      "n_features": 8,
+      "val_ap_mean": 0.823,
+      "val_ap_sd": 0.0152,
+      "val_auroc_mean": 0.938
+    },
+    "E_compact_plus_markers": {
+      "n_features": 10,
+      "val_ap_mean": 0.7461,
+      "val_ap_sd": 0.0115,
+      "val_auroc_mean": 0.9168
+    }
+  },
+  "validation_grid": [
+    {
+      "variant": "if_only",
+      "quantile": 0.9,
+      "threshold": 0.552936,
+      "tp": 112,
+      "fp": 40,
+      "fn": 32,
+      "tn": 360,
+      "precision": 0.7368,
+      "recall": 0.7778,
+      "f1": 0.7568,
+      "accuracy": 0.8676,
+      "balanced_accuracy": 0.8389
+    },
+    {
+      "variant": "if_only",
+      "quantile": 0.925,
+      "threshold": 0.564001,
+      "tp": 101,
+      "fp": 30,
+      "fn": 43,
+      "tn": 370,
+      "precision": 0.771,
+      "recall": 0.7014,
+      "f1": 0.7345,
+      "accuracy": 0.8658,
+      "balanced_accuracy": 0.8132
+    },
+    {
+      "variant": "if_only",
+      "quantile": 0.95,
+      "threshold": 0.575484,
+      "tp": 92,
+      "fp": 20,
+      "fn": 52,
+      "tn": 380,
+      "precision": 0.8214,
+      "recall": 0.6389,
+      "f1": 0.7187,
+      "accuracy": 0.8676,
+      "balanced_accuracy": 0.7944
+    },
+    {
+      "variant": "if_only",
+      "quantile": 0.975,
+      "threshold": 0.590392,
+      "tp": 78,
+      "fp": 10,
+      "fn": 66,
+      "tn": 390,
+      "precision": 0.8864,
+      "recall": 0.5417,
+      "f1": 0.6724,
+      "accuracy": 0.8603,
+      "balanced_accuracy": 0.7583
+    },
+    {
+      "variant": "if_only",
+      "quantile": 0.99,
+      "threshold": 0.614039,
+      "tp": 51,
+      "fp": 4,
+      "fn": 93,
+      "tn": 396,
+      "precision": 0.9273,
+      "recall": 0.3542,
+      "f1": 0.5126,
+      "accuracy": 0.8217,
+      "balanced_accuracy": 0.6721
+    },
+    {
+      "variant": "if_plus_duration_rule",
+      "quantile": 0.9,
+      "threshold": 0.552936,
+      "tp": 129,
+      "fp": 40,
+      "fn": 15,
+      "tn": 360,
+      "precision": 0.7633,
+      "recall": 0.8958,
+      "f1": 0.8243,
+      "accuracy": 0.8989,
+      "balanced_accuracy": 0.8979
+    },
+    {
+      "variant": "if_plus_duration_rule",
+      "quantile": 0.925,
+      "threshold": 0.564001,
+      "tp": 124,
+      "fp": 30,
+      "fn": 20,
+      "tn": 370,
+      "precision": 0.8052,
+      "recall": 0.8611,
+      "f1": 0.8322,
+      "accuracy": 0.9081,
+      "balanced_accuracy": 0.8931
+    },
+    {
+      "variant": "if_plus_duration_rule",
+      "quantile": 0.95,
+      "threshold": 0.575484,
+      "tp": 117,
+      "fp": 20,
+      "fn": 27,
+      "tn": 380,
+      "precision": 0.854,
+      "recall": 0.8125,
+      "f1": 0.8327,
+      "accuracy": 0.9136,
+      "balanced_accuracy": 0.8812
+    },
+    {
+      "variant": "if_plus_duration_rule",
+      "quantile": 0.975,
+      "threshold": 0.590392,
+      "tp": 108,
+      "fp": 10,
+      "fn": 36,
+      "tn": 390,
+      "precision": 0.9153,
+      "recall": 0.75,
+      "f1": 0.8244,
+      "accuracy": 0.9154,
+      "balanced_accuracy": 0.8625
+    },
+    {
+      "variant": "if_plus_duration_rule",
+      "quantile": 0.99,
+      "threshold": 0.614039,
+      "tp": 88,
+      "fp": 4,
+      "fn": 56,
+      "tn": 396,
+      "precision": 0.9565,
+      "recall": 0.6111,
+      "f1": 0.7458,
+      "accuracy": 0.8897,
+      "balanced_accuracy": 0.8006
+    }
+  ],
+  "selection_rule": "highest F1 among settings meeting precision>=0.80 and recall>=0.85 on validation; else highest F1",
+  "rule_revised_after_reading_validation_grid": true,
+  "primary_seed": 42,
+  "if_params": {
+    "n_estimators": 200,
+    "max_samples": "auto",
+    "max_features": 1.0,
+    "contamination": "auto",
+    "bootstrap": false
+  },
+  "baseline_for_comparison": "A_base9 with the v1 rule (validation reference-normal 0.95 quantile)"
+}

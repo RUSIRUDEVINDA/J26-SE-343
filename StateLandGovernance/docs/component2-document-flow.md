@@ -56,13 +56,29 @@ and assessment. Editing fields invalidates confirmation and the prior score.
 Confirm all reviewed inputs, then open Assessment and calculate the advisory result.
 The endpoint uses the existing Component 2 V1 domain scorer, including the 60% payment
 capacity rule. Missing inputs, XX/missing CRIB grades, or unknown default history prevent
-scoring rather than defaulting to a favourable result. There is no assessment persistence
-or submission in this flow. Files and extracted results are held in memory for the session.
+scoring rather than defaulting to a favourable result. There is no submission
+in this flow. See "Saved work" below.
 
 The `component2` launch profile is development-only and exposes only the financial
 document and assessment controllers. The normal launch profiles retain their existing
 module registrations and database requirements. Prediction, historical cases and
 proposal generation remain labelled design previews.
+
+## Saved work
+
+Reviewed fields, the assessment, the proposal inputs and the draft are saved automatically and restored after a reload.
+The API keeps them in a local SQLite file, so no PostgreSQL setup is needed. By default the file is
+`StateLandGovernance/component-2-workspaces.db` in the account's local application data folder
+(`~/Library/Application Support` on macOS); set `LeaseFeasibility__WorkspaceDatabasePath` to move it. It is outside the
+repository and readable only by the current account, but it is not encrypted by the application.
+
+- `GET` / `PUT /api/lease-feasibility/workspaces/{id}` load and replace one workspace. The browser keeps only a random ID
+  in `localStorage`. Anyone who has the ID can open the workspace: this is not a login. Add login and ownership checks
+  before using real applicant data.
+- Original files, OCR text and tables are not saved. Choose the files again to re-read them.
+- If extraction is unfinished, the confirmation, assessment and document list are not saved as complete.
+- There is one workspace per browser. If it is open in two tabs, the last save wins.
+- Correction history and deletion are not implemented.
 
 ## Table field suggestions
 

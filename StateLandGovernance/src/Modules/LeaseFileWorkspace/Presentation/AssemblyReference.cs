@@ -1,0 +1,3 @@
+namespace StateLandGovernance.LeaseFileWorkspace.Presentation;
+
+public static class AssemblyReference;

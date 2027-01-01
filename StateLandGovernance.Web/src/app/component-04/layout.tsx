@@ -1,24 +1,9 @@
-import type { ReactNode } from "react";
-import { PageLayout } from "@/shared/components/PageLayout";
-import { GovernanceWorkspace } from "@/modules/component-04/components/GovernanceWorkspace";
-
-const navigation = [
-  { label: "Dashboard", href: "/component-04", icon: "▦" },
-  { label: "Case assessments", href: "/component-04/cases", icon: "▤" },
-  { label: "Complaint intelligence", href: "/component-04/complaints", icon: "◇" },
-  { label: "Workflow anomalies", href: "/component-04/anomalies", icon: "◎" },
-  { label: "Early screening", href: "/component-04/screening", icon: "▤" },
-  { label: "Governance risk", href: "/component-04/risk", icon: "◇" },
-  { label: "Explainability", href: "/component-04/explain", icon: "▤" },
-  { label: "Institutional consensus", href: "/component-04/consensus", icon: "◇" },
-  { label: "Condition verification", href: "/component-04/conditions", icon: "▤" },
-  { label: "Lease approval timing", href: "/component-04/timing", icon: "◷" },
-  { label: "Commissioner review", href: "/component-04/commissioner", icon: "◇" },
-  { label: "Governance summary", href: "/component-04/summary", icon: "▤" },
-  { label: "Audit history", href: "/component-04/audit", icon: "▤" },
-  { label: "Verification record", href: "/component-04/verification", icon: "◎" },
-];
-
-export default function Component04Layout({ children }: { children: ReactNode }) {
-  return <PageLayout navigationItems={navigation} navigationLabel="Governance Intelligence navigation" navigationBasePath="/component-04" navigationCompactMobile><GovernanceWorkspace>{children}</GovernanceWorkspace></PageLayout>;
-}
+import {GovernanceSessionBoundary} from "@/modules/component-04/components/GovernanceSessionBoundary";
+import type {ReactNode} from "react";
+import {CentralComplaintLink} from "@/modules/component-04/components/CentralComplaints";
+import {PageLayout} from "@/shared/components/PageLayout";
+import {GovernanceWorkspace} from "@/modules/component-04/components/GovernanceWorkspace";
+import {c4NavigationFor} from "@/modules/component-04/services/c4Navigation";
+import {headers} from "next/headers";
+import {redirect} from "next/navigation";
+export default async function Component04Layout({children}:{children:ReactNode}){const trusted=await headers();if(trusted.get("x-c4-admitted")!=="true")redirect("/sign-in");const navigation=c4NavigationFor(trusted.get("x-c4-commissioner")==="true");return <GovernanceSessionBoundary><PageLayout compactPresentation navigationItems={navigation} navigationLabel="Governance Intelligence" navigationBasePath="/component-04" navigationCompactMobile><GovernanceWorkspace><CentralComplaintLink/>{children}</GovernanceWorkspace></PageLayout></GovernanceSessionBoundary>;}

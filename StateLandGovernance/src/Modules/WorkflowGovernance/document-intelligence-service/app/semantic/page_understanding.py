@@ -327,7 +327,7 @@ EXPLICIT_LABEL_PATTERNS: List[Dict[str, Any]] = [
         "concept": "divisional_secretariat_division",
         "label_en": "Divisional Secretariat Division",
         "pattern": re.compile(
-            r"(?:^|\n)\s*(?:[\*\-\u2022\d\.,\s_]+)?(?:ප්‍රාදේශීය\s*ලේක\s*(?:ම්|ම)[\u200c\u200d]?\s*(?:කොට්ඨාශය|කොට්ඨාසය|බල\s*ප්‍රදේශය)|divisional\s*secretariat(?:\s*division)?|d\.?s\.?\s*division)\s*[:\-]\s*([^\n\r;]{3,80})",
+            r"(?:^|\n)\s*(?:[\*\-\u2022\d\.,\s_]+)?(?:ප්‍රාදේශීය\s*ලේක\s*(?:ම්|ම)[\u200c\u200d]?\s*(?:කොට්ඨාශය|කොට්ඨාසය|බල\s*ප්‍රදේශය)|divisional\s*secretariat(?:\s*division)?|d\.?s\.?\s*division|residential\s*(?:d\.?s\.?|divisional\s*secretariat)(?:\s*division)?)\s*[:\-]\s*([^\n\r;]{3,80})",
             re.IGNORECASE,
         ),
     },

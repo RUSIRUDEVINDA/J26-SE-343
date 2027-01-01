@@ -12,6 +12,7 @@ public sealed record UploadedFinancialDocumentResult(
     IReadOnlyList<string[][]> Tables, IReadOnlyDictionary<string, string> Fields,
     IReadOnlyList<string> ReviewReasons)
 {
+    public string OcrProvider { get; init; } = "azure";
     public int TotalPages { get; init; }
     public bool IsComplete { get; init; }
     public IReadOnlyList<int> PageNumbers { get; init; } = Array.Empty<int>();
@@ -24,9 +25,13 @@ public sealed record UploadedFinancialDocumentResult(
 public sealed class UploadedFinancialDocumentService(IConfiguration configuration, IFinancialDocumentBatchOcr? batchOcr = null)
 {
     public async Task<UploadedFinancialDocumentResult> ExtractAsync(
-        Stream stream, string kind, string fileName, CancellationToken cancellationToken)
+        Stream stream, string kind, string fileName, CancellationToken cancellationToken, string ocrProvider = "azure")
     {
-        var reader = batchOcr ?? new AzureFinancialDocumentBatchOcr(configuration);
+        if (ocrProvider is not ("azure" or "paddle"))
+            throw new FinancialDocumentInputException("Choose azure or paddle OCR.");
+        var reader = batchOcr ?? (ocrProvider == "paddle"
+            ? (IFinancialDocumentBatchOcr)new PaddleFinancialDocumentBatchOcr(configuration)
+            : new AzureFinancialDocumentBatchOcr(configuration));
         using var input = new MemoryStream();
         await stream.CopyToAsync(input, cancellationToken);
         var bytes = input.ToArray();
@@ -80,7 +85,7 @@ public sealed class UploadedFinancialDocumentService(IConfiguration configuratio
                 catch (Exception ex) when (!cancellationToken.IsCancellationRequested && ex is (HttpRequestException or IOException or TaskCanceledException))
                 {
                     error = ex is TaskCanceledException ? "The OCR request timed out."
-                        : "The connection to Azure OCR was interrupted. Retry after checking network connectivity.";
+                        : "The connection to the selected OCR service was interrupted. Retry after checking network connectivity.";
                     if (attempt == 3) stoppedReason = error;
                 }
                 if (attempt < 3) await Task.Delay(retryDelay, cancellationToken);
@@ -100,8 +105,9 @@ public sealed class UploadedFinancialDocumentService(IConfiguration configuratio
         // Partial evidence is viewable, but never auto-populates a financial profile.
         var mapped = complete ? FinancialTableFieldMapper.Enrich(MapFields(kind, text), tables) : MapFields(kind, "");
         var reasons = mapped.ReviewReasons.ToList();
+        if (ocrProvider == "paddle") reasons.Add("PaddleOCR English text extraction: table structure is not extracted. Review the original document and enter financial values manually where needed. Use Microsoft OCR for Sinhala or mixed-language documents.");
         if (!complete) reasons.Add("Extraction is incomplete. Retry processing the document before confirming fields or calculating an assessment.");
-        return mapped with { FileName = fileName, Text = text, PagesRead = pages.Count, TotalPages = plan.TotalPages,
+        return mapped with { OcrProvider = ocrProvider, FileName = fileName, Text = text, PagesRead = pages.Count, TotalPages = plan.TotalPages,
             IsComplete = complete, PageNumbers = pages, Tables = tables, TablePageNumbers = tablePages,
             Batches = statuses, ReviewReasons = reasons };
     }

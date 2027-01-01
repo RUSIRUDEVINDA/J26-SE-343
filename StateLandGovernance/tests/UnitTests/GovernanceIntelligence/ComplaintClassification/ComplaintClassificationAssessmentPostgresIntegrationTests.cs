@@ -8,6 +8,7 @@ using StateLandGovernance.GovernanceIntelligence.Infrastructure.Repositories;
 namespace StateLandGovernance.UnitTests.GovernanceIntelligence.ComplaintClassification;
 
 [Trait("Category", "PostgresIntegration")]
+[Collection("Component4Postgres")]
 public sealed class ComplaintClassificationAssessmentPostgresIntegrationTests
 {
     private const string EnvironmentVariableName = "COMPONENT4_TEST_POSTGRES_CONNECTION";

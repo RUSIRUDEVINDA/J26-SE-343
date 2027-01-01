@@ -19,7 +19,7 @@ module.exports = {
       gasPrice: 0,
       accounts: process.env.BESU_DEPLOYER_PRIVATE_KEY
         ? [process.env.BESU_DEPLOYER_PRIVATE_KEY]
-        : ["0x8f2a55949038a9610f50fb23b5883af3b4ecb3c3bb792cbcefbd1542c692be63"],
+        : [], // set BESU_DEPLOYER_PRIVATE_KEY; no key is stored in this file
     },
     besu_local: {
       url: process.env.BESU_RPC_URL || "http://127.0.0.1:8545",
@@ -27,7 +27,7 @@ module.exports = {
       gasPrice: 0,
       accounts: process.env.BESU_DEPLOYER_PRIVATE_KEY
         ? [process.env.BESU_DEPLOYER_PRIVATE_KEY]
-        : ["0x8f2a55949038a9610f50fb23b5883af3b4ecb3c3bb792cbcefbd1542c692be63"],
+        : [], // set BESU_DEPLOYER_PRIVATE_KEY; no key is stored in this file
     },
   },
   paths: {

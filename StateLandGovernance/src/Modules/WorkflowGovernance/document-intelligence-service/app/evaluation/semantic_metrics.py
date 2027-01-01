@@ -3,6 +3,8 @@
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Set, Tuple
+import re
+import unicodedata
 
 
 def calculate_classification_metrics(
@@ -70,6 +72,106 @@ def normalize_value(val: Optional[str]) -> str:
     n = unicodedata.normalize("NFC", val.strip().lower())
     # Collapse multiple whitespace
     return " ".join(n.split())
+
+
+def normalize_field_value(val: Optional[str]) -> str:
+    """Conservative comparison normalization without semantic rewriting."""
+    if val is None:
+        return ""
+    normalized = unicodedata.normalize("NFC", str(val)).strip().casefold()
+    normalized = re.sub(r"\s*([,;:/()\-])\s*", r"\1", normalized)
+    return " ".join(normalized.split())
+
+
+def _metric(value: Optional[float], numerator: int, denominator: int) -> Dict[str, Any]:
+    if denominator == 0:
+        return {"status": "NotEvaluated", "value": None, "numerator": numerator, "denominator": denominator}
+    return {"status": "Evaluated", "value": round(numerator / denominator, 4),
+            "numerator": numerator, "denominator": denominator}
+
+
+def evaluate_field_extraction(
+    expected_fields: Optional[Dict[str, str]],
+    predicted_fields: Dict[str, Any],
+    critical_field_set: Optional[Set[str]] = None,
+) -> Dict[str, Any]:
+    """Evaluate canonical fields with explicit NotEvaluated and evidence-grounding contracts.
+
+    A prediction may be a string or a mapping containing value, confidence, page/page_number,
+    grounded/is_evidence_verified and note. Unexpected predictions are retained as unsupported.
+    """
+    expected = {k: str(v) for k, v in (expected_fields or {}).items() if v is not None and str(v).strip()}
+    predictions: Dict[str, Dict[str, Any]] = {}
+    for key, raw in predicted_fields.items():
+        if isinstance(raw, dict):
+            predictions[key] = {
+                "value": raw.get("value", raw.get("canonical_value")),
+                "confidence": raw.get("confidence"),
+                "page": raw.get("page", raw.get("page_number")),
+                "grounded": bool(raw.get("grounded", raw.get("is_evidence_verified", False))),
+                "note": raw.get("note") or raw.get("reason"),
+            }
+        else:
+            predictions[key] = {"value": raw, "confidence": None, "page": None, "grounded": False, "note": None}
+
+    per_field: List[Dict[str, Any]] = []
+    exact_count = normalized_count = covered_count = missing_count = critical_correct = 0
+    for key in sorted(set(expected) | set(predictions)):
+        expected_value = expected.get(key)
+        prediction = predictions.get(key)
+        predicted_value = None if prediction is None else prediction.get("value")
+        has_prediction = predicted_value is not None and str(predicted_value).strip() != ""
+        exact = bool(expected_value is not None and has_prediction and expected_value == str(predicted_value))
+        normalized_expected = normalize_field_value(expected_value)
+        normalized_predicted = normalize_field_value(None if predicted_value is None else str(predicted_value))
+        normalized_match = bool(expected_value is not None and has_prediction and normalized_expected == normalized_predicted)
+        if expected_value is None:
+            status = "UnsupportedPrediction"
+            note = (prediction or {}).get("note") or "Prediction has no expected reference field."
+        elif not has_prediction:
+            status = "Missing"
+            note = "Expected field has no prediction."
+            missing_count += 1
+        elif normalized_match:
+            status = "Correct"
+            note = (prediction or {}).get("note")
+            exact_count += int(exact)
+            normalized_count += 1
+            covered_count += 1
+            if critical_field_set and key in critical_field_set:
+                critical_correct += 1
+        else:
+            status = "WrongValue"
+            note = (prediction or {}).get("note") or "Predicted value differs from the reference value."
+            covered_count += 1
+        per_field.append({
+            "field_key": key, "expected_value": expected_value, "predicted_value": predicted_value,
+            "normalized_expected": normalized_expected or None, "normalized_predicted": normalized_predicted or None,
+            "exact_match": exact, "normalized_match": normalized_match,
+            "confidence": None if prediction is None else prediction.get("confidence"),
+            "page": None if prediction is None else prediction.get("page"),
+            "grounded": False if prediction is None else prediction.get("grounded", False),
+            "evaluation_status": status, "note": note,
+        })
+
+    expected_count = len(expected)
+    predicted = [row for row in per_field if row["predicted_value"] is not None and str(row["predicted_value"]).strip()]
+    grounded_count = sum(1 for row in predicted if row["grounded"])
+    unsupported_count = sum(1 for row in predicted if not row["grounded"] or row["expected_value"] is None)
+    critical_expected = len(set(expected) & (critical_field_set or set()))
+    return {
+        "status": "NotEvaluated" if expected_count == 0 else "Evaluated",
+        "metrics": {
+            "strict_exact_match_accuracy": _metric(None, exact_count, expected_count),
+            "normalized_match_accuracy": _metric(None, normalized_count, expected_count),
+            "field_coverage": _metric(None, covered_count, expected_count),
+            "grounded_prediction_rate": _metric(None, grounded_count, len(predicted)),
+            "unsupported_prediction_rate": _metric(None, unsupported_count, len(predicted)),
+            "missing_expected_field_rate": _metric(None, missing_count, expected_count),
+            "critical_field_accuracy": _metric(None, critical_correct, critical_expected),
+        },
+        "per_field": per_field,
+    }
 
 
 def evaluate_critical_field_extraction(

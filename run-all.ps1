@@ -5,6 +5,16 @@ Write-Host "==========================================================" -Foregro
 Write-Host " Starting State Land Governance System (Full Stack)       " -ForegroundColor Cyan
 Write-Host "==========================================================" -ForegroundColor Cyan
 
+# 0. Development JWT signing key. It is no longer stored in appsettings.Development.json.
+#    Use LAND_INTELLIGENCE_JWT_SIGNING_KEY if you set it; otherwise generate a per-run key
+#    (development sessions end when the API restarts).
+if ([string]::IsNullOrWhiteSpace($env:LAND_INTELLIGENCE_JWT_SIGNING_KEY)) {
+    $jwtBytes = New-Object byte[] 48
+    [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($jwtBytes)
+    $env:LAND_INTELLIGENCE_JWT_SIGNING_KEY = [Convert]::ToBase64String($jwtBytes)
+    Write-Host "[0/5] Generated a per-run development JWT signing key." -ForegroundColor Yellow
+}
+
 # 1. Stop any stale instances
 $apiProcesses = Get-Process -Name "StateLandGovernance.Api" -ErrorAction SilentlyContinue
 if ($apiProcesses) {
@@ -15,9 +25,8 @@ if ($apiProcesses) {
 # 2. Start Python ML Services (Isolation Forest & Complaint Classifier on port 8104)
 Write-Host "[2/5] Checking and Launching Python ML Service (port 8104)..." -ForegroundColor Green
 $pythonCandidates = @(
-    "C:\Users\Asus\AppData\Local\Programs\Python\Python313\python.exe",
-    "C:\Users\Asus\AppData\Local\Programs\Python\Python311\python.exe",
-    "python.exe"
+    (Join-Path $env:LOCALAPPDATA "Programs\Python\Python313\python.exe"),
+    (Join-Path $env:LOCALAPPDATA "Programs\Python\Python311\python.exe")
 )
 $pythonExe = $null
 foreach ($cand in $pythonCandidates) {
@@ -25,6 +34,10 @@ foreach ($cand in $pythonCandidates) {
         $pythonExe = $cand
         break
     }
+}
+if (-not $pythonExe) {
+    $pythonCmd = Get-Command python -ErrorAction SilentlyContinue
+    if ($pythonCmd) { $pythonExe = $pythonCmd.Source }
 }
 
 if ($pythonExe) {
@@ -71,6 +84,27 @@ if ($dockerRunning) {
     Write-Host "      [Notice] Docker Desktop is not currently running." -ForegroundColor Yellow
     Write-Host "      Blockchain audit proofs are operating in DB Outbox fallback mode." -ForegroundColor Yellow
     Write-Host "      (Start Docker Desktop if you wish to run live on-chain Besu nodes)." -ForegroundColor Gray
+}
+
+# 3b. Start the Go ledger service (port 8550). It uses the real Besu network only when BESU_PRIVATE_KEY is set
+#     in this shell; otherwise it runs in explicit mock mode so the audit demo still works without a key.
+$goCmd = Get-Command go -ErrorAction SilentlyContinue
+if ($goCmd) {
+    $ledgerDir = Join-Path $PSScriptRoot "governance-blockchain-service"
+    if ([string]::IsNullOrWhiteSpace($env:BESU_PRIVATE_KEY)) {
+        $env:BLOCKCHAIN_MODE = "mock"
+        Write-Host "      BESU_PRIVATE_KEY is not set: ledger service starts in MOCK mode (not a real chain)." -ForegroundColor Yellow
+    }
+    # The ledger does not read .env itself; pass it the same shared token the API loads from .env.
+    $envFile = Join-Path $PSScriptRoot ".env"
+    if ([string]::IsNullOrWhiteSpace($env:LEDGER_API_TOKEN) -and (Test-Path $envFile)) {
+        $line = Get-Content $envFile | Where-Object { $_ -match '^LEDGER_API_TOKEN=' } | Select-Object -First 1
+        if ($line) { $env:LEDGER_API_TOKEN = ($line -replace '^LEDGER_API_TOKEN=', '').Trim().Trim('"') }
+    }
+    Start-Process -FilePath $goCmd.Source -ArgumentList "run ./cmd/api" -WorkingDirectory $ledgerDir -WindowStyle Minimized
+    Write-Host "      Ledger service launching on http://localhost:8550" -ForegroundColor Green
+} else {
+    Write-Host "      Go is not installed: ledger service not started; audit anchoring stays in outbox mode." -ForegroundColor Yellow
 }
 
 # 4. Start ASP.NET Core Backend API

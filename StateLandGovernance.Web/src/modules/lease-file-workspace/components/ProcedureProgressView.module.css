@@ -1,0 +1,127 @@
+.shell {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  max-width: 720px;
+}
+
+.intro {
+  border: 1px solid var(--color-card-border);
+  border-radius: var(--radius-card);
+  background: #fff;
+  padding: 1rem 1.15rem;
+}
+
+.introTitle {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.introText {
+  margin: 0 0 0.65rem;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: var(--color-text, #1a1f24);
+}
+
+.disclaimer {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--color-muted);
+}
+
+.empty {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border-radius: 8px;
+  background: #f6f8fa;
+  font-size: 0.88rem;
+}
+
+.stepper {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  border: 1px solid var(--color-card-border);
+  border-radius: var(--radius-card);
+  background: #fff;
+  overflow: hidden;
+}
+
+.step {
+  display: flex;
+  gap: 0.85rem;
+  padding: 0.95rem 1.1rem;
+  border-bottom: 1px solid var(--color-card-border);
+}
+
+.step:last-child {
+  border-bottom: none;
+}
+
+.marker {
+  flex-shrink: 0;
+  width: 1.75rem;
+  height: 1.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.stepComplete .marker {
+  background: #e6f4ea;
+  color: #137333;
+  border: 1px solid #a8dab5;
+}
+
+.stepCurrent .marker {
+  background: var(--color-primary, #0b57d0);
+  color: #fff;
+  border: 1px solid var(--color-primary, #0b57d0);
+}
+
+.stepFuture .marker,
+.stepPending .marker {
+  background: #f0f2f5;
+  color: var(--color-muted);
+  border: 1px solid var(--color-card-border);
+}
+
+.stepFuture .stepTitle,
+.stepFuture .stepDesc {
+  opacity: 0.55;
+}
+
+.stepBody {
+  flex: 1;
+  min-width: 0;
+}
+
+.stepTitle {
+  margin: 0 0 0.25rem;
+  font-size: 0.92rem;
+}
+
+.stepDesc {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--color-muted);
+}
+
+.tag {
+  display: inline-block;
+  margin-top: 0.4rem;
+  padding: 0.1rem 0.4rem;
+  font-size: 0.68rem;
+  border-radius: 6px;
+  background: #eef2f6;
+  border: 1px solid #d0d7de;
+  color: var(--color-muted);
+}

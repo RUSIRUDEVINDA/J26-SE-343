@@ -153,3 +153,20 @@ Loopback binding limits network exposure during local development but is not
 authentication. Disabled browser CORS is also not authentication. Any remote
 deployment still requires an explicit service-to-service authentication,
 authorization, and transport-security design outside this milestone.
+
+## v2 candidate experiment (synthetic only, not a replacement for v1)
+
+`experiments/v2_candidate_features.py` tests whether rate and gap-shape features
+(`repeat_rate`, `handoff_rate`, `switch_rate`, `gap_cv`) separate the synthetic
+perturbations better than the frozen nine v1 features. v1 files, bundle, thresholds
+and hashes are not touched; output goes to `evaluations/synthetic_v2_candidate/`.
+Fit uses `X_train` only; the feature set (4 predefined sets, 20 seeds) and the
+threshold (validation reference-normal 95th percentile) use validation only; test is
+scored once. Result on the 108-case test split: v1 P 0.760 / R 0.679 / AP 0.870;
+v2 P 0.742 / R 0.821 / AP 0.917. Neither reaches the P >= 0.80 and R >= 0.85 target.
+`excessive_handoffs` (2 test cases) is still missed. Limits: the v1 test split had
+already been scored, and its per-type misses were seen before this design, so it is
+not an untouched holdout for this line; labels are synthetic scenarios, not
+misconduct; the features target what the generator perturbs. A final claim needs a
+fresh synthetic release with a new seed, or real traces. v1 stays the frozen baseline
+until v2 is confirmed that way.

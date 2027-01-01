@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 namespace StateLandGovernance.WorkflowGovernance.Presentation.Controllers;
 
 using System;
@@ -26,6 +27,7 @@ using StateLandGovernance.WorkflowGovernance.Presentation.DTOs;
 /// Exposes browser upload for English and Sinhala documents through the complete governed intake pipeline.
 /// </summary>
 [ApiController]
+[Authorize(Policy = "WorkflowGovernance.Authenticated")]
 [Route("api/workflow-governance/ocr")]
 [ApiExplorerSettings(GroupName = "workflow-governance")]
 public sealed class OcrDemoController : ControllerBase

@@ -28,6 +28,7 @@ namespace StateLandGovernance.UnitTests.GovernanceIntelligence.WorkflowAnomaly;
 /// Phase 3B real PostgreSQL migration, schema, repository, constraint, and end-to-end FastAPI anomaly orchestration verification.
 /// Targets an isolated test database (<c>component4_screening_test_*</c>) configured via <c>COMPONENT4_TEST_POSTGRES_CONNECTION</c>.
 /// </summary>
+[Collection("Component4Postgres")]
 public sealed class Phase3BPostgresAndSmokeIntegrationTests
 {
     private const string ConnectionEnvVar = "COMPONENT4_TEST_POSTGRES_CONNECTION";

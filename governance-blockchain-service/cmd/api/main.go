@@ -31,7 +31,13 @@ func main() {
 		ledger = besu.NewMockLedgerClient("", cfg.SimulateOffline)
 	} else {
 		log.Printf("[INFO] Normal Mode: Connecting to Hyperledger Besu RPC endpoint at %s...", cfg.BesuRPCURL)
-		realClient, err := besu.NewRealBesuClient(cfg.BesuRPCURL, cfg.ContractAddress, cfg.PrivateKeyHex, cfg.ChainID)
+		var realClient *besu.RealBesuClient
+		var err error
+		if cfg.PrivateKeyHex == "" {
+			err = fmt.Errorf("BESU_PRIVATE_KEY is not set")
+		} else {
+			realClient, err = besu.NewRealBesuClient(cfg.BesuRPCURL, cfg.ContractAddress, cfg.PrivateKeyHex, cfg.ChainID)
+		}
 		if err != nil {
 			log.Printf("[WARN] Failed to connect to Besu network: %v. Safe fail-closed mode engaged (Unavailable).", err)
 			ledger = besu.NewUnavailableLedgerClient(err.Error())
@@ -43,7 +49,12 @@ func main() {
 
 	anchorService := anchors.NewService(ledger)
 	handler := api.NewHandler(anchorService, ledger, "Hyperledger Besu (QBFT)", cfg.ChainID, cfg.BlockchainMode)
-	router := api.SetupRouter(handler)
+	router := api.RequireToken(cfg.APIToken, api.SetupRouter(handler))
+	if cfg.APIToken == "" {
+		log.Printf("[WARN] LEDGER_API_TOKEN is not set: any local caller can use the anchor API.")
+	} else {
+		log.Printf("[INFO] Anchor API requires the shared token.")
+	}
 
 	addr := fmt.Sprintf(":%d", cfg.Port)
 	server := &http.Server{

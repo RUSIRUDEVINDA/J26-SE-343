@@ -20,6 +20,7 @@ public sealed class PostgresGovernanceAuditAnchorStore : IGovernanceAuditAnchorS
 {
     private readonly GovernanceIntelligenceDbContext _dbContext;
     private readonly TimeProvider _timeProvider;
+    private static readonly TimeSpan OutboxClaimLease = TimeSpan.FromMinutes(2);
 
     public PostgresGovernanceAuditAnchorStore(
         GovernanceIntelligenceDbContext dbContext,
@@ -144,27 +145,54 @@ public sealed class PostgresGovernanceAuditAnchorStore : IGovernanceAuditAnchorS
         await _dbContext.SaveChangesAsync(cancellationToken);
     }
 
+    /// <summary>
+    /// Claims up to <paramref name="maxBatchSize"/> due outbox rows for this instance and returns only the rows it won.
+    /// Each claim is one conditional UPDATE (status 0 or an expired lease, and due now) that moves the row to Processing and
+    /// pushes NextAttemptAtUtc forward by the lease. PostgreSQL applies that UPDATE to a row only once, so two API
+    /// instances can never both claim the same row. A worker that crashes mid-send leaves the row in Processing until the
+    /// lease ends, then another worker may take it. The ledger contract accepts a repeated identical anchor, so a rare
+    /// re-send after a lease expiry is harmless.
+    /// </summary>
     public async Task<IReadOnlyList<AnchorOutboxItem>> GetPendingOutboxBatchAsync(
         int maxBatchSize,
         CancellationToken cancellationToken = default)
     {
         var now = _timeProvider.GetUtcNow().UtcDateTime;
+        var leaseUntil = now.Add(OutboxClaimLease);
 
-        var entities = await _dbContext.GovernanceAuditAnchorOutbox
+        var candidates = await _dbContext.GovernanceAuditAnchorOutbox
+            .AsNoTracking()
             .Where(x => (x.Status == 0 || x.Status == 1) && x.NextAttemptAtUtc <= now)
             .OrderBy(x => x.CreatedAtUtc)
             .Take(maxBatchSize)
             .ToListAsync(cancellationToken);
 
-        return entities.Select(e => new AnchorOutboxItem(
-            Id: e.Id,
-            AuditRecordId: e.AuditRecordId,
-            RecordHash: e.RecordHash,
-            EngineType: (EngineType)e.EngineType,
-            RecordVersion: e.RecordVersion,
-            RetryCount: e.RetryCount,
-            NextAttemptAtUtc: e.NextAttemptAtUtc
-        )).ToList();
+        var claimed = new List<AnchorOutboxItem>(candidates.Count);
+        foreach (var e in candidates)
+        {
+            var id = e.Id;
+            var rows = await _dbContext.GovernanceAuditAnchorOutbox
+                .Where(x => x.Id == id && (x.Status == 0 || x.Status == 1) && x.NextAttemptAtUtc <= now)
+                .ExecuteUpdateAsync(set => set
+                    .SetProperty(x => x.Status, 1)
+                    .SetProperty(x => x.NextAttemptAtUtc, leaseUntil), cancellationToken);
+
+            if (rows != 1)
+            {
+                continue; // another instance claimed it first
+            }
+
+            claimed.Add(new AnchorOutboxItem(
+                Id: e.Id,
+                AuditRecordId: e.AuditRecordId,
+                RecordHash: e.RecordHash,
+                EngineType: (EngineType)e.EngineType,
+                RecordVersion: e.RecordVersion,
+                RetryCount: e.RetryCount,
+                NextAttemptAtUtc: leaseUntil));
+        }
+
+        return claimed;
     }
 
     public async Task MarkOutboxCompletedAsync(

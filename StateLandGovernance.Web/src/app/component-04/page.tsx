@@ -1,10 +1,7 @@
-import type { Metadata } from "next";
-import { GovernanceDashboard } from "@/modules/component-04";
+import {redirect} from "next/navigation";
+import type {Metadata} from "next";
 
-export const metadata: Metadata = { title: "Governance Intelligence", description: "Governance assessments and advisory evidence for state land lease review." };
+export const metadata:Metadata={title:"Governance Intelligence",description:"Governance assessments and advisory evidence for state land lease review."};
 
-export default function Component04Page() {
-  return (
-    <GovernanceDashboard />
-  );
-}
+// Existing governance overview implementation is retained; only its default navigation is hidden.
+export default function Component04Page(){redirect("/component-04/assessments");}

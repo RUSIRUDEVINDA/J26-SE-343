@@ -107,7 +107,7 @@ func TestRealBesuLiveIntegration(t *testing.T) {
 func TestExplicitMockModeSafety(t *testing.T) {
 	// Normal mode with invalid URL must NOT silently fall back to mock
 	dummyContractAddr := "0x0000000000000000000000000000000000000001"
-	_, err := besu.NewRealBesuClient("http://127.0.0.1:9999", dummyContractAddr, "8f2a55949038a9610f50fb23b5883af3b4ecb3c3bb792cbcefbd1542c692be63", 1337)
+	_, err := besu.NewRealBesuClient("http://127.0.0.1:9999", dummyContractAddr, "0000000000000000000000000000000000000000000000000000000000000001", 1337)
 	if err == nil {
 		t.Errorf("Expected error connecting to non-existent Besu node in normal mode")
 	}

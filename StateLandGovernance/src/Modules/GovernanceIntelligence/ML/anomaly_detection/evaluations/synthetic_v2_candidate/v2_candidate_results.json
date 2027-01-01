@@ -1,0 +1,293 @@
+{
+  "status": "synthetic-only candidate experiment; v1 is unchanged and remains the frozen baseline",
+  "chosen_feature_set": "D_compact_structure",
+  "chosen_columns": [
+    "event_count",
+    "elapsed_days",
+    "max_gap_hours",
+    "mean_gap_hours",
+    "repeat_rate",
+    "handoff_rate",
+    "switch_rate",
+    "gap_cv"
+  ],
+  "selection_on_validation_only": {
+    "A_v1_base9": {
+      "n_features": 9,
+      "val_ap_mean": 0.899,
+      "val_ap_sd": 0.0166,
+      "val_auroc_mean": 0.96,
+      "val_auroc_sd": 0.005
+    },
+    "B_base9_plus_rates": {
+      "n_features": 13,
+      "val_ap_mean": 0.9351,
+      "val_ap_sd": 0.0131,
+      "val_auroc_mean": 0.9819,
+      "val_auroc_sd": 0.0027
+    },
+    "C_base9_plus_rates_plus_gapshape": {
+      "n_features": 16,
+      "val_ap_mean": 0.9559,
+      "val_ap_sd": 0.0115,
+      "val_auroc_mean": 0.9889,
+      "val_auroc_sd": 0.0017
+    },
+    "D_compact_structure": {
+      "n_features": 8,
+      "val_ap_mean": 0.9722,
+      "val_ap_sd": 0.0058,
+      "val_auroc_mean": 0.9891,
+      "val_auroc_sd": 0.0024
+    }
+  },
+  "threshold_rule": "validation reference-normal 0.95 quantile (linear), same as v1",
+  "validation": {
+    "v1": {
+      "threshold": 0.5743688923115832,
+      "tp": 22,
+      "fp": 4,
+      "fn": 6,
+      "tn": 76,
+      "precision": 0.8462,
+      "recall": 0.7857,
+      "f1": 0.8148,
+      "per_type": {
+        "duplicated_sequence": {
+          "n": 6,
+          "flagged": 6
+        },
+        "excessive_handoffs": {
+          "n": 1,
+          "flagged": 1
+        },
+        "extended_gap": {
+          "n": 10,
+          "flagged": 10
+        },
+        "increased_event_count": {
+          "n": 10,
+          "flagged": 5
+        },
+        "repeated_correction_loop": {
+          "n": 1,
+          "flagged": 0
+        }
+      }
+    },
+    "v2": {
+      "threshold": 0.5581663436552993,
+      "tp": 27,
+      "fp": 4,
+      "fn": 1,
+      "tn": 76,
+      "precision": 0.871,
+      "recall": 0.9643,
+      "f1": 0.9153,
+      "per_type": {
+        "duplicated_sequence": {
+          "n": 6,
+          "flagged": 6
+        },
+        "excessive_handoffs": {
+          "n": 1,
+          "flagged": 1
+        },
+        "extended_gap": {
+          "n": 10,
+          "flagged": 10
+        },
+        "increased_event_count": {
+          "n": 10,
+          "flagged": 10
+        },
+        "repeated_correction_loop": {
+          "n": 1,
+          "flagged": 0
+        }
+      }
+    }
+  },
+  "test_scored_once": {
+    "v1": {
+      "threshold": 0.5743688923115832,
+      "tp": 19,
+      "fp": 6,
+      "fn": 9,
+      "tn": 74,
+      "precision": 0.76,
+      "recall": 0.6786,
+      "f1": 0.717,
+      "auroc": 0.9411,
+      "average_precision": 0.8703,
+      "per_type": {
+        "duplicated_sequence": {
+          "n": 6,
+          "flagged": 4
+        },
+        "excessive_handoffs": {
+          "n": 2,
+          "flagged": 0
+        },
+        "extended_gap": {
+          "n": 10,
+          "flagged": 10
+        },
+        "increased_event_count": {
+          "n": 10,
+          "flagged": 5
+        }
+      }
+    },
+    "v2": {
+      "threshold": 0.5581663436552993,
+      "tp": 23,
+      "fp": 8,
+      "fn": 5,
+      "tn": 72,
+      "precision": 0.7419,
+      "recall": 0.8214,
+      "f1": 0.7797,
+      "auroc": 0.9527,
+      "average_precision": 0.9173,
+      "per_type": {
+        "duplicated_sequence": {
+          "n": 6,
+          "flagged": 3
+        },
+        "excessive_handoffs": {
+          "n": 2,
+          "flagged": 0
+        },
+        "extended_gap": {
+          "n": 10,
+          "flagged": 10
+        },
+        "increased_event_count": {
+          "n": 10,
+          "flagged": 10
+        }
+      }
+    }
+  },
+  "operating_points_descriptive_only": {
+    "val_normal_p80": {
+      "validation": {
+        "threshold": 0.5116217732109384,
+        "tp": 28,
+        "fp": 16,
+        "fn": 0,
+        "tn": 64,
+        "precision": 0.6364,
+        "recall": 1.0,
+        "f1": 0.7778
+      },
+      "test": {
+        "threshold": 0.5116217732109384,
+        "tp": 26,
+        "fp": 22,
+        "fn": 2,
+        "tn": 58,
+        "precision": 0.5417,
+        "recall": 0.9286,
+        "f1": 0.6842
+      }
+    },
+    "val_normal_p85": {
+      "validation": {
+        "threshold": 0.5156737959661214,
+        "tp": 28,
+        "fp": 12,
+        "fn": 0,
+        "tn": 68,
+        "precision": 0.7,
+        "recall": 1.0,
+        "f1": 0.8235
+      },
+      "test": {
+        "threshold": 0.5156737959661214,
+        "tp": 26,
+        "fp": 19,
+        "fn": 2,
+        "tn": 61,
+        "precision": 0.5778,
+        "recall": 0.9286,
+        "f1": 0.7123
+      }
+    },
+    "val_normal_p90": {
+      "validation": {
+        "threshold": 0.5358775490536085,
+        "tp": 28,
+        "fp": 8,
+        "fn": 0,
+        "tn": 72,
+        "precision": 0.7778,
+        "recall": 1.0,
+        "f1": 0.875
+      },
+      "test": {
+        "threshold": 0.5358775490536085,
+        "tp": 24,
+        "fp": 14,
+        "fn": 4,
+        "tn": 66,
+        "precision": 0.6316,
+        "recall": 0.8571,
+        "f1": 0.7273
+      }
+    },
+    "val_normal_p95": {
+      "validation": {
+        "threshold": 0.5581663436552993,
+        "tp": 27,
+        "fp": 4,
+        "fn": 1,
+        "tn": 76,
+        "precision": 0.871,
+        "recall": 0.9643,
+        "f1": 0.9153
+      },
+      "test": {
+        "threshold": 0.5581663436552993,
+        "tp": 23,
+        "fp": 8,
+        "fn": 5,
+        "tn": 72,
+        "precision": 0.7419,
+        "recall": 0.8214,
+        "f1": 0.7797
+      }
+    }
+  },
+  "test_ap_over_20_seeds": {
+    "mean": 0.9162,
+    "sd": 0.005
+  },
+  "targets": {
+    "precision": 0.8,
+    "recall": 0.85
+  },
+  "caveats": [
+    "Synthetic scenario labels designed by a generator; not corruption or misconduct labels.",
+    "Rate features target the kinds of change the generator injects (rework, hand-overs, long gaps); synthetic gains may not transfer to real traces.",
+    "Test split was already scored once for v1 and its v1 per-type misses were viewed before this design; use a fresh synthetic release or real traces for a final claim.",
+    "Only 1 validation and 2 test excessive_handoffs cases, and 1 repeated_correction_loop case (validation only): per-type claims for these are not supportable.",
+    "Validation has 28 anomalies; selection among 4 sets is noisy. Seed stability is reported above."
+  ],
+  "environment": {
+    "python": "3.13.18",
+    "scikit_learn": "1.7.2",
+    "platform": "Linux-6.18.44-fc-v1607-x86_64-with-glibc2.39",
+    "pandas": "3.1.2",
+    "numpy": "2.5.5"
+  },
+  "input_sha256": {
+    "splits/X_train.csv": "72435ed6959dc2c7c79a22a27f88dc32165ec66635c008fce90540002a1287fe",
+    "splits/X_validation.csv": "f9e130dd642800bb39787bd1f39267a9d9320952f86236e184cf5f7f6d98be27",
+    "splits/X_test.csv": "5ab49268a4d07f76279c8684282e98d6823cbd9fd10d157dc43bb8d5dacb26c4",
+    "splits/y_validation.csv": "575f093f7481993526ef9f18f83354f77aaf3da4e01ebac427ec690a30ff4bd8",
+    "splits/y_test.csv": "1dde076edb333c1516554d884969a264e93f1a3291919529847bec1230134307",
+    "prepared/event_log.csv": "94709e8c70131e7cd6e6b31b985422b308951e2f88e05873a0acf071cead1cd3"
+  }
+}

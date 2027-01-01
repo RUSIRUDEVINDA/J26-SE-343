@@ -26,12 +26,12 @@ term optimization; they are not implemented by this full-document workflow.
 - Optional user-confirmed personal financial inputs are recalculated using the
   existing scoring engine and appended separately from projected project income.
   Identity fields and this assessment are excluded from model context.
-- Session-only editing, source / missing-field review, text export, actual DOCX
+- Automatically saved editing, source / missing-field review, text export, actual DOCX
   export, and browser Print / Save PDF. Exported DOCX uses A4 and an installed
   Sinhala-capable font. Default is Sinhala MN (available on the local Mac); set
   `ProposalGeneration__DocumentFont` to an installed Sinhala-capable font such as
   Noto Sans Sinhala for other environments. Fonts are not embedded.
-  Drafts are not persisted by the server or submitted to government services.
+  Drafts are saved with the workspace (see `component2-document-flow.md`) and are not submitted to government services.
 
 ## Optional AI configuration
 

@@ -13,7 +13,7 @@ const {
   getGovernanceService, MockGovernanceService,
   GovernanceMalformedResponseError, GovernanceRequestTimeoutError,
   describeGovernanceRequestError, evaluateCompliance, evaluateConflicts,
-  evaluateGovernanceRisk, explainGovernance, evaluateConsensus, verifyConditions,
+  explainGovernance,
   classifyComplaint, predictWorkflowAnomaly, parseWorkflowAnomalyRequest,
   screenEarlyGovernance, parseEarlyScreeningSeedInput, getAuditReceipt, verifyAuditIntegrity,
 } = loadCommonJs("../src/modules/component-04/services/governanceService.ts");
@@ -30,28 +30,19 @@ test("Component 4 landing dashboard contains only the business overview", () => 
   }
 });
 
-test("Component 4 layout forwards its complete module navigation to the shared sidebar", () => {
-  const layoutSource = fs.readFileSync("src/app/component-04/layout.tsx", "utf8");
+test("Component 4 layout keeps the journeys and hides report history from navigation", () => {
+  const layoutSource = fs.readFileSync("src/app/component-04/layout.tsx", "utf8")+fs.readFileSync("src/modules/component-04/services/c4Navigation.ts", "utf8");
   const pageLayoutSource = fs.readFileSync("src/shared/components/PageLayout.tsx", "utf8");
 
-  for (const label of [
-    "Dashboard",
-    "Case assessments",
-    "Complaint intelligence",
-    "Workflow anomalies",
-    "Early screening",
-    "Governance risk",
-    "Explainability",
-    "Institutional consensus",
-    "Condition verification",
-    "Lease approval timing",
-    "Commissioner review",
-    "Governance summary",
-    "Audit history",
-    "Verification record",
-  ]) {
-    assert.match(layoutSource, new RegExp(`label: "${label}"`));
+  for (const label of ["Proposals", "Regulatory Screening", "Conflict Detection", "Early Governance", "Institutional Workflow Preview", "Post-Workflow Anomaly", "Complaint Inbox"]) {
+    assert.ok(layoutSource.includes(`label:"${label}"`), `Missing destination ${label}`);
   }
+  for (const route of ["/component-04/assessments", "/component-04/post-workflow", "/component-04/complaint-inbox"]) assert.ok(layoutSource.includes(route));
+  const {c4NavigationFor} = loadCommonJs("../src/modules/component-04/services/c4Navigation.ts");
+  for (const commissioner of [true, false]) assert.ok(c4NavigationFor(commissioner).every(item => item.href !== "/component-04/assessments/history"));
+  assert.ok(fs.existsSync("src/app/component-04/assessments/history/page.tsx"));
+  assert.doesNotMatch(layoutSource, /More governance tools and evidence|label:"Governance Overview"/);
+  assert.match(fs.readFileSync("src/app/component-04/[...view]/page.tsx", "utf8"), /IndependentGovernance/);
 
   assert.match(pageLayoutSource, /items=\{navigationItems\}/);
   assert.match(pageLayoutSource, /label=\{navigationLabel\}/);
@@ -89,7 +80,7 @@ test("Live dashboard success renders only the real response", async () => {
   const live = { summary: { totalCases: 0, totalAssessments: 0, clearCount: 0, reviewRequiredCount: 0, insufficientInfoCount: 0, lastUpdated: "2026-10-11T00:00:00Z" }, cases: [] };
   global.fetch = async url => {
     assert.equal(url, "http://governance.test/api/governance-intelligence/dashboard");
-    return { ok: true, json: async () => live };
+    return new Response(JSON.stringify(live), { status: 200 });
   };
   try {
     assert.deepEqual(await getGovernanceService("live").getDashboard(), live);
@@ -200,24 +191,11 @@ test("Conflict evaluation uses the published route with decision snapshots", asy
     assert.equal(result.status, "NoConflicts");
   } finally { global.fetch = original; }
 });
-test("Risk, explanation, consensus, and condition evaluations use validated published DTO responses", async () => {
+test("Explanation evaluations use validated published DTO responses", async () => {
   const original = global.fetch;
   const requests = [];
-  const zeroCounts = {
-    totalExpectedInstitutions: 0, submittedCount: 0, participatingCount: 0, missingCount: 0,
-    approvalCount: 0, rejectionCount: 0, conditionalApprovalCount: 0, abstentionCount: 0,
-    pendingCount: 0, blockingInstitutionCount: 0,
-  };
-  const zeroConditionCounts = {
-    totalConditionsCount: 0, mandatoryConditionsCount: 0, satisfiedMandatoryCount: 0,
-    unsatisfiedMandatoryCount: 0, satisfiedOptionalCount: 0, pendingConditionsCount: 0,
-    missingConditionsCount: 0, expiredConditionsCount: 0,
-  };
   const responses = [
-    ["evaluate-risk", { subjectId: "subject-1", overallRiskScore: 0, severity: "Low", requiresHumanReview: false, disclaimer: "Advisory.", triggeredIndicators: [], evaluationTimestamp: "2026-10-01T00:00:00Z" }],
     ["explain", { explanationId: "explain-1", subjectId: "subject-1", overallSeverity: "Low", requiresHumanReview: false, explanations: [], evaluationTimestamp: "2026-10-01T00:00:00Z", disclaimer: "Advisory." }],
-    ["evaluate-consensus", { consensusEvaluationId: "consensus-1", subjectId: "subject-1", outcome: "InsufficientQuorum", summaryExplanation: "No positions.", recommendedAction: "Review.", ...zeroCounts, quorumSatisfied: false, mandatoryInstitutionsSatisfied: true, consensusThresholdSatisfied: false, evaluationTimestamp: "2026-10-01T00:00:00Z" }],
-    ["verify-conditions", { verificationId: "verification-1", subjectId: "subject-1", outcome: "PendingEvidence", summaryExplanation: "Evidence pending.", recommendedAction: "Review.", ...zeroConditionCounts, conditionStatuses: [], evaluationTimestamp: "2026-10-01T00:00:00Z" }],
   ];
   global.fetch = async (url, init) => {
     const entry = responses.find(([path]) => url.endsWith(`/${path}`));
@@ -227,10 +205,7 @@ test("Risk, explanation, consensus, and condition evaluations use validated publ
   };
   try {
     const request = { actionName: "Demonstration", input: { subjectId: "subject-1" } };
-    assert.equal((await evaluateGovernanceRisk(request)).subjectId, "subject-1");
     assert.equal((await explainGovernance(request)).explanationId, "explain-1");
-    assert.equal((await evaluateConsensus(request)).consensusEvaluationId, "consensus-1");
-    assert.equal((await verifyConditions(request)).verificationId, "verification-1");
     assert.deepEqual(requests.map(({ url }) => url), responses.map(([path]) => `http://governance.test/api/governance-intelligence/${path}`));
     assert.ok(requests.every(({ init }) => init.method === "POST"));
     assert.ok(requests.every(({ init }) => init.body === JSON.stringify(request)));
@@ -239,12 +214,12 @@ test("Risk, explanation, consensus, and condition evaluations use validated publ
 test("Malformed nested evaluation responses fail closed", async () => {
   const original = global.fetch;
   global.fetch = async () => ({ ok: true, json: async () => ({
-    subjectId: "subject-1", overallRiskScore: "not-a-score", severity: "Low", requiresHumanReview: false,
-    disclaimer: "", triggeredIndicators: [], evaluationTimestamp: "2026-10-01T00:00:00Z",
+    explanationId: "explain-1", subjectId: "subject-1", overallSeverity: "Low", requiresHumanReview: "not-a-boolean",
+    explanations: [], evaluationTimestamp: "2026-10-01T00:00:00Z", disclaimer: "",
   }) });
   try {
     await assert.rejects(
-      evaluateGovernanceRisk({ actionName: "Review", input: { subjectId: "subject-1" } }),
+      explainGovernance({ actionName: "Review", input: { subjectId: "subject-1" } }),
       GovernanceMalformedResponseError,
     );
   } finally { global.fetch = original; }
@@ -270,7 +245,7 @@ test("Evaluation timeout aborts the request and reports timeout instead of succe
   };
   try {
     await assert.rejects(
-      evaluateGovernanceRisk({ actionName: "Review", input: { subjectId: "subject-1" } }),
+      explainGovernance({ actionName: "Review", input: { subjectId: "subject-1" } }),
       GovernanceRequestTimeoutError,
     );
   } finally {
@@ -336,7 +311,7 @@ test("Early-screening status and blockchain receipt responses are validated", as
   const original = global.fetch;
   const screening = { caseId: "FICTIONAL-C4-001", inputVersion: "v1", overallStatus: "ReviewRequired", hasIncompleteEvidence: false, indicatorResults: [{ indicatorType: "LegalDispute", evidenceState: "VerifiedPresent", requiresReview: true, needsEvidence: false, reasonCode: "LEGAL_DISPUTE", message: "Review required.", evidenceReference: "FICTIONAL-EVIDENCE", recordedAtUtc: "2026-10-11T00:00:00Z" }] };
   const receipt = { recordId: "0199b9bc-9898-7000-8000-000000000002", engineType: "Compliance", actionName: "Evaluate", governanceStatus: "ReviewRequired", decisionRecordedAt: "2026-10-11T00:00:00Z", recordHash: "abc", verificationStatus: "Match", anchorStatus: "Anchored", ledgerTransactionReference: "0x123", blockNumber: 1, anchoredAtUtc: "2026-10-11T00:00:01Z", verifiedAtUtc: "2026-10-11T00:00:02Z", explanation: "Digest matched.", recordVersion: "AUDIT-V2" };
-  global.fetch = async url => ({ ok: true, json: async () => url.includes("screen-early-governance") ? screening : receipt });
+  global.fetch = async url => new Response(JSON.stringify(url.includes("screen-early-governance") ? screening : receipt), { status: 200 });
   try {
     const screened = await screenEarlyGovernance({ assessmentId: crypto.randomUUID(), workflowRunId: crypto.randomUUID(), caseId: screening.caseId, inputVersion: "v1", indicators: [] });
     assert.equal(screened.overallStatus, "ReviewRequired");

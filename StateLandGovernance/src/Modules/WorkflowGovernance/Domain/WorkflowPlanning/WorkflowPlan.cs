@@ -298,7 +298,13 @@ public sealed class WorkflowPlan
             throw new InvalidWorkflowPlanException("Authority snapshot is required.");
 
         var requiredScope = new AuthorityScope(AuthorityScopeKind.LeaseCase, LeaseCaseId.Value.ToString("D"));
-        authoritySnapshot.EnsureAuthorizes(supersedingActorId, "WorkflowPlanSuperseder", requiredScope, supersededAt);
+        // A case-scoped planner owns draft iteration. Once approved, replacement is a stronger
+        // governed action and retains the dedicated superseder capability.
+        var requiredCapability = Status == WorkflowPlanStatus.Draft
+            && !authoritySnapshot.Capabilities.Contains("WorkflowPlanSuperseder")
+                ? "WorkflowPlanner"
+                : "WorkflowPlanSuperseder";
+        authoritySnapshot.EnsureAuthorizes(supersedingActorId, requiredCapability, requiredScope, supersededAt);
 
         int nextRevision;
         try

@@ -45,7 +45,14 @@ public sealed record WorkflowAnomalyPrediction(
     double Threshold,
     bool Flagged,
     WorkflowFeatureValues FeatureValues,
-    string AdvisoryNote);
+    string AdvisoryNote)
+{
+    /// <summary>Whole-case duration rule, evaluated separately from the frozen model's <see cref="Flagged"/> value.</summary>
+    public WorkflowDurationRuleResult DurationRule => WorkflowDurationRule.Evaluate(FeatureValues.ElapsedDays);
+
+    /// <summary>True when the model flagged the case or the duration rule triggered. Advisory only.</summary>
+    public bool ReviewRecommended => Flagged || DurationRule.Triggered;
+}
 
 public enum WorkflowAnomalyErrorCode
 {

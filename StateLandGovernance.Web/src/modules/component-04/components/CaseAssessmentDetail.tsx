@@ -34,7 +34,6 @@ export function CaseAssessmentDetail({ assessmentId, section = "overview" }: { a
           <Checks items={section === "compliance" ? [{ label: "Recorded compliance outcome", status: selected.complianceStatus }, { label: "Individual rule findings", status: "Unavailable", note: "The existing demo snapshot contains a summary only." }] : section === "conflicts" ? [{ label: "Recorded conflict outcome", status: selected.conflictStatus }, { label: "Decision and evidence references", status: "Unavailable" }] : [
             { label: "Regulatory compliance", status: selected.complianceStatus }, { label: "Conflict detection", status: selected.conflictStatus },
             { label: "Early evidence screening", status: selected.earlyScreeningStatus }, { label: "Completed-workflow anomaly", status: selected.anomalyStatus },
-            { label: "Institutional consensus", status: selected.consensusOutcome }, { label: "Conditional verification", status: "Unavailable" },
           ]} />
         </section>
         <section className={styles.card}><h2>Recorded findings</h2><Unavailable title="Fictional assessment summary">The example is for visual review. It is not a source-backed departmental evaluation.</Unavailable>
