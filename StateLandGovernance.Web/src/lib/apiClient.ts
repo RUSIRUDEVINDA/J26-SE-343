@@ -163,7 +163,7 @@ export async function parseError(response: Response): Promise<ApiClientError> {
     return new ApiClientError({
       status: 403,
       title: "Forbidden",
-      detail: "Action requires appropriate case assignment or authorization.",
+      detail: "Your account does not have permission for this action.",
     });
   }
   if (response.status >= 500) {
