@@ -1,3 +1,28 @@
+.centeredWrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.85rem;
+  min-height: min(50vh, 28rem);
+  padding: 2rem 1rem;
+}
+
+.spinner {
+  width: 2rem;
+  height: 2rem;
+  border: 2px solid #ead8da;
+  border-top-color: #850606;
+  border-radius: 50%;
+  animation: statePanelSpin 0.75s linear infinite;
+}
+
+@keyframes statePanelSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .panel {
   background: #fff;
   border: 1px solid var(--color-card-border);
@@ -33,4 +58,16 @@
   padding-left: 1.25rem;
   color: var(--color-muted);
   font-size: 0.85rem;
+}
+
+.errorActions {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.errorButtonRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
 }

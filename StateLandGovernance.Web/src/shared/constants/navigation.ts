@@ -136,10 +136,11 @@ export function landIntelligenceFullNavItems(): NavItem[] {
 /** Applicant sidebar for general users; queue-only sidebar for officers with LI permissions. */
 export function landIntelligenceNavItemsForPermissions(
   permissions: readonly string[] | undefined,
+  tokenRole?: string,
 ): NavItem[] {
   const officerOnly =
     canUseLandIntelligenceOfficerNav(permissions) &&
-    !canUseLandIntelligenceApplicantNav(permissions);
+    !canUseLandIntelligenceApplicantNav(permissions, tokenRole);
   if (officerOnly) {
     return landIntelligenceOfficerNavItemsForPermissions(permissions) as NavItem[];
   }
