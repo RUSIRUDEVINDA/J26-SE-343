@@ -43,6 +43,38 @@ const INSTITUTION_OPTIONS = [
   "SURVEY_DEPARTMENT",
 ];
 
+function CredentialRow({
+  label,
+  value,
+  mono,
+}: {
+  label: string;
+  value: string;
+  mono?: boolean;
+}) {
+  const [copied, setCopied] = useState(false);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      /* ignore */
+    }
+  }
+  return (
+    <div className={styles.credentialRow}>
+      <dt className={styles.credentialLabel}>{label}</dt>
+      <dd className={styles.credentialValueWrap}>
+        <code className={mono ? styles.credentialMono : styles.credentialValue}>{value}</code>
+        <button type="button" className={styles.ghostBtn} onClick={() => void copy()}>
+          {copied ? "Copied" : "Copy"}
+        </button>
+      </dd>
+    </div>
+  );
+}
+
 function PermissionPicker({
   selected,
   onChange,
@@ -96,6 +128,11 @@ export default function IdentityAdminPage() {
   const [editInstitution, setEditInstitution] = useState("");
   const [editPermissions, setEditPermissions] = useState<string[]>([]);
   const [resetPassword, setResetPassword] = useState("");
+  const [issuedCredentials, setIssuedCredentials] = useState<{
+    displayName: string;
+    email: string;
+    temporaryPassword: string;
+  } | null>(null);
 
   const session = identityClient().current();
   const allowed = canManageUsers(session?.user.permissions);
@@ -175,7 +212,21 @@ export default function IdentityAdminPage() {
       setError(body.detail ?? "Could not create officer.");
       return;
     }
-    setNotice("Officer account created.");
+    const body = (await response.json()) as {
+      email?: string;
+      temporaryPassword?: string | null;
+    };
+    if (body.temporaryPassword) {
+      setIssuedCredentials({
+        displayName: displayName.trim() || email.trim(),
+        email: body.email ?? email.trim(),
+        temporaryPassword: body.temporaryPassword,
+      });
+      setNotice("");
+    } else {
+      setNotice("Officer account created. Share the password you set using your organisation’s secure channel.");
+      setIssuedCredentials(null);
+    }
     setEmail("");
     setDisplayName("");
     setPassword("");
@@ -284,13 +335,19 @@ export default function IdentityAdminPage() {
     <PageLayout showSidebar={false}>
       <div className={styles.page}>
         <header className={styles.header}>
-          <span className={styles.badge}>STATE LAND GOVERNANCE</span>
-          <h1 className={styles.title}>User administration</h1>
-          <p className={styles.subtitle}>
-            Provision officers, assign Land Intelligence permissions, and maintain accounts. Applicants register at{" "}
-            <Link href="/identity/sign-up">sign-up</Link>.{" "}
-            <Link href={MAIN_MENU_PATH}>Return to main menu</Link>.
-          </p>
+          <div className={styles.headerMain}>
+            <span className={styles.badge}>STATE LAND GOVERNANCE</span>
+            <h1 className={styles.title}>User administration</h1>
+            <p className={styles.subtitle}>
+              Provision officers, assign Land Intelligence permissions, and maintain platform accounts. Applicants
+              self-register via <Link href="/identity/sign-up">sign-up</Link>.
+            </p>
+          </div>
+          <div className={styles.headerActions}>
+            <Link href={MAIN_MENU_PATH} className={styles.outlineBtn}>
+              ← Main menu
+            </Link>
+          </div>
         </header>
 
         {error && (
@@ -307,69 +364,86 @@ export default function IdentityAdminPage() {
         <div className={styles.layout}>
           <section className={styles.panel}>
             <div className={styles.panelHeader}>
-              <h2 className={styles.panelTitle}>Users ({users.length})</h2>
+              <h2 className={styles.panelTitle}>
+                Directory <span className={styles.panelTitleCount}>({users.length})</span>
+              </h2>
               <button type="button" className={styles.primaryBtn} onClick={openCreate}>
-                Create user
+                + Create officer
               </button>
             </div>
             <div className={styles.tableWrap}>
-              <table className={styles.table}>
-                <thead>
-                  <tr>
-                    <th>User</th>
-                    <th>Role / institution</th>
-                    <th>Status</th>
-                    <th>Permissions</th>
-                    <th aria-label="Actions" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {users.map((user) => (
-                    <tr key={user.id}>
-                      <td>
-                        <span className={styles.userName}>{user.displayName}</span>
-                        <span className={styles.userMeta}>
-                          {user.email}
-                          <br />
-                          {user.username}
-                        </span>
-                      </td>
-                      <td>
-                        {user.displayRole ?? user.role}
-                        <span className={styles.userMeta}>{user.institutionCode ?? "—"}</span>
-                      </td>
-                      <td>
-                        <span
-                          className={
-                            user.status === "active" ? styles.statusActive : styles.statusDisabled
-                          }
-                        >
-                          {user.status}
-                        </span>
-                      </td>
-                      <td>
-                        <div className={styles.tagList}>
-                          {(user.permissions.includes(PlatformPermissions.Admin)
-                            ? ["platform.admin (all)"]
-                            : user.permissions
-                          ).map((p) => (
-                            <span key={p} className={styles.tag}>
-                              {PERMISSION_LABELS[p] ?? p}
-                            </span>
-                          ))}
-                        </div>
-                      </td>
-                      <td>
-                        <div className={styles.rowActions}>
-                          <button type="button" className={styles.ghostBtn} onClick={() => openEdit(user)}>
-                            Edit
-                          </button>
-                        </div>
-                      </td>
+              {users.length === 0 ? (
+                <p className={styles.emptyState}>No users yet. Create an officer account to get started.</p>
+              ) : (
+                <table className={styles.table}>
+                  <thead>
+                    <tr>
+                      <th>User</th>
+                      <th>Role</th>
+                      <th>Status</th>
+                      <th>Permissions</th>
+                      <th aria-label="Actions" />
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {users.map((user) => {
+                      const isAdmin = user.permissions.includes(PlatformPermissions.Admin);
+                      const loginLabel =
+                        user.email.toLowerCase() === user.username.toLowerCase()
+                          ? user.email
+                          : `${user.email} · ${user.username}`;
+                      return (
+                        <tr key={user.id}>
+                          <td>
+                            <div className={styles.userCell}>
+                              <span className={styles.userName}>{user.displayName}</span>
+                              <span className={styles.userMeta}>{loginLabel}</span>
+                            </div>
+                          </td>
+                          <td>
+                            <div className={styles.roleCell}>
+                              <span className={styles.roleLabel}>{user.displayRole ?? user.role}</span>
+                              {user.institutionCode ? (
+                                <span className={styles.institutionBadge}>{user.institutionCode}</span>
+                              ) : null}
+                            </div>
+                          </td>
+                          <td>
+                            <span
+                              className={`${styles.statusPill} ${
+                                user.status === "active" ? styles.statusActive : styles.statusDisabled
+                              }`}
+                            >
+                              <span className={styles.statusDot} aria-hidden />
+                              {user.status === "active" ? "Active" : "Disabled"}
+                            </span>
+                          </td>
+                          <td>
+                            <div className={styles.tagList}>
+                              {isAdmin ? (
+                                <span className={`${styles.tag} ${styles.tagAdmin}`}>Platform admin · full access</span>
+                              ) : (
+                                user.permissions.map((p) => (
+                                  <span key={p} className={styles.tag}>
+                                    {PERMISSION_LABELS[p] ?? p}
+                                  </span>
+                                ))
+                              )}
+                            </div>
+                          </td>
+                          <td>
+                            <div className={styles.rowActions}>
+                              <button type="button" className={styles.ghostBtn} onClick={() => openEdit(user)}>
+                                Edit
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
             </div>
           </section>
         </div>
@@ -447,9 +521,14 @@ export default function IdentityAdminPage() {
                     type="password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Optional — auto-generated if empty"
+                    placeholder="Leave blank to generate a one-time password"
                     autoComplete="new-password"
                   />
+                  <span className={styles.muted}>
+                    If left blank, a random password is generated once and shown to you after create. Copy it and
+                    share it securely with the officer; they must change it at first sign-in. Email delivery is not
+                    enabled in this environment.
+                  </span>
                 </div>
                 <div className={styles.field}>
                   <span className={styles.label}>Permissions</span>
@@ -464,6 +543,45 @@ export default function IdentityAdminPage() {
                   </button>
                 </div>
               </form>
+            </div>
+          </div>
+        )}
+
+        {issuedCredentials && (
+          <div
+            className={styles.dialogBackdrop}
+            role="presentation"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setIssuedCredentials(null);
+            }}
+          >
+            <div className={styles.dialog} role="dialog" aria-labelledby="credentials-title">
+              <div className={styles.dialogHeader}>
+                <div>
+                  <h2 id="credentials-title" className={styles.dialogTitle}>
+                    Officer credentials
+                  </h2>
+                  <p className={styles.muted}>
+                    This password is shown only once. Store or share it through your organisation’s secure channel.
+                  </p>
+                </div>
+                <button type="button" className={styles.ghostBtn} onClick={() => setIssuedCredentials(null)}>
+                  Close
+                </button>
+              </div>
+              <dl className={styles.credentialList}>
+                <CredentialRow label="Name" value={issuedCredentials.displayName} />
+                <CredentialRow label="Sign-in email" value={issuedCredentials.email} />
+                <CredentialRow label="Temporary password" value={issuedCredentials.temporaryPassword} mono />
+              </dl>
+              <p className={styles.muted}>
+                The officer signs in at <strong>/sign-in</strong> and will be prompted to choose a new password.
+              </p>
+              <div className={styles.dialogActions}>
+                <button type="button" className={styles.primaryBtn} onClick={() => setIssuedCredentials(null)}>
+                  I have copied the password
+                </button>
+              </div>
             </div>
           </div>
         )}

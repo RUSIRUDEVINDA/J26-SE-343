@@ -14,11 +14,14 @@ public static class Program
         try
         {
             var command = CliArguments.Parse(args);
-            var connection = Environment.GetEnvironmentVariable(ConnectionEnv);
-            if (string.IsNullOrWhiteSpace(connection)) throw new CliUsageException($"Set {ConnectionEnv} to the identity database connection string.");
+            var connection = Environment.GetEnvironmentVariable(ConnectionEnv)
+                ?? Environment.GetEnvironmentVariable(IdentityConnection.MongoUriEnvironmentVariable);
+            if (string.IsNullOrWhiteSpace(connection)) throw new CliUsageException(
+                $"Set {ConnectionEnv} (PostgreSQL) or {IdentityConnection.MongoUriEnvironmentVariable} (MongoDB Atlas).");
             var actor = "cli:" + Environment.UserName;
-            await using var db = new AuthDbContext(new DbContextOptionsBuilder<AuthDbContext>()
-                .UseNpgsql(connection, AuthDbContext.ConfigureNpgsql).Options);
+            var optionsBuilder = new DbContextOptionsBuilder<AuthDbContext>();
+            IdentityConnection.ConfigureDbContext(optionsBuilder, connection);
+            await using var db = new AuthDbContext(optionsBuilder.Options);
             var identity = new IdentityService(db, new NoTokenIssuer(), Microsoft.Extensions.Options.Options.Create(new IdentityOptions()), TimeProvider.System);
             var permissions = new PermissionService(db, TimeProvider.System);
             var admin = new IdentityAdministration(db, identity, permissions, TimeProvider.System);
@@ -43,6 +46,11 @@ public static class Program
         {
             case "migrate":
                 if (!cmd.Flags.Contains("yes")) throw new CliUsageException("migrate changes the database schema; re-run with --yes to confirm.");
+                if (AuthDbContext.UseMongoStore)
+                {
+                    Console.WriteLine("MongoDB identity store: no EF migrations apply. Start the API once to ensure indexes, or bootstrap users with bootstrap-commissioner.");
+                    return 0;
+                }
                 await db.Database.MigrateAsync(ct);
                 Console.WriteLine("auth schema is up to date.");
                 return 0;

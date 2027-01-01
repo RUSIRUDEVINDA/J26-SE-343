@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Options;
 using StateLandGovernance.Identity.Domain;
 using StateLandGovernance.Identity.Persistence;
@@ -28,7 +29,7 @@ public sealed class IdentityService(
     {
         var now = clock.GetUtcNow();
         var normalized = Normalize(username);
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await using var tx = await BeginWorkUnitAsync(ct);
         var user = normalized.Length == 0 || normalized.Length > 100 ? null : await LockUserAsync(normalized, ct);
 
         // Unknown users run exactly the same hash work as known ones.
@@ -102,8 +103,8 @@ public sealed class IdentityService(
         var now = clock.GetUtcNow();
         if (string.IsNullOrWhiteSpace(presentedToken) || presentedToken.Length > 200) return new RefreshResult(RefreshStatus.Rejected);
         var hash = Hash(presentedToken);
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
-        var row = await db.RefreshTokens.AsNoTracking().SingleOrDefaultAsync(t => t.TokenHash == hash, ct);
+        await using var tx = await BeginWorkUnitAsync(ct);
+        var row = await FindRefreshTokenByHashAsync(hash, ct);
         if (row == null) return new RefreshResult(RefreshStatus.Rejected);
 
         if (row.UsedAt != null)
@@ -131,10 +132,8 @@ public sealed class IdentityService(
         }
 
         // Atomic claim: only one concurrent caller can mark this token used.
-        var claimed = await db.RefreshTokens
-            .Where(t => t.Id == row.Id && t.UsedAt == null && t.RevokedAt == null)
-            .ExecuteUpdateAsync(s => s.SetProperty(t => t.UsedAt, now), ct);
-        if (claimed == 0)
+        var claimed = await TryClaimRefreshTokenAsync(row.Id, now, ct);
+        if (!claimed)
         {
             // Lost the race. Re-read to tell "already rotated by someone else" (reuse) from "revoked meanwhile".
             var current = await db.RefreshTokens.AsNoTracking().SingleAsync(t => t.Id == row.Id, ct);
@@ -153,7 +152,7 @@ public sealed class IdentityService(
         var (next, plain) = NewRefreshRow(user.Id, row.FamilyId, now, row.AbsoluteExpiresAt, row.Id, ctx);
         db.RefreshTokens.Add(next);
         await db.SaveChangesAsync(ct);
-        await db.RefreshTokens.Where(t => t.Id == row.Id).ExecuteUpdateAsync(s => s.SetProperty(t => t.ReplacedById, next.Id), ct);
+        await SetRefreshReplacedByAsync(row.Id, next.Id, ct);
         AddEvent(user.Id, null, LoginEventTypes.Refresh, ctx, now, new { family = row.FamilyId });
         await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
         var access = issuer.Issue(user, row.FamilyId, now, TimeSpan.FromMinutes(settings.AccessTokenMinutes));
@@ -202,8 +201,8 @@ public sealed class IdentityService(
         Guid userId, string? current, string? next, Guid? currentFamily, RequestContext ctx, CancellationToken ct = default)
     {
         var now = clock.GetUtcNow();
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
-        var user = (await db.Users.FromSqlInterpolated($"select * from auth.users where id = {userId} for update").ToListAsync(ct)).SingleOrDefault();
+        await using var tx = await BeginWorkUnitAsync(ct);
+        var user = await FindUserForUpdateAsync(userId, ct);
         if (user == null) return new ChangePasswordResult(ChangePasswordStatus.NotFound);
         if (user.LockedUntil is { } lu && lu > now) return new ChangePasswordResult(ChangePasswordStatus.LockedOut, RetryAfter: lu);
 
@@ -244,15 +243,61 @@ public sealed class IdentityService(
 
     private async Task<UserAccount?> LockUserAsync(string normalized, CancellationToken ct)
     {
-        var rows = await db.Users.FromSqlInterpolated(
-                $"select * from auth.users where normalized_username = {normalized} or normalized_email = {normalized} for update")
+        if (UsesPostgresRowLocking())
+        {
+            var rows = await db.Users.FromSqlInterpolated(
+                    $"select * from auth.users where normalized_username = {normalized} or normalized_email = {normalized} for update")
+                .ToListAsync(ct);
+            return rows.Count switch
+            {
+                0 => null,
+                1 => rows[0],
+                _ => throw new InvalidOperationException("Multiple accounts share the same login identifier."),
+            };
+        }
+
+        var matches = await db.Users
+            .Where(u => u.NormalizedUsername == normalized || u.NormalizedEmail == normalized)
             .ToListAsync(ct);
-        return rows.Count switch
+        return matches.Count switch
         {
             0 => null,
-            1 => rows[0],
+            1 => matches[0],
             _ => throw new InvalidOperationException("Multiple accounts share the same login identifier."),
         };
+    }
+
+    private async Task<UserAccount?> FindUserForUpdateAsync(Guid userId, CancellationToken ct)
+    {
+        if (UsesPostgresRowLocking())
+        {
+            return (await db.Users.FromSqlInterpolated($"select * from auth.users where id = {userId} for update").ToListAsync(ct))
+                .SingleOrDefault();
+        }
+
+        return await db.Users.SingleOrDefaultAsync(u => u.Id == userId, ct);
+    }
+
+    private bool UsesPostgresRowLocking() =>
+        !AuthDbContext.UseMongoStore
+        && db.Database.ProviderName?.Contains("Npgsql", StringComparison.OrdinalIgnoreCase) == true;
+
+    /// <summary>MongoDB EF does not support <see cref="DatabaseFacade.BeginTransactionAsync"/>; Postgres sign-in/refresh use transactions for locking.</summary>
+    private async Task<IdentityWorkUnit> BeginWorkUnitAsync(CancellationToken ct)
+    {
+        if (AuthDbContext.UseMongoStore) return IdentityWorkUnit.Empty;
+        return new IdentityWorkUnit(await db.Database.BeginTransactionAsync(ct));
+    }
+
+    private readonly struct IdentityWorkUnit(IDbContextTransaction? transaction) : IAsyncDisposable
+    {
+        public static IdentityWorkUnit Empty => default;
+
+        public Task CommitAsync(CancellationToken ct) =>
+            transaction?.CommitAsync(ct) ?? Task.CompletedTask;
+
+        public ValueTask DisposeAsync() =>
+            transaction?.DisposeAsync() ?? ValueTask.CompletedTask;
     }
 
     private (RefreshToken Row, string Plain) NewRefreshRow(
@@ -272,14 +317,76 @@ public sealed class IdentityService(
     {
         var query = db.RefreshTokens.Where(t => t.FamilyId == family && t.RevokedAt == null);
         if (userId != null) query = query.Where(t => t.UserId == userId);
-        var n = await query.ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, now).SetProperty(t => t.RevokedReason, reason), ct);
+        int n;
+        if (AuthDbContext.UseMongoStore)
+        {
+            var tokens = await query.ToListAsync(ct);
+            foreach (var token in tokens)
+            {
+                token.RevokedAt = now;
+                token.RevokedReason = reason;
+            }
+            if (tokens.Count > 0) await db.SaveChangesAsync(ct);
+            n = tokens.Count;
+        }
+        else
+        {
+            n = await query.ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, now).SetProperty(t => t.RevokedReason, reason), ct);
+        }
         SessionCache.Invalidate(family);
         return n;
+    }
+
+    /// <summary>MongoDB EF does not translate byte[] equality reliably in LINQ; match in memory after a narrow scan.</summary>
+    private async Task<RefreshToken?> FindRefreshTokenByHashAsync(byte[] hash, CancellationToken ct)
+    {
+        if (!AuthDbContext.UseMongoStore)
+            return await db.RefreshTokens.AsNoTracking().SingleOrDefaultAsync(t => t.TokenHash == hash, ct);
+
+        var candidates = await db.RefreshTokens.AsNoTracking()
+            .Where(t => t.UsedAt == null && t.RevokedAt == null)
+            .ToListAsync(ct);
+        foreach (var candidate in candidates)
+        {
+            if (candidate.TokenHash.Length == hash.Length &&
+                CryptographicOperations.FixedTimeEquals(candidate.TokenHash, hash))
+                return candidate;
+        }
+        return null;
+    }
+
+    private async Task<bool> TryClaimRefreshTokenAsync(Guid id, DateTimeOffset now, CancellationToken ct)
+    {
+        if (!AuthDbContext.UseMongoStore)
+            return await db.RefreshTokens
+                .Where(t => t.Id == id && t.UsedAt == null && t.RevokedAt == null)
+                .ExecuteUpdateAsync(s => s.SetProperty(t => t.UsedAt, now), ct) == 1;
+
+        var token = await db.RefreshTokens.SingleOrDefaultAsync(t => t.Id == id && t.UsedAt == null && t.RevokedAt == null, ct);
+        if (token == null) return false;
+        token.UsedAt = now;
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    private async Task SetRefreshReplacedByAsync(Guid refreshId, Guid nextId, CancellationToken ct)
+    {
+        if (!AuthDbContext.UseMongoStore)
+        {
+            await db.RefreshTokens.Where(t => t.Id == refreshId)
+                .ExecuteUpdateAsync(s => s.SetProperty(t => t.ReplacedById, nextId), ct);
+            return;
+        }
+
+        var row = await db.RefreshTokens.SingleAsync(t => t.Id == refreshId, ct);
+        row.ReplacedById = nextId;
+        await db.SaveChangesAsync(ct);
     }
 
     private void AddEvent(Guid? userId, string? username, string type, RequestContext ctx, DateTimeOffset now, object detail) =>
         db.LoginEvents.Add(new LoginEvent
         {
+            Id = LoginEventIds.New(),
             OccurredAt = now, UserId = userId, UsernameAttempted = Trunc(username, 100), EventType = type,
             Ip = Trunc(ctx.Ip, 64), UserAgent = Trunc(ctx.UserAgent, 400), CorrelationId = Trunc(ctx.CorrelationId, 100),
             Detail = System.Text.Json.JsonSerializer.Serialize(detail),

@@ -65,6 +65,7 @@ public sealed class IdentityRegistrationService(
         db.Users.Add(user);
         db.LoginEvents.Add(new LoginEvent
         {
+            Id = LoginEventIds.New(),
             OccurredAt = now,
             UserId = id,
             UsernameAttempted = emailNorm,
@@ -100,6 +101,7 @@ public sealed class IdentityRegistrationService(
         row.UsedAt = now;
         db.LoginEvents.Add(new LoginEvent
         {
+            Id = LoginEventIds.New(),
             OccurredAt = now,
             UserId = user.Id,
             UsernameAttempted = user.NormalizedEmail,
@@ -123,6 +125,7 @@ public sealed class IdentityRegistrationService(
         var now = clock.GetUtcNow();
         db.LoginEvents.Add(new LoginEvent
         {
+            Id = LoginEventIds.New(),
             OccurredAt = now,
             UserId = user.Id,
             UsernameAttempted = norm,
