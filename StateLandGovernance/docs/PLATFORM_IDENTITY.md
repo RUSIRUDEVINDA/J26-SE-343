@@ -2,8 +2,9 @@
 
 ## Setup
 
-1. Set `IDENTITY_CONNECTION` to a dedicated PostgreSQL database (see repo `.env.example`).
-2. Run migrations: `IdentityAdmin migrate --yes` with `IDENTITY_ADMIN_CONNECTION` set.
+1. **Login store (choose one)** — see `.env.example`:
+   - **MongoDB Atlas (login users):** set `IDENTITY_MONGODB_URI` (e.g. `mongodb+srv://…/state_land_identity`). No EF migrations; indexes are created when the API starts.
+   - **PostgreSQL:** set `IDENTITY_CONNECTION` to a dedicated database, then run `IdentityAdmin migrate --yes` with `IDENTITY_ADMIN_CONNECTION` set.
 3. Bootstrap commissioner:  
    `IdentityAdmin bootstrap-commissioner --email commissioner@example.com --password-env IDENTITY_BOOTSTRAP_PASSWORD`
 4. Web: `NEXT_PUBLIC_IDENTITY_MODE=standard` in `StateLandGovernance.Web/.env.local`.
