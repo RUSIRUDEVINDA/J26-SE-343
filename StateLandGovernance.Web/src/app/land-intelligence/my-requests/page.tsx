@@ -10,7 +10,7 @@ import {
 import { ApiClientError } from "@/lib/apiClient";
 import { Button } from "@/shared/components/Button";
 import { EmptyState } from "@/shared/components/EmptyState";
-import { ErrorMessage } from "@/shared/components/ErrorMessage";
+import { ApiErrorPanel } from "@/shared/components/ApiErrorPanel";
 import { LoadingState } from "@/shared/components/LoadingState";
 import { PageHeading } from "@/shared/components/PageLayout";
 import { StatusBadge } from "@/shared/components/StatusBadge";
@@ -287,7 +287,7 @@ function RequestRow({
 export default function MyRequestsPage() {
   const [items, setItems] = useState<LeaseInterestRequestSummary[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ApiClientError | null>(null);
   const [activeTab, setActiveTab] = useState<MyRequestsTab>("submitted");
   const [pageByTab, setPageByTab] = useState<Record<MyRequestsTab, number>>({
     submitted: 1,
@@ -300,27 +300,55 @@ export default function MyRequestsPage() {
     drafts: null,
   });
 
-  useEffect(() => {
-    let cancelled = false;
-    listMyLeaseInterestRequests()
+  function loadRequests() {
+    setLoading(true);
+    setError(null);
+    return listMyLeaseInterestRequests()
       .then((rows) => {
-        if (!cancelled) {
-          setItems(rows);
-        }
+        setItems(rows);
       })
       .catch((err) => {
-        if (!cancelled) {
-          if (err instanceof ApiClientError) {
-            setError(err.detail || err.title);
-          } else {
-            setError("Unable to load requests.");
-          }
+        if (err instanceof ApiClientError) {
+          setError(err);
+        } else {
+          setError(
+            new ApiClientError({
+              status: 0,
+              title: "Unable to load",
+              detail: "Unable to load requests. Please try again later.",
+            }),
+          );
         }
       })
       .finally(() => {
-        if (!cancelled) {
-          setLoading(false);
+        setLoading(false);
+      });
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    listMyLeaseInterestRequests()
+      .then((rows) => {
+        if (!cancelled) setItems(rows);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        if (err instanceof ApiClientError) {
+          setError(err);
+        } else {
+          setError(
+            new ApiClientError({
+              status: 0,
+              title: "Unable to load",
+              detail: "Unable to load requests. Please try again later.",
+            }),
+          );
         }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
       });
     return () => {
       cancelled = true;
@@ -443,16 +471,7 @@ export default function MyRequestsPage() {
       />
       {loading ? <LoadingState message="Loading requests…" /> : null}
       {error ? (
-        <div className={styles.errorBlock} role="alert">
-          <ErrorMessage message={error} />
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={() => window.location.reload()}
-          >
-            Try again
-          </Button>
-        </div>
+        <ApiErrorPanel error={error} onRetry={() => void loadRequests()} />
       ) : null}
       {!loading && !error && items.length === 0 ? (
         <EmptyState

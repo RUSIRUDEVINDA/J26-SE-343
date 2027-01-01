@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { PageLayout } from "@/shared/components/PageLayout";
-import { MAIN_MENU_PATH } from "@/shared/constants/navigation";
 import { identityClient } from "@/modules/identity/session";
 import { canManageUsers, PlatformPermissions } from "@/modules/identity/platformPermissions";
 import { identityBase } from "@/modules/identity/identityMode";
@@ -160,6 +159,14 @@ export default function IdentityAdminPage() {
   useEffect(() => {
     if (allowed) void load();
   }, [allowed, load]);
+
+  useEffect(() => {
+    if (!notice) {
+      return;
+    }
+    const timerId = window.setTimeout(() => setNotice(""), 4000);
+    return () => window.clearTimeout(timerId);
+  }, [notice]);
 
   function openCreate() {
     setCreating(true);
@@ -339,14 +346,9 @@ export default function IdentityAdminPage() {
             <span className={styles.badge}>STATE LAND GOVERNANCE</span>
             <h1 className={styles.title}>User administration</h1>
             <p className={styles.subtitle}>
-              Provision officers, assign Land Intelligence permissions, and maintain platform accounts. Applicants
-              self-register via <Link href="/identity/sign-up">sign-up</Link>.
+              Provision officers, assign Land Intelligence permissions, and maintain platform accounts. Applicants self-register via{" "}
+              <Link href="/identity/sign-up">sign-up</Link>.
             </p>
-          </div>
-          <div className={styles.headerActions}>
-            <Link href={MAIN_MENU_PATH} className={styles.outlineBtn}>
-              ← Main menu
-            </Link>
           </div>
         </header>
 

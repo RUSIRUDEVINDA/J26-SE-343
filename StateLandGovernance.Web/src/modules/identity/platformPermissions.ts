@@ -22,11 +22,21 @@ export function canManageUsers(permissions: readonly string[] | undefined): bool
   return hasPermission(permissions, PlatformPermissions.UsersManage);
 }
 
+/** Applicant workspace APIs require JWT role Applicant; permissions alone are not enough for officers. */
 export function canUseLandIntelligenceApplicantNav(
   permissions: readonly string[] | undefined,
+  tokenRole?: string,
 ): boolean {
+  if (tokenRole === IdentityRoles.Officer) return false;
+  if (tokenRole && tokenRole !== IdentityRoles.Applicant) return false;
   return hasPermission(permissions, PlatformPermissions.LandIntelligenceApplicant);
 }
+
+/** Mirrors API IdentityRoles without importing server types in every caller. */
+export const IdentityRoles = {
+  Applicant: "Applicant",
+  Officer: "Officer",
+} as const;
 
 export function canUseLandIntelligenceOfficerNav(
   permissions: readonly string[] | undefined,

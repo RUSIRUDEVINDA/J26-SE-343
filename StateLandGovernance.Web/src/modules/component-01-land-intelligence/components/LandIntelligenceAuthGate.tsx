@@ -189,9 +189,10 @@ function StandardLandIntelligenceAuthGate({ children }: { children: ReactNode })
       router.replace(landIntelligenceHomeForPermissionsNav(permissions));
       return;
     }
+    const tokenRole = identitySession.user.tokenRole;
     if (
       canUseLandIntelligenceOfficerNav(permissions) &&
-      !canUseLandIntelligenceApplicantNav(permissions) &&
+      !canUseLandIntelligenceApplicantNav(permissions, tokenRole) &&
       isLandIntelligenceApplicantWorkspaceRoute(route)
     ) {
       router.replace(landIntelligenceHomeForPermissionsNav(permissions));
@@ -211,7 +212,10 @@ function StandardLandIntelligenceAuthGate({ children }: { children: ReactNode })
     <PageLayout
       showSidebar
       showDevelopmentSessionBar={false}
-      navigationItems={landIntelligenceNavItemsForPermissions(permissions)}
+      navigationItems={landIntelligenceNavItemsForPermissions(
+        permissions,
+        identitySession.user.tokenRole,
+      )}
       navigationLabel="Land Intelligence navigation"
       navigationBasePath={LAND_INTELLIGENCE_BASE}
       appendResearchDemoNav={false}

@@ -22,12 +22,11 @@ export function IdentityHeaderActions() {
   }
 
   const manageUsers = canManageUsers(session.user.permissions);
-  const roleLabel = session.user.role;
 
   return (
     <div className={styles.account} data-testid="identity-bar" aria-label="Account">
       <p className={styles.signedIn}>
-        Signed in as <strong>{session.user.displayName}</strong> ({roleLabel})
+        Signed in as <strong>{session.user.displayName}</strong>
       </p>
       <div className={styles.accountActions}>
         {manageUsers ? (
