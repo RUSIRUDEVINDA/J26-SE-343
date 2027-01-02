@@ -211,4 +211,4 @@ def test_frozen_bundle_and_documented_cli_input_when_loaded_in_fresh_process_sho
     assert json.loads(verification.stdout)["status"] == "PASS"
     result = json.loads(inference.stdout)
     assert result["case_id"] == "SYNTHETIC-DEMO-COMPLETE-001"
-    assert result["model_version"] == "workflow_anomaly_model_v1"
+    assert result["model_version"] == "workflow_anomaly_model_v3"

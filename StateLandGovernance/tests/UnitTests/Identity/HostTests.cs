@@ -59,7 +59,8 @@ public sealed class HostTests
     [Fact]
     public async Task DefaultModeWhenUnset_IsLegacy()
     {
-        await using var app = await StartAsync(new());
+        // appsettings.json now sets a mode, so remove it here to test the built-in default.
+        await using var app = await StartAsync(new() { ["Identity:Mode"] = null });
         Assert.Equal(HttpStatusCode.NotFound, (await app.GetTestClient().GetAsync("/api/identity/status")).StatusCode);
     }
 

@@ -636,7 +636,7 @@ function DecisionView({ demo }: { demo: boolean }) {
                   { label: "Early governance screening", status: screeningStatus, note: visibleDossier.screening ? String(visibleDossier.screening.assessmentId) : undefined },
                   { label: "Commissioner referral handoff", status: visibleDossier.referral ? referralLabel(visibleDossier.referral.deliveryState) : "NotRequired" },
                   { label: "Complaint ML classification", status: visibleDossier.complaint ? String(visibleDossier.complaint.predictedCategory) : "NotApplicable" },
-                  { label: "Workflow anomaly ML (v1)", status: visibleDossier.anomaly ? (visibleDossier.anomaly.flagged ? "Flagged for review" : "No statistical escalation") : "NotEligible" },
+                  { label: "Workflow anomaly ML", status: visibleDossier.anomaly ? (visibleDossier.anomaly.flagged ? "Flagged for review" : "No statistical escalation") : "NotEligible" },
                   { label: "Lease approval timing", status: visibleDossier.timing ? timingLabel(visibleDossier.timing.timingState) : "Unavailable" },
                 ]
               : ["Regulatory compliance", "Conflict detection"].map(label => ({ label, status: "Unavailable" }))
@@ -742,7 +742,7 @@ function SummaryView({ demo }: { demo: boolean }) {
               ? [
                   { label: "Early evidence screening", status: screeningStatus },
                   { label: "Complaint ML classification (v2)", status: dossier.complaint ? String(dossier.complaint.predictedCategory) : "NotApplicable" },
-                  { label: "Workflow statistical anomaly (v1)", status: dossier.anomaly ? `Score ${dossier.anomaly.anomalyScore} (${dossier.anomaly.flagged ? "Flagged" : "Clear"})` : "NotEligible" },
+                  { label: "Workflow statistical anomaly", status: dossier.anomaly ? `Score ${dossier.anomaly.anomalyScore} (${dossier.anomaly.flagged ? "Flagged" : "Clear"})` : "NotEligible" },
                   { label: "Lease approval timing", status: dossier.timing ? timingLabel(dossier.timing.timingState) : "Unavailable" },
                   { label: "Commissioner referral handoff", status: dossier.referral ? referralLabel(dossier.referral.deliveryState) : "NotRequired" },
                   { label: "Audit / Besu blockchain receipt", status: dossier.receipt ? `${dossier.receipt.anchorStatus} · ${dossier.receipt.verificationStatus} (Block ${dossier.receipt.blockNumber ?? "N/A"})` : "No audited core op" },

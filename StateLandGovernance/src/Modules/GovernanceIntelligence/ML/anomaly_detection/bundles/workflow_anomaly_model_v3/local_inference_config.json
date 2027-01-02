@@ -1,0 +1,12 @@
+{
+  "bundle_manifest": "bundle_manifest.json",
+  "bundle_version": "workflow_anomaly_model_v3",
+  "payload_model_paths_allowed": false,
+  "trusted_local_artifact_paths": {
+    "frozen_choice": "../../evaluations/simulated_v3_candidate/frozen_choice.json",
+    "metadata": "../../runs/isolation_forest_v3/metadata.json",
+    "model": "../../runs/isolation_forest_v3/isolation_forest.joblib",
+    "test_predictions": "../../evaluations/simulated_v3_candidate/test_predictions.csv",
+    "test_results": "../../evaluations/simulated_v3_candidate/v3_candidate_results.json"
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "artifacts": {
+    "frozen_choice": {
+      "path": "../../evaluations/simulated_v3_candidate/frozen_choice.json",
+      "sha256": "5a7fa8267785b425c0099f096cb3745e8225a8f405d1d6a12ecbaaf5a97503d1"
+    },
+    "metadata": {
+      "path": "../../runs/isolation_forest_v3/metadata.json",
+      "sha256": "b6ce9f97a6ce20cca095bb7b43f4816b6e6199a27e20d6b137a28ee7d5242783"
+    },
+    "model": {
+      "path": "../../runs/isolation_forest_v3/isolation_forest.joblib",
+      "sha256": "7dbf7c23f1ce27322f45992ff1f0665b4e35fce13fe9ac54ee1a4a1e71694d43"
+    },
+    "test_predictions": {
+      "path": "../../evaluations/simulated_v3_candidate/test_predictions.csv",
+      "sha256": "4a1f03c8f9e9319eca08f261279661c38562c844de8f5a94be15f4b96deb4072"
+    },
+    "test_results": {
+      "path": "../../evaluations/simulated_v3_candidate/v3_candidate_results.json",
+      "sha256": "26159822a19997f68a0a45a88b3ffa738db54e561f1dc71d0a73b550b77097e8"
+    }
+  },
+  "bundle_version": "workflow_anomaly_model_v3",
+  "feature_order": [
+    "event_count",
+    "elapsed_days",
+    "max_gap_hours",
+    "mean_gap_hours",
+    "unique_activities",
+    "repeated_activity_count",
+    "resource_handoffs",
+    "institution_switches",
+    "distinct_resources"
+  ],
+  "limitations": [
+    "Trained and tested on simulated completed-case workflows only.",
+    "Not a corruption detector, legal compliance engine, or validated Sri Lankan departmental model.",
+    "Anomaly score is not a probability or confidence value.",
+    "No individual-feature attribution is supplied by this bundle."
+  ],
+  "score_direction": "anomaly_score = -model.score_samples(X); larger values are more statistically unusual",
+  "strict_flag_rule": "anomaly_score > threshold",
+  "threshold": 0.564001,
+  "trusted_local_only": true
+}
